@@ -11,32 +11,42 @@ import {
   CheckCircle2,
   Hourglass,
   XCircle,
+  LogIn,
+  Clock,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
 
 // ============================================================
-// SUBMIT KILLS BUTTON — shown under every match card
-// ONLY visible when: user has joined this match + match is ongoing/completed + perKill > 0
+// SUBMIT KILLS BUTTON — shown under EVERY match card (with match number)
+// Button STATE adapts to context:
+//   • Not joined               → "Join to Submit" (calls joinMatch)
+//   • Joined + upcoming        → "Match starts soon" (disabled)
+//   • Joined + ongoing + no submission  → "Submit Kills" (active)
+//   • Joined + pending submission       → "Pending Review" (disabled)
+//   • Joined + approved/rejected        → status badge + "Resubmit"
+// Only joined users on ongoing/completed matches can actually submit kills.
 // ============================================================
 export function SubmitKillsButton({
   match,
   card,
   variant = "compact",
+  onJoinFromParent,
 }: {
   match: GameMatch;
   card: GameMatchCard;
   variant?: "compact" | "full";
+  /** Optional join handler from parent (e.g. for wallet-balance checks). If not provided, calls store.joinMatch directly. */
+  onJoinFromParent?: () => void;
 }) {
-  const { killSubmissions, submitKillSubmission, user, pushToast, joinedMatchIds } = useAppStore();
+  const { killSubmissions, submitKillSubmission, user, pushToast, joinedMatchIds, joinMatch, wallet } = useAppStore();
   const [showModal, setShowModal] = useState(false);
 
   const isJoined = joinedMatchIds.includes(match.id);
-  const canSubmit = isJoined && (match.status === "ongoing" || match.status === "completed") && match.perKill > 0;
-
-  // Don't render anything if user hasn't joined or match isn't submittable
-  if (!canSubmit) return null;
+  const isLive = match.status === "ongoing" || match.status === "completed";
+  const canSubmit = isJoined && isLive && match.perKill > 0;
+  const hasPerKill = match.perKill > 0;
 
   // Find user's submissions for this match
   const userSubmissions = killSubmissions.filter(
@@ -44,18 +54,76 @@ export function SubmitKillsButton({
   );
   const hasPending = userSubmissions.some((s) => s.status === "pending");
   const latestSubmission = userSubmissions[0]; // newest-first
-  const rewardAmount = (latestSubmission?.kills ?? 0) * match.perKill;
+
+  // Determine button state
+  type ButtonState = "join" | "upcoming" | "submit" | "pending" | "resubmit";
+  let buttonState: ButtonState;
+  if (!isJoined) {
+    buttonState = "join";
+  } else if (!isLive) {
+    buttonState = "upcoming";
+  } else if (hasPending) {
+    buttonState = "pending";
+  } else if (latestSubmission) {
+    buttonState = "resubmit";
+  } else {
+    buttonState = "submit";
+  }
+
+  const handleJoin = () => {
+    if (onJoinFromParent) {
+      onJoinFromParent();
+      return;
+    }
+    // Default join logic with wallet check
+    if (wallet.mainBalance + wallet.bonusBalance < match.entryFee) {
+      pushToast({
+        title: "Insufficient balance",
+        description: `Need ₹${match.entryFee} to join ${card.gameName} ${match.title}`,
+        variant: "destructive",
+      });
+      return;
+    }
+    joinMatch(match.id);
+    pushToast({
+      title: `Joined ${match.title} ✓`,
+      description: `${card.gameName} · ${match.mode} · Entry fee ₹${match.entryFee}`,
+      variant: "success",
+    });
+  };
+
+  const openModal = () => {
+    if (!canSubmit) return;
+    setShowModal(true);
+  };
 
   // ============ COMPACT VARIANT (used under match rows on home/games page) ============
   if (variant === "compact") {
+    // Don't render if perKill is 0 (no kill reward for this match — e.g. Ludo)
+    if (!hasPerKill) return null;
+
     return (
       <>
-        <div className="mt-2 rounded-lg border border-brand/30 bg-brand/5 p-1.5">
+        <div
+          className={cn(
+            "mt-2 rounded-lg border p-1.5",
+            buttonState === "submit" || buttonState === "resubmit"
+              ? "border-brand/30 bg-brand/5"
+              : "border-token bg-overlay/40",
+          )}
+        >
           <div className="flex items-center gap-1.5">
-            <Crosshair className="h-3 w-3 shrink-0 text-brand" />
-            <p className="flex-1 text-[10px] font-semibold text-text-2">
-              ₹{match.perKill}/kill reward
+            <Crosshair
+              className={cn(
+                "h-3 w-3 shrink-0",
+                buttonState === "submit" || buttonState === "resubmit" ? "text-brand" : "text-text-3",
+              )}
+            />
+            <p className="flex-1 text-[10px] font-semibold text-text-2 truncate">
+              <span className="text-text-3">#{match.matchNumber}</span> ₹{match.perKill}/kill
             </p>
+
+            {/* Status badge (if user has any submission) */}
             {latestSubmission && (
               <span
                 className={cn(
@@ -68,23 +136,39 @@ export function SubmitKillsButton({
                 {latestSubmission.status === "pending" && <Hourglass className="inline h-2 w-2" />}
                 {latestSubmission.status === "approved" && <CheckCircle2 className="inline h-2 w-2" />}
                 {latestSubmission.status === "rejected" && <XCircle className="inline h-2 w-2" />}
-                {" "}{latestSubmission.kills} kills · ₹{latestSubmission.rewardAmount}
+                {" "}{latestSubmission.kills}k · ₹{latestSubmission.rewardAmount}
               </span>
             )}
+
+            {/* Adaptive button */}
             <button
-              onClick={() => setShowModal(true)}
-              disabled={hasPending}
+              onClick={() => {
+                if (buttonState === "join") handleJoin();
+                else if (buttonState === "submit" || buttonState === "resubmit") openModal();
+              }}
+              disabled={buttonState === "upcoming" || buttonState === "pending"}
               className={cn(
                 "flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-bold transition-colors",
-                hasPending
-                  ? "cursor-not-allowed bg-overlay text-text-3"
-                  : "bg-brand text-white hover:bg-brand/90",
+                buttonState === "submit" && "bg-brand text-white hover:bg-brand/90",
+                buttonState === "resubmit" && "bg-brand/80 text-white hover:bg-brand",
+                buttonState === "join" && "bg-green-500/15 text-green-400 hover:bg-green-500/25",
+                (buttonState === "upcoming" || buttonState === "pending") &&
+                  "cursor-not-allowed bg-overlay text-text-3",
               )}
             >
-              <Camera className="h-2.5 w-2.5" />
-              {hasPending ? "Pending" : latestSubmission ? "Resubmit" : "Submit Kills"}
+              {buttonState === "join" && <LogIn className="h-2.5 w-2.5" />}
+              {buttonState === "upcoming" && <Clock className="h-2.5 w-2.5" />}
+              {(buttonState === "submit" || buttonState === "resubmit") && <Camera className="h-2.5 w-2.5" />}
+              {buttonState === "pending" && <Hourglass className="h-2.5 w-2.5" />}
+              {buttonState === "join" && "Join to Submit"}
+              {buttonState === "upcoming" && "Starts Soon"}
+              {buttonState === "submit" && "Submit Kills"}
+              {buttonState === "pending" && "Pending"}
+              {buttonState === "resubmit" && "Resubmit"}
             </button>
           </div>
+
+          {/* Sub-line context */}
           {latestSubmission?.status === "rejected" && latestSubmission.adminNote && (
             <p className="mt-1 truncate text-[9px] text-red-400">
               ⚠ {latestSubmission.adminNote}
@@ -93,6 +177,16 @@ export function SubmitKillsButton({
           {latestSubmission?.status === "approved" && (
             <p className="mt-1 text-[9px] text-green-400">
               ✓ ₹{latestSubmission.rewardAmount} credited to winning wallet
+            </p>
+          )}
+          {buttonState === "join" && (
+            <p className="mt-1 text-[9px] text-text-3">
+              Join this match to submit kills & earn rewards
+            </p>
+          )}
+          {buttonState === "upcoming" && (
+            <p className="mt-1 text-[9px] text-text-3">
+              Match starts soon — kills can be submitted once live
             </p>
           )}
         </div>
@@ -129,6 +223,9 @@ export function SubmitKillsButton({
   }
 
   // ============ FULL VARIANT (used in My Matches view — taller card style) ============
+  // In My Matches view, the user has already joined — only render if perKill > 0
+  if (!hasPerKill) return null;
+
   return (
     <>
       <div className="rounded-xl border border-brand/30 bg-brand/5 p-2.5 space-y-2">
@@ -136,6 +233,9 @@ export function SubmitKillsButton({
           <div className="flex items-center gap-1.5">
             <Crosshair className="h-3.5 w-3.5 text-brand" />
             <p className="text-xs font-bold text-text-1">Submit Your Kills</p>
+            <span className="rounded bg-overlay px-1.5 py-0.5 text-[9px] font-bold text-text-3">
+              #{match.matchNumber}
+            </span>
           </div>
           <p className="text-[10px] text-text-3">
             ₹{match.perKill} × kills = <span className="font-bold text-green-400">reward</span>
@@ -174,20 +274,27 @@ export function SubmitKillsButton({
           </div>
         )}
 
-        <button
-          onClick={() => setShowModal(true)}
-          disabled={hasPending}
-          className={cn(
-            "flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-colors",
-            hasPending
-              ? "cursor-not-allowed bg-overlay text-text-3"
-              : "bg-brand text-white hover:bg-brand/90",
-          )}
-        >
-          <Camera className="h-3 w-3" />
-          {hasPending ? "Awaiting Review" : latestSubmission ? "Resubmit Kills" : "Submit Kills & Screenshot"}
-        </button>
-        {hasPending && (
+        {/* Adaptive button for full variant */}
+        {buttonState === "upcoming" ? (
+          <div className="flex items-center justify-center gap-1.5 rounded-lg bg-overlay py-2 text-xs font-medium text-text-3">
+            <Clock className="h-3 w-3" />
+            Match starts soon — submit kills once live
+          </div>
+        ) : buttonState === "pending" ? (
+          <div className="flex items-center justify-center gap-1.5 rounded-lg bg-yellow-500/10 py-2 text-xs font-bold text-yellow-400">
+            <Hourglass className="h-3 w-3" />
+            Awaiting admin review
+          </div>
+        ) : (
+          <button
+            onClick={openModal}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-brand py-2 text-xs font-bold text-white transition-colors hover:bg-brand/90"
+          >
+            <Camera className="h-3 w-3" />
+            {latestSubmission ? "Resubmit Kills" : "Submit Kills & Screenshot"}
+          </button>
+        )}
+        {buttonState === "pending" && (
           <p className="text-center text-[9px] text-text-3">Admin will review and credit your reward</p>
         )}
       </div>
