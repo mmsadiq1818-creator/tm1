@@ -487,6 +487,7 @@ function CreateMatchModal({
   const [perKill, setPerKill] = useState("2");
   const [slotsTotal, setSlotsTotal] = useState("20");
   const [startInMinutes, setStartInMinutes] = useState("60");
+  const [startDateTime, setStartDateTime] = useState("");
   const [commissionRate, setCommissionRate] = useState("10");
   const [prizePool, setPrizePool] = useState("");
   const [roomId, setRoomId] = useState("");
@@ -497,7 +498,10 @@ function CreateMatchModal({
 
   const handleSubmit = () => {
     if (!map.trim()) return;
-    const startTime = new Date(Date.now() + parseInt(startInMinutes) * 60000).toISOString();
+    // Use datetime-local if provided, otherwise use minutes-from-now
+    const startTime = startDateTime
+      ? new Date(startDateTime).toISOString()
+      : new Date(Date.now() + parseInt(startInMinutes) * 60000).toISOString();
     onCreate({
       mode,
       map: map.trim(),
@@ -685,16 +689,33 @@ function CreateMatchModal({
           {/* ④ Schedule */}
           <div className="mb-3">
             <label className="text-[10px] font-bold uppercase tracking-wider text-brand">④ Schedule</label>
-            <div className="mt-1.5">
-              <label className="text-[9px] uppercase text-text-3">Starts in (minutes)</label>
-              <input
-                type="number"
-                value={startInMinutes}
-                onChange={(e) => setStartInMinutes(e.target.value)}
-                min="1"
-                className="mt-1 w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
-              />
+            <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div>
+                <label className="text-[9px] uppercase text-text-3">Start Date & Time (exact)</label>
+                <input
+                  type="datetime-local"
+                  value={startDateTime}
+                  onChange={(e) => setStartDateTime(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm text-text-1 focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[9px] uppercase text-text-3">Or starts in (minutes)</label>
+                <input
+                  type="number"
+                  value={startInMinutes}
+                  onChange={(e) => setStartInMinutes(e.target.value)}
+                  min="1"
+                  disabled={!!startDateTime}
+                  className="mt-1 w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none disabled:opacity-40"
+                />
+              </div>
             </div>
+            <p className="mt-1 text-[10px] text-text-3">
+              {startDateTime
+                ? `Match starts at ${new Date(startDateTime).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}`
+                : `Match starts in ${startInMinutes} min (${new Date(Date.now() + parseInt(startInMinutes) * 60000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })})`}
+            </p>
           </div>
 
           {/* ⑤ Room Credentials */}
