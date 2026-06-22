@@ -33,12 +33,12 @@ interface TournamentState {
 
 const TOURNAMENTS: TournamentState[] = [
   {
-    id: "t1", name: "PUBG Pro League — Season 4", game: "PUBG Mobile", gameIcon: "🎯", gamePrimaryColor: "#F5A623",
+    id: "t1", name: "Free Fire MAX — Pro League Season 4", game: "Free Fire MAX", gameIcon: "🔥", gamePrimaryColor: "#FFD700",
     currentParticipants: 100, maxParticipants: 100, status: "live", prizePool: 8910, entryFee: 99,
     startTime: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
   },
   {
-    id: "t5", name: "Weekend Warrior — PUBG Squad", game: "PUBG Mobile", gameIcon: "🎯", gamePrimaryColor: "#F5A623",
+    id: "t5", name: "Weekend Warrior — Free Fire MAX Squad", game: "Free Fire MAX", gameIcon: "🔥", gamePrimaryColor: "#FFD700",
     currentParticipants: 78, maxParticipants: 100, status: "registration_open", prizePool: 13410, entryFee: 149,
     startTime: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
   },
@@ -48,22 +48,22 @@ const TOURNAMENTS: TournamentState[] = [
     startTime: new Date(Date.now() + 3.5 * 3600 * 1000).toISOString(),
   },
   {
-    id: "t7", name: "Free Fire Clash Cup", game: "Free Fire", gameIcon: "🔥", gamePrimaryColor: "#FFD700",
+    id: "t7", name: "Free Fire MAX Clash Cup", game: "Free Fire MAX", gameIcon: "🔥", gamePrimaryColor: "#FFD700",
     currentParticipants: 12, maxParticipants: 50, status: "registration_open", prizePool: 1755, entryFee: 39,
     startTime: new Date(Date.now() + 5 * 3600 * 1000).toISOString(),
   },
   {
-    id: "t10", name: "Clash Royale Royale Rumble", game: "Clash Royale", gameIcon: "👑", gamePrimaryColor: "#9B59B6",
-    currentParticipants: 19, maxParticipants: 32, status: "registration_open", prizePool: 1699, entryFee: 59,
-    startTime: new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
-  },
-  {
-    id: "t13", name: "Ludo King Mega Cup", game: "Ludo King", gameIcon: "🎲", gamePrimaryColor: "#E74C3C",
+    id: "t10", name: "Ludo King Mega Cup", game: "Ludo King", gameIcon: "🎲", gamePrimaryColor: "#E74C3C",
     currentParticipants: 67, maxParticipants: 100, status: "registration_open", prizePool: 1710, entryFee: 19,
     startTime: new Date(Date.now() + 1 * 3600 * 1000).toISOString(),
   },
   {
-    id: "t18", name: "PUBG Late Night Lobby", game: "PUBG Mobile", gameIcon: "🎯", gamePrimaryColor: "#F5A623",
+    id: "t13", name: "Ludo King Quick Cup", game: "Ludo King", gameIcon: "🎲", gamePrimaryColor: "#E74C3C",
+    currentParticipants: 22, maxParticipants: 50, status: "registration_open", prizePool: 450, entryFee: 10,
+    startTime: new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "t18", name: "Free Fire MAX Late Night Lobby", game: "Free Fire MAX", gameIcon: "🔥", gamePrimaryColor: "#FFD700",
     currentParticipants: 14, maxParticipants: 50, status: "registration_open", prizePool: 1305, entryFee: 29,
     startTime: new Date(Date.now() + 0.5 * 3600 * 1000).toISOString(),
   },

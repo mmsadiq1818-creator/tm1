@@ -161,15 +161,8 @@ export function bannerTypeMeta(type: string): {
 /** Get game slug color */
 export function gameColor(slug: string): string {
   const map: Record<string, string> = {
-    "pubg-mobile": "#F5A623",
+    "free-fire-max": "#FFD700",
     bgmi: "#FF6B35",
-    "free-fire": "#FFD700",
-    "cod-mobile": "#00A651",
-    "mobile-legends": "#1E90FF",
-    "wild-rift": "#C8A04B",
-    "clash-royale": "#9B59B6",
-    valorant: "#FF4655",
-    "fifa-mobile": "#1F6FEB",
     "ludo-king": "#E74C3C",
   };
   return map[slug] || "#7C3AED";
@@ -178,15 +171,8 @@ export function gameColor(slug: string): string {
 /** Get game emoji icon (lightweight — no asset deps) */
 export function gameIcon(slug: string): string {
   const map: Record<string, string> = {
-    "pubg-mobile": "🎯",
+    "free-fire-max": "🔥",
     bgmi: "🎮",
-    "free-fire": "🔥",
-    "cod-mobile": "💥",
-    "mobile-legends": "⚔️",
-    "wild-rift": "🛡️",
-    "clash-royale": "👑",
-    valorant: "🔫",
-    "fifa-mobile": "⚽",
     "ludo-king": "🎲",
   };
   return map[slug] || "🎮";

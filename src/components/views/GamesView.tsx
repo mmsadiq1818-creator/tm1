@@ -11,10 +11,6 @@ import type { GameCategoryType } from "@/lib/types";
 const CATEGORY_FILTERS: { key: GameCategoryType | "all"; label: string }[] = [
   { key: "all", label: "All" },
   { key: "battle_royale", label: "Battle Royale" },
-  { key: "moba", label: "MOBA" },
-  { key: "fps", label: "FPS" },
-  { key: "strategy", label: "Strategy" },
-  { key: "sports", label: "Sports" },
   { key: "casual", label: "Casual" },
 ];
 

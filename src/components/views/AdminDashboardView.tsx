@@ -464,7 +464,7 @@ function TournamentsTab() {
   const [declareTournamentId, setDeclareTournamentId] = useState<string | null>(null);
   const [newT, setNewT] = useState({
     name: "",
-    gameSlug: "pubg-mobile",
+    gameSlug: "free-fire-max",
     entryFee: 50,
     maxParticipants: 50,
     type: "single_elimination" as const,
@@ -503,10 +503,9 @@ function TournamentsTab() {
                 onChange={(e) => setNewT({ ...newT, gameSlug: e.target.value })}
                 className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
               >
-                <option value="pubg-mobile">PUBG Mobile</option>
+                <option value="free-fire-max">Free Fire MAX</option>
                 <option value="bgmi">BGMI</option>
-                <option value="free-fire">Free Fire</option>
-                <option value="mobile-legends">Mobile Legends</option>
+                <option value="ludo-king">Ludo King</option>
               </select>
             </div>
             <div>
