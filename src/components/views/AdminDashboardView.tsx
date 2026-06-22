@@ -475,6 +475,7 @@ function TournamentsTab() {
     entryFee: 50,
     perKill: 2,
     maxParticipants: 50,
+    prizePool: 0,
     type: "single_elimination" as const,
     map: "",
     startTime: "",
@@ -501,9 +502,9 @@ function TournamentsTab() {
       startTime: newT.startTime ? new Date(newT.startTime).toISOString() : undefined,
       description: newT.description.trim() || undefined,
     } as any);
-    pushToast({ title: "Tournament created! ✓", description: `${newT.name} — ${newT.mode} · ${newT.map || 'Any map'} · Entry ₹${newT.entryFee}`, variant: "success" });
+    pushToast({ title: "Tournament created! ✓", description: `${newT.name} — ${newT.mode} · Entry ₹${newT.entryFee} · Prize ₹${(newT.prizePool > 0 ? newT.prizePool : autoPrize).toLocaleString("en-IN")}`, variant: "success" });
     setShowCreate(false);
-    setNewT({ ...newT, name: "", map: "", startTime: "", description: "", rules: "", bannerUrl: "", roomId: "", roomPassword: "" });
+    setNewT({ ...newT, name: "", map: "", startTime: "", description: "", rules: "", bannerUrl: "", roomId: "", roomPassword: "", prizePool: 0 });
   };
 
   return (
@@ -652,18 +653,47 @@ function TournamentsTab() {
               </div>
             </div>
 
-            {/* Auto prize preview */}
-            <div className="mt-2 rounded-lg border border-gold/30 bg-gold/5 p-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1 text-text-2">
-                  <Trophy className="h-3 w-3 text-gold" />
-                  Auto-calculated Prize Pool
-                </span>
-                <span className="font-mono font-bold text-gold">₹{autoPrize.toLocaleString("en-IN")}</span>
+            {/* Prize Pool — manual override + auto-calc */}
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-text-3 flex items-center gap-1">
+                  <Trophy className="h-2.5 w-2.5 text-gold" />
+                  Prize Pool ₹ (manual — overrides auto-calc)
+                </label>
+                <div className="mt-1.5 flex gap-1">
+                  <input
+                    type="number"
+                    value={newT.prizePool || ""}
+                    onChange={(e) => setNewT({ ...newT, prizePool: parseInt(e.target.value) || 0 })}
+                    placeholder={autoPrize.toString()}
+                    min="0"
+                    className="w-full rounded-lg border border-gold/30 bg-gold/5 px-3 py-2 text-sm font-mono font-bold text-gold placeholder:text-gold/40 focus:border-gold focus:outline-none"
+                  />
+                  <button
+                    onClick={() => setNewT({ ...newT, prizePool: autoPrize })}
+                    title="Use auto-calculated value"
+                    className="shrink-0 rounded-lg border border-token bg-overlay px-3 text-[10px] font-semibold text-text-2 hover:text-brand"
+                  >
+                    Auto
+                  </button>
+                </div>
               </div>
-              <p className="mt-0.5 text-[10px] text-text-3">
-                Entry ₹{newT.entryFee} × {newT.maxParticipants} players × {100 - newT.commissionRate}% = ₹{autoPrize.toLocaleString("en-IN")}
-              </p>
+              <div className="flex items-end">
+                <div className="w-full rounded-lg border border-gold/30 bg-gold/5 p-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1 text-text-2">
+                      <Trophy className="h-3 w-3 text-gold" />
+                      {newT.prizePool > 0 ? "Manual Prize Pool" : "Auto-calculated Prize Pool"}
+                    </span>
+                    <span className="font-mono font-bold text-gold">
+                      ₹{(newT.prizePool > 0 ? newT.prizePool : autoPrize).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[10px] text-text-3">
+                    Entry ₹{newT.entryFee} × {newT.maxParticipants} players × {100 - newT.commissionRate}% = ₹{autoPrize.toLocaleString("en-IN")}
+                  </p>
+                </div>
+              </div>
             </div>
 
             {/* Winner count */}

@@ -649,7 +649,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       const maxP = data.maxParticipants || 50;
       const entryFee = data.entryFee || 50;
       const commissionRate = (data as any).commissionRate ? (data as any).commissionRate / 100 : 0.1;
-      const prizePool = Math.round(entryFee * maxP * (1 - commissionRate));
+      const manualPrizePool = (data as any).prizePool;
+      const autoPrizePool = Math.round(entryFee * maxP * (1 - commissionRate));
+      const prizePool = manualPrizePool && manualPrizePool > 0 ? manualPrizePool : autoPrizePool;
       const winnerCount = (data as any).winnerCount || 3;
       const distribution = Array.from({ length: winnerCount }, (_, i) => {
         const rank = i + 1;
