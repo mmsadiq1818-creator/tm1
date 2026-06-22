@@ -633,12 +633,19 @@ function TournamentsTab() {
                 {t.status.replace("_", " ")}
               </span>
             </div>
-            <div className="mt-2 flex items-center gap-2">
+            <div className="mt-2 flex items-center gap-2 flex-wrap">
               <button
                 onClick={() => navigate("tournament-detail", { tournamentId: t.id })}
                 className="rounded-md border border-token bg-overlay px-3 py-1 text-[11px] font-semibold text-text-2 hover:text-text-1"
               >
                 View
+              </button>
+              <button
+                onClick={() => navigate("admin-match-pricing")}
+                className="flex items-center gap-1 rounded-md border border-orange-500/40 bg-orange-500/10 px-3 py-1 text-[11px] font-semibold text-orange-400 hover:bg-orange-500/20"
+              >
+                <Lock className="h-3 w-3" />
+                Room ID & Password
               </button>
               {(t.status === "live" || t.status === "registration_closed") && (
                 <button
