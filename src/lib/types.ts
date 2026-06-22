@@ -365,11 +365,13 @@ export type ViewKey =
   | "admin-webhook"
   | "achievements"
   | "gaming-adda"
-  | "my-matches";
+  | "my-matches"
+  | "match-results";
 
 export interface NavParams {
   gameSlug?: string;
   tournamentId?: string;
+  matchId?: string;
   paymentId?: string;
   amount?: number;
   filter?: string;

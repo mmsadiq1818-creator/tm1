@@ -31,6 +31,7 @@ import { WebhookSimulatorView } from "@/components/views/WebhookSimulatorView";
 import { AchievementsView } from "@/components/views/AchievementsView";
 import { GamingAddaView } from "@/components/views/GamingAddaView";
 import { MyMatchesView } from "@/components/views/MyMatchesView";
+import { MatchResultsView } from "@/components/views/MatchResultsView";
 
 export default function Page() {
   const { currentView, isAuthenticated, joinedMatchIds, pushToast, pushNotification } = useAppStore();
@@ -191,6 +192,8 @@ function CurrentView() {
       return <GamingAddaView />;
     case "my-matches":
       return <MyMatchesView />;
+    case "match-results":
+      return <MatchResultsView />;
     default:
       return <HomeView />;
   }

@@ -132,6 +132,7 @@ export function MyMatchesView() {
               card={card}
               delay={idx * 0.05}
               onLeave={() => handleLeave(match, card)}
+              navigate={navigate}
             />
           ))}
         </div>
@@ -195,11 +196,13 @@ function MyMatchCard({
   card,
   delay,
   onLeave,
+  navigate,
 }: {
   match: GameMatch;
   card: GameMatchCard;
   delay: number;
   onLeave: () => void;
+  navigate: (view: any, params?: any) => void;
 }) {
   const fillPercent = (match.slotsFilled / match.slotsTotal) * 100;
   const schedule = new Date(match.startTime);
@@ -305,6 +308,17 @@ function MyMatchCard({
         {/* Per-kill leaderboard — shown for ongoing/completed matches with perKill > 0 */}
         {match.leaderboard && match.leaderboard.length > 0 && (
           <MatchLeaderboard entries={match.leaderboard} />
+        )}
+
+        {/* View full results button */}
+        {match.leaderboard && match.leaderboard.length > 0 && (
+          <button
+            onClick={() => navigate("match-results", { matchId: match.id })}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-gold/30 bg-gold/5 py-2 text-xs font-bold text-gold transition-colors hover:bg-gold/10"
+          >
+            <Trophy className="h-3 w-3" />
+            View Full Results
+          </button>
         )}
 
         {/* Leave button */}

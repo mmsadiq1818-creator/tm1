@@ -19,6 +19,7 @@ import { useAppStore } from "@/lib/store";
 import { GAMING_ADDA_CARDS } from "@/lib/gaming-adda-data";
 import { cn } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
+import { playSound } from "@/lib/sounds";
 
 const MODE_ICONS: Record<string, string> = {
   Solo: "🎯",
@@ -58,6 +59,7 @@ export function GameModeCards() {
     }
     // Deduct entry fee from wallet (bonus first, then main)
     joinMatch(match.id);
+    playSound("join");
     pushToast({
       title: `Joined ${match.title} ✓`,
       description: `${card.gameName} · ${match.mode} · ${match.map} · Entry ₹${match.entryFee} · Prize ₹${match.prizePool}`,
@@ -73,18 +75,27 @@ export function GameModeCards() {
         <span className="text-[11px] text-text-3 hidden sm:block">
           {GAMING_ADDA_CARDS.length} games · {GAMING_ADDA_CARDS.reduce((s, c) => s + c.matches.length, 0)} matches
         </span>
-        <button
-          onClick={() => navigate("my-matches")}
-          className="ml-auto flex items-center gap-1.5 rounded-lg border border-brand/40 bg-brand/10 px-3 py-1.5 text-xs font-bold text-brand transition-colors hover:bg-brand/20"
-        >
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          My Matches
-          {joinedMatchIds.length > 0 && (
-            <span className="rounded-full bg-brand px-1.5 py-0.5 text-[9px] font-bold text-white">
-              {joinedMatchIds.length}
-            </span>
-          )}
-        </button>
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            onClick={() => navigate("match-results")}
+            className="flex items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/10 px-3 py-1.5 text-xs font-bold text-gold transition-colors hover:bg-gold/20"
+          >
+            <Trophy className="h-3.5 w-3.5" />
+            Results
+          </button>
+          <button
+            onClick={() => navigate("my-matches")}
+            className="flex items-center gap-1.5 rounded-lg border border-brand/40 bg-brand/10 px-3 py-1.5 text-xs font-bold text-brand transition-colors hover:bg-brand/20"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            My Matches
+            {joinedMatchIds.length > 0 && (
+              <span className="rounded-full bg-brand px-1.5 py-0.5 text-[9px] font-bold text-white">
+                {joinedMatchIds.length}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
       {GAMING_ADDA_CARDS.map((card, cardIdx) => (

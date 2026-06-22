@@ -7,6 +7,7 @@ import { useTournamentChat, useSocket } from "@/lib/useSocket";
 import { useAppStore } from "@/lib/store";
 import { relativeTime, cn, initials } from "@/lib/utils";
 import { EmojiPicker } from "./EmojiPicker";
+import { playSound } from "@/lib/sounds";
 
 export function TournamentChat({ tournamentId }: { tournamentId: string }) {
   const { user } = useAppStore();
@@ -25,6 +26,13 @@ export function TournamentChat({ tournamentId }: { tournamentId: string }) {
     const isNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 100;
     if (isNearBottom) {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+    // Play message sound if the latest message is from someone else
+    if (messages.length > 0) {
+      const lastMsg = messages[messages.length - 1];
+      if (lastMsg.userId !== user?.id && !lastMsg.isSystem) {
+        playSound("message");
+      }
     }
   }, [messages.length]);
 

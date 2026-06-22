@@ -542,6 +542,24 @@ export const useAppStore = create<AppState>((set, get) => ({
   pushToast: (toast) => {
     const id = genId("toast");
     set((state) => ({ toasts: [...state.toasts, { ...toast, id }] }));
+    // Play sound effect based on variant
+    if (typeof window !== "undefined") {
+      import("./sounds").then(({ playSound }) => {
+        switch (toast.variant) {
+          case "success":
+            playSound("success");
+            break;
+          case "destructive":
+            playSound("error");
+            break;
+          case "warning":
+            playSound("warning");
+            break;
+          default:
+            playSound("notification");
+        }
+      }).catch(() => {});
+    }
     setTimeout(() => {
       set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
     }, 3500);
@@ -1021,5 +1039,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       notifications: [...newNotifications, ...state.notifications],
       unlockedAchievementToast: toastAchievement || state.unlockedAchievementToast,
     });
+
+    // Play achievement sound if an achievement was unlocked
+    if (toastAchievement && typeof window !== "undefined") {
+      import("./sounds").then(({ playSound }) => playSound("achievement")).catch(() => {});
+    }
   },
 }));

@@ -1,15 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronLeft, Bell, Shield, Moon, Globe, HelpCircle, LogOut, Save, User as UserIcon, Mail, Phone } from "lucide-react";
+import { ChevronLeft, Bell, Shield, Moon, Globe, HelpCircle, LogOut, Save, User as UserIcon, Mail, Phone, Volume2, VolumeX } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { cn, isValidEmail } from "@/lib/utils";
+import { isSoundEnabled, toggleSound, playSound } from "@/lib/sounds";
 
 export function SettingsView() {
   const { navigate, pushToast, logout } = useAppStore();
   const [notifications, setNotifications] = useState(true);
-  const [sound, setSound] = useState(true);
+  // Initialize sound state synchronously via useState initializer
+  const [soundEnabled, setSoundEnabled] = useState(() => isSoundEnabled());
   const [theme, setTheme] = useState("dark");
+
+  const handleSoundToggle = () => {
+    const newState = toggleSound();
+    setSoundEnabled(newState);
+    if (newState) {
+      pushToast({ title: "Sound effects enabled", variant: "success" });
+    }
+  };
 
   return (
     <div className="space-y-4 fade-in">
@@ -25,7 +35,39 @@ export function SettingsView() {
 
       <Section title="Preferences">
         <ToggleRow icon={Bell} label="Push Notifications" desc="Receive match & wallet updates" value={notifications} onChange={setNotifications} />
-        <ToggleRow icon={Bell} label="Sound Effects" desc="Play sound on transactions" value={sound} onChange={setSound} />
+        <button
+          onClick={handleSoundToggle}
+          className="flex w-full items-center gap-3 border-b border-token p-4 last:border-b-0 transition-colors hover:bg-overlay/50"
+        >
+          {soundEnabled ? <Volume2 className="h-4 w-4 text-text-2" /> : <VolumeX className="h-4 w-4 text-text-3" />}
+          <div className="flex-1 text-left">
+            <p className="text-sm font-medium text-text-1">Sound Effects</p>
+            <p className="text-[11px] text-text-3">Notifications, achievements, messages, joins</p>
+          </div>
+          <div
+            className={cn(
+              "relative h-6 w-11 rounded-full transition-colors",
+              soundEnabled ? "bg-brand" : "bg-overlay",
+            )}
+          >
+            <span
+              className={cn(
+                "absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform",
+                soundEnabled ? "translate-x-5" : "translate-x-0.5",
+              )}
+            />
+          </div>
+        </button>
+        <button
+          onClick={() => playSound("achievement")}
+          className="flex w-full items-center gap-3 border-b border-token p-4 last:border-b-0 transition-colors hover:bg-overlay/50"
+        >
+          <Volume2 className="h-4 w-4 text-text-2" />
+          <div className="flex-1 text-left">
+            <p className="text-sm font-medium text-text-1">Test Sound</p>
+            <p className="text-[11px] text-text-3">Play a sample achievement sound</p>
+          </div>
+        </button>
         <SelectRow icon={Moon} label="Theme" value={theme} onChange={setTheme} options={[{ value: "dark", label: "Dark (default)" }, { value: "light", label: "Light" }]} />
       </Section>
 
