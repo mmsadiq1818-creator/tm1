@@ -51,7 +51,7 @@ function genLeaderboard(matchId: string, perKill: number, maxSlots: number): Mat
   for (let i = 0; i < count; i++) {
     hash = (hash * 1103515245 + 12345) & 0x7fffffff;
     const kills = Math.floor((hash % 12) + (i < 3 ? 5 : 0)); // Top 3 have more kills
-    const prizeWon = kills * perKill + (i === 0 ? 500 : i === 1 ? 300 : i === 2 ? 150 : 0);
+    const prizeWon = kills * perKill + (i === 0 ? 125 : i === 1 ? 75 : i === 2 ? 40 : 0);
     entries.push({
       rank: i + 1,
       playerName: i === 3 ? "Arjun Sharma" : playerNames[i % playerNames.length],
@@ -107,6 +107,8 @@ function makeMatch(
 
 export const GAMING_ADDA_CARDS: GameMatchCard[] = [
   // ============================================================
+  // FREE FIRE MAX — perKill = ₹2, all values scaled 4x down
+  // ============================================================
   {
     id: "card-ff-max",
     gameName: "Free Fire MAX",
@@ -117,17 +119,17 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
     bannerText: "FREE FIRE MAX",
     totalMatches: 6,
     matches: [
-      makeMatch("ff-1", 5028, "Solo", "Bermuda", 10, 1000, 8, 3, 20, inMinutes(15), "ongoing"),
-      makeMatch("ff-2", 5030, "Solo", "Purgatory", 10, 1000, 8, 5, 20, inMinutes(3), "upcoming"),
-      makeMatch("ff-3", 5031, "Duo", "Kalahari", 20, 2000, 10, 8, 24, inHours(2), "upcoming"),
-      makeMatch("ff-4", 5032, "Squad", "Bermuda", 40, 4000, 12, 12, 24, inHours(3), "upcoming"),
-      makeMatch("ff-5", 5033, "CS 1V1", "Bermuda", 25, 500, 0, 1, 2, inMinutes(30), "upcoming"),
-      makeMatch("ff-6", 5034, "Lone Wolf", "Purgatory", 50, 1000, 0, 1, 2, inHours(4), "upcoming"),
+      makeMatch("ff-1", 5028, "Solo", "Bermuda", 2, 250, 2, 3, 20, inMinutes(15), "ongoing"),
+      makeMatch("ff-2", 5030, "Solo", "Purgatory", 2, 250, 2, 5, 20, inMinutes(3), "upcoming"),
+      makeMatch("ff-3", 5031, "Duo", "Kalahari", 5, 500, 2, 8, 24, inHours(2), "upcoming"),
+      makeMatch("ff-4", 5032, "Squad", "Bermuda", 10, 1000, 2, 12, 24, inHours(3), "upcoming"),
+      makeMatch("ff-5", 5033, "CS 1V1", "Bermuda", 5, 125, 0, 1, 2, inMinutes(30), "upcoming"),
+      makeMatch("ff-6", 5034, "Lone Wolf", "Purgatory", 10, 250, 0, 1, 2, inHours(4), "upcoming"),
     ],
   },
 
   // ============================================================
-  // BGMI
+  // BGMI — perKill = ₹2, all values scaled 4x down
   // ============================================================
   {
     id: "card-bgmi",
@@ -139,17 +141,17 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
     bannerText: "BGMI",
     totalMatches: 6,
     matches: [
-      makeMatch("bg-1", 1042, "Squad", "Erangel", 50, 5000, 15, 18, 25, inMinutes(20), "ongoing"),
-      makeMatch("bg-2", 1043, "Squad", "Miramar", 50, 5000, 15, 10, 25, inHours(1.5), "upcoming"),
-      makeMatch("bg-3", 1044, "Duo", "Sanhok", 30, 3000, 12, 6, 24, inHours(2.5), "upcoming"),
-      makeMatch("bg-4", 1045, "Solo", "Erangel", 20, 2000, 10, 4, 20, inHours(4), "upcoming"),
-      makeMatch("bg-5", 1046, "Squad", "Karakin", 75, 7500, 20, 2, 25, inHours(6), "upcoming"),
-      makeMatch("bg-6", 1047, "Duo", "Erangel", 30, 3000, 12, 0, 24, inHours(8), "upcoming"),
+      makeMatch("bg-1", 1042, "Squad", "Erangel", 10, 1250, 2, 18, 25, inMinutes(20), "ongoing"),
+      makeMatch("bg-2", 1043, "Squad", "Miramar", 10, 1250, 2, 10, 25, inHours(1.5), "upcoming"),
+      makeMatch("bg-3", 1044, "Duo", "Sanhok", 5, 750, 2, 6, 24, inHours(2.5), "upcoming"),
+      makeMatch("bg-4", 1045, "Solo", "Erangel", 5, 500, 2, 4, 20, inHours(4), "upcoming"),
+      makeMatch("bg-5", 1046, "Squad", "Karakin", 15, 1900, 2, 2, 25, inHours(6), "upcoming"),
+      makeMatch("bg-6", 1047, "Duo", "Erangel", 5, 750, 2, 0, 24, inHours(8), "upcoming"),
     ],
   },
 
   // ============================================================
-  // LUDO KING
+  // LUDO KING — no per-kill, entry/prize scaled 4x down
   // ============================================================
   {
     id: "card-ludo",
@@ -161,11 +163,11 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
     bannerText: "LUDO KING",
     totalMatches: 5,
     matches: [
-      makeMatch("lk-1", 201, "4P", "Classic", 10, 200, 0, 2, 4, inMinutes(10), "ongoing"),
-      makeMatch("lk-2", 202, "4P", "Classic", 25, 500, 0, 1, 4, inMinutes(45), "upcoming"),
-      makeMatch("lk-3", 203, "1V1", "Quick", 20, 300, 0, 0, 2, inHours(1), "upcoming"),
-      makeMatch("lk-4", 204, "4P", "Classic", 50, 1000, 0, 0, 4, inHours(2), "upcoming"),
-      makeMatch("lk-5", 205, "1V1", "Quick", 100, 1500, 0, 0, 2, inHours(3), "upcoming"),
+      makeMatch("lk-1", 201, "4P", "Classic", 2, 50, 0, 2, 4, inMinutes(10), "ongoing"),
+      makeMatch("lk-2", 202, "4P", "Classic", 5, 125, 0, 1, 4, inMinutes(45), "upcoming"),
+      makeMatch("lk-3", 203, "1V1", "Quick", 5, 75, 0, 0, 2, inHours(1), "upcoming"),
+      makeMatch("lk-4", 204, "4P", "Classic", 10, 250, 0, 0, 4, inHours(2), "upcoming"),
+      makeMatch("lk-5", 205, "1V1", "Quick", 25, 375, 0, 0, 2, inHours(3), "upcoming"),
     ],
   },
 ];
