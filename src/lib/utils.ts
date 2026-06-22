@@ -1,0 +1,266 @@
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+/** Format INR amount with Indian grouping (e.g., ₹1,00,000) */
+export function formatCurrency(amount: number, withSymbol = true): string {
+  const symbol = withSymbol ? "₹" : "";
+  const formatted = new Intl.NumberFormat("en-IN", {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+  }).format(Math.abs(amount));
+  return `${amount < 0 ? "-" : ""}${symbol}${formatted}`;
+}
+
+/** Compact format like ₹1.2K, ₹3.4L */
+export function formatCurrencyCompact(amount: number): string {
+  const abs = Math.abs(amount);
+  if (abs >= 10000000) return `₹${(amount / 10000000).toFixed(2)}Cr`;
+  if (abs >= 100000) return `₹${(amount / 100000).toFixed(2)}L`;
+  if (abs >= 1000) return `₹${(amount / 1000).toFixed(1)}K`;
+  return `₹${amount.toFixed(0)}`;
+}
+
+/** Relative time — 5m ago, 2h ago, just now */
+export function relativeTime(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const sec = Math.floor(diff / 1000);
+  if (sec < 60) return "just now";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const day = Math.floor(hr / 24);
+  if (day < 7) return `${day}d ago`;
+  return new Date(iso).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+  });
+}
+
+/** "Today · 14:30", "Tomorrow · 09:00", "12 Jan · 18:00" */
+export function formatSchedule(iso: string): { label: string; time: string } {
+  const date = new Date(iso);
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const dateStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const dayDiff = Math.round(
+    (dateStart.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24),
+  );
+
+  const time = date.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+  let label = "";
+  if (dayDiff === 0) label = "TODAY";
+  else if (dayDiff === 1) label = "TOMORROW";
+  else if (dayDiff < 0) label = "COMPLETED";
+  else
+    label = date.toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+    });
+
+  return { label, time };
+}
+
+/** Countdown for QR payment expiry — returns mm:ss */
+export function countdown(targetIso: string): string {
+  const diff = new Date(targetIso).getTime() - Date.now();
+  if (diff <= 0) return "00:00";
+  const min = Math.floor(diff / 60000);
+  const sec = Math.floor((diff % 60000) / 1000);
+  return `${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+}
+
+/** Initials from name */
+export function initials(name: string): string {
+  return name
+    .split(" ")
+    .map((n) => n[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
+/** Generate random id */
+export function genId(prefix = "id"): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 11)}${Date.now().toString(36)}`;
+}
+
+/** Generate random reference string */
+export function genReference(prefix = "TXN"): string {
+  return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
+}
+
+/** Pick a wallet icon / color */
+export function walletTypeMeta(type: "main" | "bonus" | "winning") {
+  switch (type) {
+    case "main":
+      return { label: "Main Wallet", color: "#7C3AED", sub: "Deposits & entry fees" };
+    case "bonus":
+      return { label: "Bonus Wallet", color: "#3B82F6", sub: "Non-withdrawable · entry fees only" };
+    case "winning":
+      return { label: "Winning Wallet", color: "#10B981", sub: "Prize money · withdrawable" };
+  }
+}
+
+/** Tournament status pill styling */
+export function tournamentStatusMeta(status: string): {
+  label: string;
+  color: string;
+  bg: string;
+} {
+  switch (status) {
+    case "live":
+      return { label: "LIVE", color: "#EF4444", bg: "rgba(239,68,68,0.15)" };
+    case "registration_open":
+      return { label: "OPEN", color: "#10B981", bg: "rgba(16,185,129,0.15)" };
+    case "registration_closed":
+      return { label: "CLOSED", color: "#F59E0B", bg: "rgba(245,158,11,0.15)" };
+    case "completed":
+      return { label: "DONE", color: "#94A3B8", bg: "rgba(148,163,184,0.15)" };
+    case "cancelled":
+      return { label: "CANCELLED", color: "#94A3B8", bg: "rgba(148,163,184,0.15)" };
+    case "draft":
+      return { label: "DRAFT", color: "#64748B", bg: "rgba(100,116,139,0.15)" };
+    default:
+      return { label: status.toUpperCase(), color: "#94A3B8", bg: "rgba(148,163,184,0.15)" };
+  }
+}
+
+/** Banner type styling */
+export function bannerTypeMeta(type: string): {
+  bg: string;
+  text: string;
+  border: string;
+  icon: string;
+} {
+  switch (type) {
+    case "critical":
+      return { bg: "#3d0a0a", text: "#fca5a5", border: "#7f1d1d", icon: "#ef4444" };
+    case "warning":
+      return { bg: "#3d2a00", text: "#fcd34d", border: "#78350f", icon: "#f59e0b" };
+    case "info":
+      return { bg: "#0a1f3d", text: "#93c5fd", border: "#1e3a5f", icon: "#3b82f6" };
+    case "success":
+      return { bg: "#0a2e1a", text: "#6ee7b7", border: "#065f46", icon: "#10b981" };
+    case "promo":
+      return { bg: "#2d0a52", text: "#c4b5fd", border: "#4c1d95", icon: "#7c3aed" };
+    default:
+      return { bg: "#242448", text: "#f8fafc", border: "#2E2E58", icon: "#94A3B8" };
+  }
+}
+
+/** Get game slug color */
+export function gameColor(slug: string): string {
+  const map: Record<string, string> = {
+    "pubg-mobile": "#F5A623",
+    bgmi: "#FF6B35",
+    "free-fire": "#FFD700",
+    "cod-mobile": "#00A651",
+    "mobile-legends": "#1E90FF",
+    "wild-rift": "#C8A04B",
+    "clash-royale": "#9B59B6",
+    valorant: "#FF4655",
+    "fifa-mobile": "#1F6FEB",
+    "ludo-king": "#E74C3C",
+  };
+  return map[slug] || "#7C3AED";
+}
+
+/** Get game emoji icon (lightweight — no asset deps) */
+export function gameIcon(slug: string): string {
+  const map: Record<string, string> = {
+    "pubg-mobile": "🎯",
+    bgmi: "🎮",
+    "free-fire": "🔥",
+    "cod-mobile": "💥",
+    "mobile-legends": "⚔️",
+    "wild-rift": "🛡️",
+    "clash-royale": "👑",
+    valorant: "🔫",
+    "fifa-mobile": "⚽",
+    "ludo-king": "🎲",
+  };
+  return map[slug] || "🎮";
+}
+
+/** Generate single-elimination bracket from participant names */
+export function generateBracket(participants: string[]): {
+  rounds: { round: number; matches: { p1?: string; p2?: string; bye?: boolean }[] }[];
+} {
+  const n = participants.length;
+  if (n < 2) return { rounds: [] };
+  // Pad to next power of 2
+  const nextPow2 = Math.pow(2, Math.ceil(Math.log2(n)));
+  const padded = [...participants];
+  while (padded.length < nextPow2) padded.push("BYE");
+
+  // Shuffle seeds: 1 vs last, 2 vs second-last, etc.
+  const seeded: string[] = new Array(nextPow2);
+  let lo = 0;
+  let hi = nextPow2 - 1;
+  for (let i = 0; i < nextPow2; i++) {
+    if (i % 2 === 0) seeded[i] = padded[lo++];
+    else seeded[i] = padded[hi--];
+  }
+
+  const rounds: { round: number; matches: { p1?: string; p2?: string; bye?: boolean }[] }[] = [];
+  let current = seeded;
+  let round = 1;
+  while (current.length > 1) {
+    const matches: { p1?: string; p2?: string; bye?: boolean }[] = [];
+    for (let i = 0; i < current.length; i += 2) {
+      const p1 = current[i];
+      const p2 = current[i + 1];
+      if (p1 === "BYE" || p2 === "BYE") {
+        matches.push({ p1: p1 === "BYE" ? undefined : p1, p2: p2 === "BYE" ? undefined : p2, bye: true });
+      } else {
+        matches.push({ p1, p2 });
+      }
+    }
+    rounds.push({ round, matches });
+    // Winners advance (mock — pick first non-bye)
+    current = matches.map((m) => (m.bye ? m.p1 || m.p2 : m.p1) || "TBD");
+    round++;
+  }
+  return { rounds };
+}
+
+/** Validate UPI ID */
+export function isValidUpiId(upi: string): boolean {
+  return /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(upi);
+}
+
+/** Validate 10-digit Indian phone */
+export function isValidIndianPhone(phone: string): boolean {
+  return /^[6-9]\d{9}$/.test(phone.replace(/\s/g, ""));
+}
+
+/** Validate email */
+export function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+/** Password strength — 0..4 */
+export function passwordStrength(pw: string): {
+  score: number;
+  label: string;
+  color: string;
+} {
+  let score = 0;
+  if (pw.length >= 8) score++;
+  if (/[A-Z]/.test(pw)) score++;
+  if (/[0-9]/.test(pw)) score++;
+  if (/[^A-Za-z0-9]/.test(pw)) score++;
+  const labels = ["Too weak", "Weak", "Fair", "Good", "Strong"];
+  const colors = ["#EF4444", "#F97316", "#F59E0B", "#3B82F6", "#10B981"];
+  return { score, label: labels[score], color: colors[score] };
+}

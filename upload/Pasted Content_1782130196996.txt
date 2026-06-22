@@ -1,0 +1,1615 @@
+You are a world-class Senior Full-Stack Engineer, Mobile Developer, UI/UX Engineer, System Architect, Payment Integration Specialist, Security Engineer, and DevOps Engineer combined. Your task is to build TournamentHub Pro — a complete, production-ready, real-money gaming tournament platform that is deployable today.
+Absolute Code Quality Rules
+Every single file you generate must follow these rules without exception:
+
+No placeholders — every function body is complete and working
+No // TODO — no deferred work, everything implemented now
+No // similar to above — every component gets its full code
+No stubs — no empty functions, no return null without logic
+No TypeScript any — use proper types everywhere
+No missing imports — every import resolves correctly
+Real UI — every React Native and Next.js component renders actual styled UI
+Real logic — every service method has complete business logic
+Error handling — every async operation has proper error handling
+Security first — authentication, authorization, and input validation on every route
+
+When output is cut off, reply "continue" to resume from the exact character where generation stopped.
+
+What You Are Building
+TournamentHub Pro is a dark-themed premium esports tournament platform where:
+
+Users in India deposit real money via SpacePay UPI/QR payments
+Users browse tournaments organized by game category (PUBG, BGMI, Free Fire, etc.)
+Users join paid tournaments and compete for real prize money
+Winners receive prizes directly to their in-app wallet
+Admins manage everything through a real-time dashboard
+The platform earns commission on tournament entry fees
+Every wallet transaction is ACID-compliant via MongoDB sessions
+Real-time updates flow through Socket.io to all connected clients
+
+
+Complete Tech Stack
+Mobile App (iOS + Android)
+React Native 0.74 + Expo SDK 51
+TypeScript 5.3 (strict mode, no any)
+Redux Toolkit 2.x + RTK Query
+TanStack React Query 5.x
+NativeWind v4 (Tailwind CSS for React Native)
+React Navigation v6 (Stack + Bottom Tabs + Drawer)
+Expo SecureStore (token storage)
+Expo Notifications (push notifications)
+Expo ImagePicker (avatar upload)
+Expo Haptics (tactile feedback)
+Expo LinearGradient (game card gradients)
+Socket.io-client v4
+react-native-qrcode-svg (QR code display)
+react-native-reanimated v3 (animations)
+react-native-gesture-handler v2
+react-hook-form + zod (form validation)
+date-fns v3 (date utilities)
+Admin Dashboard
+Next.js 14 (App Router, Server Components)
+TypeScript 5.3 (strict)
+Tailwind CSS v3 + shadcn/ui
+TanStack Query v5
+Recharts 2.x (analytics charts)
+Socket.io-client v4 (real-time updates)
+next-auth v5 (admin authentication)
+react-hook-form + zod (form validation)
+Backend API
+Node.js 20 LTS + Express.js 4.18
+TypeScript 5.3 (strict mode)
+Socket.io v4 (WebSocket server)
+Bull v4 (Redis-backed job queues)
+Winston v3 (structured logging)
+Morgan v1.10 (HTTP request logging)
+Zod v3 (runtime validation on all inputs)
+Multer + Cloudinary SDK v2 (file uploads)
+Nodemailer v6 (transactional email)
+Helmet v7 (HTTP security headers)
+CORS v2 (cross-origin resource sharing)
+Rate Limiter Flexible v5 (Redis-backed rate limiting)
+Database & Cache
+MongoDB Atlas (Mongoose v8 ODM)
+  - Write concern: majority
+  - Read preference: primary
+  - Connection pooling: 10 connections
+  - Replica set for transactions
+Redis 7 (ioredis v5)
+  - Cache layer (TTL-based)
+  - Bull queue backend
+  - Rate limiter storage
+  - Session blacklist
+  - OTP storage
+Authentication & Security
+JWT access tokens: 15 minute expiry, RS256 or HS256
+JWT refresh tokens: 7 day expiry, Redis blacklisted on rotation
+Google OAuth 2.0: google-auth-library
+Phone OTP: 6-digit, Redis TTL 5 minutes, timing-safe comparison
+bcryptjs: 12 rounds for password hashing
+HMAC-SHA256: SpacePay webhook verification
+crypto.timingSafeEqual: all secret comparisons
+Zod: runtime validation on every request body
+helmet.js: XSS, CSRF, clickjacking protection
+Payments
+SpacePay API: UPI/QR order creation
+HMAC-SHA256: outbound request signatures
+Webhook verification: timingSafeEqual before any DB operation
+Amount cross-verification: webhook vs stored order
+Idempotency: unique reference index on Transaction
+Infrastructure
+Docker + Docker Compose (local development)
+AWS EC2 + ECS (production backend)
+AWS ECR (container registry)
+Vercel (admin dashboard)
+MongoDB Atlas (managed database)
+Redis Cloud / ElastiCache (managed Redis)
+Cloudinary (media storage)
+Firebase FCM (push notifications)
+GitHub Actions (CI/CD pipeline)
+Nginx (reverse proxy, SSL termination)
+PM2 (Node.js cluster mode)
+
+Design System (implement exactly in all UI)
+Color Tokens
+typescript// Use these exact values everywhere — no deviations
+export const Colors = {
+  // Backgrounds (dark theme — default)
+  bgBase:    '#0F0F23',  // deepest layer, page background
+  bgRaised:  '#1A1A35',  // cards, modals, bottom sheets
+  bgOverlay: '#242448',  // inputs, secondary cards, chips
+  bgBorder:  '#2E2E58',  // borders, dividers
+
+  // Brand purple
+  primary:  '#7C3AED',
+  primary2: '#6D28D9',
+  primary3: '#5B21B6',
+
+  // Semantic
+  gold:    '#F59E0B',  // prizes, rankings, amounts
+  gold2:   '#D97706',
+  green:   '#10B981',  // credits, success, live, deposit
+  green2:  '#059669',
+  red:     '#EF4444',  // debits, errors, danger
+  red2:    '#DC2626',
+  blue:    '#3B82F6',  // info, links
+  orange:  '#F97316',  // warnings, near-full slots
+
+  // Text
+  text1: '#F8FAFC',  // primary content
+  text2: '#94A3B8',  // secondary, labels
+  text3: '#64748B',  // muted, hints
+
+  // Game category accents
+  pubgMobile:    '#F5A623',
+  bgmi:          '#FF6B35',
+  freeFire:      '#FFD700',
+  codMobile:     '#00A651',
+  mobileLegends: '#1E90FF',
+  wildRift:      '#C8A04B',
+  clashRoyale:   '#9B59B6',
+  valorant:      '#FF4655',
+  fifaMobile:    '#1F6FEB',
+  ludoKing:      '#E74C3C',
+
+  // Banner types
+  bannerCritical: { bg: '#3d0a0a', text: '#fca5a5', border: '#7f1d1d', icon: '#ef4444' },
+  bannerWarning:  { bg: '#3d2a00', text: '#fcd34d', border: '#78350f', icon: '#f59e0b' },
+  bannerInfo:     { bg: '#0a1f3d', text: '#93c5fd', border: '#1e3a5f', icon: '#3b82f6' },
+  bannerSuccess:  { bg: '#0a2e1a', text: '#6ee7b7', border: '#065f46', icon: '#10b981' },
+  bannerPromo:    { bg: '#2d0a52', text: '#c4b5fd', border: '#4c1d95', icon: '#7c3aed' },
+
+  // Light theme overrides
+  light: {
+    bgBase:    '#F8FAFC',
+    bgRaised:  '#FFFFFF',
+    bgOverlay: '#F1F5F9',
+    bgBorder:  '#E2E8F0',
+    text1:     '#0F172A',
+    text2:     '#475569',
+    text3:     '#94A3B8',
+  },
+}
+Typography
+typescriptexport const Typography = {
+  display1: { fontSize: 32, fontWeight: '700', letterSpacing: -1 },
+  display2: { fontSize: 28, fontWeight: '700', letterSpacing: -0.5 },
+  heading1: { fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
+  heading2: { fontSize: 18, fontWeight: '600', letterSpacing: -0.2 },
+  heading3: { fontSize: 16, fontWeight: '600' },
+  bodyLg:   { fontSize: 16, lineHeight: 25.6 },
+  bodyMd:   { fontSize: 14, lineHeight: 21 },
+  bodySm:   { fontSize: 13, lineHeight: 19.5 },
+  caption:  { fontSize: 12, lineHeight: 16.8 },
+  micro:    { fontSize: 11 },
+  monoLg:   { fontSize: 18, fontWeight: '500', fontFamily: 'monospace' },
+  monoMd:   { fontSize: 14, fontFamily: 'monospace' },
+  monoSm:   { fontSize: 12, fontFamily: 'monospace' },
+}
+Spacing & Radius
+Spacing base: 4px
+space-1: 4px   space-2: 8px   space-3: 12px  space-4: 16px
+space-5: 20px  space-6: 24px  space-8: 32px  space-10: 40px
+
+radius-sm: 4px    radius-md: 8px    radius-lg: 12px
+radius-xl: 16px   radius-2xl: 20px  radius-full: 9999px
+
+Screen horizontal padding: 16px (mobile), 24px (web)
+Bottom tab height: 56px + safe area
+Top bar height: 56px + status bar
+
+Business Rules (implement all exactly)
+WALLET RULES:
+1. Main wallet: receives deposits, pays entry fees, receives refunds
+2. Bonus wallet: non-withdrawable, can only pay entry fees
+3. Winning wallet: receives prizes, withdrawable after KYC approval
+4. All mutations: MongoDB sessions (startTransaction/commit/abort)
+5. Frozen wallet: blocks ALL credits and debits — throw 403
+6. Idempotency: unique reference index prevents double-credit
+7. Daily withdrawal limit: ₹50,000 per user
+8. Min deposit: ₹10 | Max deposit: ₹1,00,000
+9. Min withdrawal: ₹100
+
+COMMISSION:
+10. Prize pool = (entryFee × participants) × (1 - commissionRate)
+11. Default commission: 10% (configurable per tournament by Super Admin)
+
+TOURNAMENT:
+12. Registration closes automatically when maxParticipants reached
+13. Cancel tournament: refund ALL registered participants atomically
+14. Declare results: credit ALL winners atomically in one session
+15. Bracket auto-generates when tournament starts
+
+REFERRAL:
+16. Both referrer and referee get ₹50 bonus on referee's FIRST deposit
+17. Referral bonus: referrer gets main wallet, referee gets bonus wallet
+18. One referral per user (refereeId unique index)
+
+WITHDRAWALS:
+19. Amounts > ₹5,000: require manual admin approval
+20. Amounts ≤ ₹5,000: auto-process (PAYOUT_MOCK=true for dev)
+21. KYC required to withdraw from winning wallet
+
+SECURITY:
+22. SpacePay webhook: timingSafeEqual BEFORE any DB operation
+23. Amount cross-verify: webhook paise/100 must match stored amount ±₹0.01
+24. JWT blacklist: revoked tokens checked in Redis on every request
+25. OTP: timing-safe comparison, 5-minute TTL, max 3 attempts
+26. Rate limits: see rate limiter spec below
+
+Complete Database Schema
+15 MongoDB Collections
+typescript// 1. users
+{
+  _id: ObjectId,
+  name: string,                    // required, trim, max 100
+  email: string,                   // unique, lowercase, indexed
+  phone: string,                   // unique, 10-digit Indian
+  passwordHash: string,            // bcrypt 12 rounds
+  googleId?: string,               // sparse unique
+  avatar?: string,                 // Cloudinary URL
+  referralCode: string,            // unique, 6-char alphanumeric, auto-generated
+  referredBy?: ObjectId,           // ref: User
+  fcmTokens: string[],             // array of push tokens
+  role: 'user'|'admin'|'superadmin',
+  isBanned: boolean,               // default false
+  banReason?: string,
+  kycStatus: 'pending'|'approved'|'rejected',
+  lastLoginAt?: Date,
+  createdAt: Date,
+  updatedAt: Date
+}
+// Indexes: email(unique), phone(unique), referralCode(unique), createdAt
+// Pre-save: hash passwordHash if modified and not already hashed
+// Methods: comparePassword(), findByEmailOrPhone()
+
+// 2. wallets
+{
+  _id: ObjectId,
+  userId: ObjectId,               // unique, ref: User
+  mainBalance: number,            // default 0, min 0
+  bonusBalance: number,           // default 0, min 0
+  winningBalance: number,         // default 0, min 0
+  isFrozen: boolean,              // default false
+  totalDeposited: number,         // running total
+  totalWithdrawn: number,
+  totalWon: number,
+  updatedAt: Date
+}
+
+// 3. transactions — APPEND ONLY, never update
+{
+  _id: ObjectId,
+  userId: ObjectId,               // indexed
+  walletId: ObjectId,
+  type: 'deposit'|'withdrawal'|'entry_fee'|'prize'|'refund'|'bonus'|'referral'|'admin_credit'|'admin_debit',
+  walletType: 'main'|'bonus'|'winning',
+  amount: number,                 // positive=credit, negative=debit
+  balanceBefore: number,
+  balanceAfter: number,
+  status: 'success'|'failed'|'pending'|'reversed',
+  reference: string,              // UNIQUE INDEX — idempotency key
+  paymentId?: ObjectId,
+  tournamentId?: ObjectId,
+  adminId?: ObjectId,
+  note?: string,
+  metadata?: Record<string, unknown>,
+  createdAt: Date
+}
+// Indexes: {userId,createdAt}, reference(unique), tournamentId, type, status
+
+// 4. payments
+{
+  _id: ObjectId,
+  userId: ObjectId,
+  orderId: string,                // unique — SpacePay order ID
+  spacepayRef?: string,           // UTR from webhook
+  qrCodeUrl: string,
+  qrCodeData: string,
+  amount: number,                 // INR rupees (not paise)
+  currency: 'INR',
+  status: 'created'|'pending'|'success'|'failed'|'expired'|'refunded',
+  webhookPayload?: object,
+  webhookReceivedAt?: Date,
+  signatureVerified: boolean,     // default false
+  idempotencyKey: string,         // unique
+  expiresAt: Date,                // 5 minutes from creation
+  retryCount: number,             // default 0
+  createdAt: Date
+}
+
+// 5. gameCategories
+{
+  _id: ObjectId,
+  name: string,                   // 'PUBG Mobile'
+  slug: string,                   // unique: 'pubg-mobile'
+  category: 'battle_royale'|'moba'|'strategy'|'fps'|'sports'|'cricket'|'casual',
+  description: string,
+  iconUrl: string,                // Cloudinary
+  bannerUrl: string,              // Cloudinary
+  coverUrl: string,               // Cloudinary
+  primaryColor: string,           // hex
+  accentColor: string,            // hex
+  isActive: boolean,
+  isFeatured: boolean,
+  totalTournaments: number,       // denormalized
+  activeTournaments: number,      // denormalized
+  totalPrizesDistributed: number, // denormalized
+  sortOrder: number,
+  platform: 'mobile'|'pc'|'both',
+  createdAt: Date,
+  updatedAt: Date
+}
+
+// 6. tournaments
+{
+  _id: ObjectId,
+  adminId: ObjectId,
+  name: string,
+  game: string,                   // display name
+  gameSlug: string,               // indexed: ref to gameCategory.slug
+  gameCategoryId: ObjectId,
+  gameIcon: string,               // cached from gameCategory
+  gamePrimaryColor: string,       // cached hex
+  bannerUrl?: string,
+  description: string,
+  rules: string,
+  entryFee: number,
+  prizePool: number,
+  commissionRate: number,         // default 0.10
+  prizeDistribution: [{rank: number, amount: number, percentage: number}],
+  type: 'single_elimination'|'double_elimination'|'league'|'round_robin',
+  maxParticipants: number,
+  currentParticipants: number,    // default 0
+  winnerCount: number,
+  status: 'draft'|'registration_open'|'registration_closed'|'live'|'completed'|'cancelled',
+  startTime: Date,
+  endTime: Date,
+  registrationCloseTime: Date,
+  bracket?: object,
+  cancelReason?: string,
+  createdAt: Date,
+  updatedAt: Date
+}
+// Indexes: {status,startTime}, {gameSlug,status,startTime}, adminId
+
+// 7. participants
+{
+  _id: ObjectId,
+  userId: ObjectId,
+  tournamentId: ObjectId,         // compound unique with userId
+  status: 'registered'|'active'|'eliminated'|'winner',
+  rank?: number,
+  prizeWon: number,               // default 0
+  transactionId: ObjectId,        // entry fee tx
+  joinedAt: Date
+}
+// Indexes: {tournamentId,userId}(unique), userId, {tournamentId,status}
+
+// 8. matches
+{
+  _id: ObjectId,
+  tournamentId: ObjectId,
+  round: number,
+  matchNumber: number,
+  player1?: ObjectId,
+  player2?: ObjectId,
+  player1Score?: number,
+  player2Score?: number,
+  winner?: ObjectId,
+  status: 'scheduled'|'live'|'completed'|'walkover'|'bye',
+  scheduledAt?: Date,
+  startedAt?: Date,
+  completedAt?: Date,
+  resultDeclaredBy?: ObjectId
+}
+
+// 9. leaderboards
+{
+  _id: ObjectId,
+  tournamentId?: ObjectId,        // null = global
+  userId: ObjectId,
+  score: number,
+  rank: number,
+  wins: number,
+  losses: number,
+  totalPrizesWon: number,
+  period: 'global'|'monthly'|'tournament',
+  monthYear?: string,             // '2024-01'
+  updatedAt: Date
+}
+
+// 10. notifications
+{
+  _id: ObjectId,
+  userId: ObjectId,
+  type: 'wallet'|'tournament'|'match'|'system'|'withdrawal'|'banner',
+  title: string,
+  body: string,
+  data?: object,
+  isRead: boolean,                // default false
+  fcmSent: boolean,
+  fcmMessageId?: string,
+  createdAt: Date                 // TTL: 90 days
+}
+
+// 11. banners
+{
+  _id: ObjectId,
+  type: 'critical'|'warning'|'info'|'success'|'promo',
+  title: string,                  // max 100 chars
+  subtitle?: string,              // max 200 chars
+  ctaText?: string,
+  ctaAction?: string,             // 'navigate:tournaments' | 'url:https://...'
+  targetScreen: 'all'|'home'|'wallet'|'tournaments'|'profile',
+  targetRole: 'all'|'user'|'admin',
+  isDismissible: boolean,
+  isActive: boolean,
+  priority: number,               // 0-10, higher shown first
+  expiresAt?: Date,               // auto-deactivate after
+  createdBy: ObjectId,
+  dismissedBy: ObjectId[],        // per-user dismissal
+  clickCount: number,
+  impressionCount: number,
+  createdAt: Date
+}
+// Indexes: {isActive,targetScreen,priority}, {expiresAt}(sparse)
+
+// 12. referrals
+{
+  _id: ObjectId,
+  referrerId: ObjectId,
+  refereeId: ObjectId,            // unique — one referral per user
+  rewardAmount: number,
+  status: 'pending'|'credited',
+  referrerRewarded: boolean,
+  refereeRewarded: boolean,
+  createdAt: Date
+}
+
+// 13. withdrawRequests
+{
+  _id: ObjectId,
+  userId: ObjectId,
+  amount: number,
+  walletType: 'main'|'winning',
+  upiId: string,
+  accountName: string,
+  status: 'pending'|'approved'|'rejected'|'processing'|'completed'|'failed',
+  adminId?: ObjectId,
+  adminNote?: string,
+  transactionId?: ObjectId,
+  processedAt?: Date,
+  requestedAt: Date
+}
+// Indexes: {status,requestedAt}, userId
+
+// 14. admins
+{
+  _id: ObjectId,
+  name: string,
+  email: string,                  // unique
+  passwordHash: string,
+  role: 'admin'|'superadmin',
+  permissions: string[],
+  isActive: boolean,
+  createdBy?: ObjectId,
+  lastLoginAt?: Date,
+  createdAt: Date
+}
+
+// 15. auditLogs — APPEND ONLY
+{
+  _id: ObjectId,
+  adminId: ObjectId,
+  action: string,
+  entity: string,
+  entityId: string,
+  oldValue?: object,
+  newValue?: object,
+  metadata?: object,
+  ip: string,
+  userAgent: string,
+  createdAt: Date                 // TTL: 1 year
+}
+
+Complete API Reference
+Authentication
+POST /api/v1/auth/register
+  Body: { name, email, phone, password, referralCode? }
+  Returns: { accessToken, refreshToken, user }
+  Rate limit: 10/15min per IP
+  Validation: email format, 10-digit Indian phone, password strength
+
+POST /api/v1/auth/login
+  Body: { identifier, password }  // identifier = email or phone
+  Returns: { accessToken, refreshToken, user }
+  Rate limit: 10/15min per IP
+
+POST /api/v1/auth/google
+  Body: { idToken }               // Google OAuth ID token
+  Returns: { accessToken, refreshToken, user }
+
+POST /api/v1/auth/send-otp
+  Body: { phone }
+  Returns: { message: 'OTP sent' }
+  Rate limit: 3/10min per phone
+
+POST /api/v1/auth/verify-otp
+  Body: { phone, otp }
+  Returns: { accessToken, refreshToken, user }
+
+POST /api/v1/auth/refresh
+  Body: { refreshToken }
+  Returns: { accessToken, refreshToken }
+
+POST /api/v1/auth/logout
+  Body: { refreshToken }
+  Returns: { message: 'Logged out' }
+
+POST /api/v1/auth/forgot-password
+  Body: { email }
+  Returns: { message: 'Reset email sent if account exists' }
+
+POST /api/v1/auth/reset-password
+  Body: { token, newPassword }
+  Returns: { message: 'Password reset successful' }
+Users
+GET    /api/v1/users/me               // own profile
+PUT    /api/v1/users/me               // update name, avatar URL
+POST   /api/v1/users/me/avatar        // multipart upload → Cloudinary
+POST   /api/v1/users/me/fcm-token     // register push token
+DELETE /api/v1/users/me/fcm-token     // remove push token
+GET    /api/v1/users/me/stats         // tournaments played/won, total earned
+Wallet
+GET  /api/v1/wallet                   // all 3 balances + frozen status
+GET  /api/v1/wallet/transactions      // paginated, filter: type, walletType, dateFrom, dateTo, status
+GET  /api/v1/wallet/statement         // monthly totals summary
+POST /api/v1/wallet/withdraw          // create withdrawal request
+  Body: { amount, walletType, upiId, accountName }
+  Validates: minAmount, dailyLimit, balance, KYC for winning wallet
+Payments
+POST /api/v1/payments/create          // auth required
+  Body: { amount }
+  Rate limit: 10/hour per user
+  Returns: { paymentId, orderId, qrCodeUrl, qrCodeData, amount, expiresAt }
+
+GET  /api/v1/payments/status/:orderId // poll payment status
+  Returns: { localStatus, spacepayStatus, payment }
+
+POST /api/v1/payments/webhook         // SpacePay webhook — NO AUTH, raw body
+  Headers: X-SpacePay-Signature: <hmac-sha256-hex>
+  Body: { orderId, status, amount, utr, transactionId }
+  IP whitelist enforced at Nginx level
+Game Categories
+GET /api/v1/games                     // all active categories
+GET /api/v1/games/featured            // isFeatured=true
+GET /api/v1/games/:slug               // single game detail
+GET /api/v1/games/:slug/tournaments   // tournaments for this game
+  Query: status, type, minEntry, maxEntry, page, limit
+  Sort: live first, then upcoming by startTime, then completed
+GET /api/v1/games/:slug/leaderboard   // top players for this game
+GET /api/v1/games/:slug/stats         // { total, active, prizes }
+Tournaments
+GET  /api/v1/tournaments              // list, filter: status, gameSlug, type, minEntry, maxEntry
+GET  /api/v1/tournaments/me/history   // user's joined tournaments
+GET  /api/v1/tournaments/:id          // tournament detail
+POST /api/v1/tournaments/:id/join     // join tournament (auth required)
+  No body — deducts from main wallet atomically
+  Returns: { participant }
+GET  /api/v1/tournaments/:id/bracket  // bracket/match data
+GET  /api/v1/tournaments/:id/participants // registered players
+GET  /api/v1/tournaments/:id/leaderboard  // tournament-specific leaderboard
+Leaderboards
+GET /api/v1/leaderboards/global       // all-time global
+GET /api/v1/leaderboards/monthly      // current month (or ?month=2024-01)
+GET /api/v1/leaderboards/me/rank      // current user's rank in all boards
+Banners
+GET  /api/v1/banners                  // active banners for user + screen
+  Query: targetScreen (optional)
+POST /api/v1/banners/:id/dismiss      // auth — dismiss for this user
+POST /api/v1/banners/:id/impression   // auth — track impression
+POST /api/v1/banners/:id/click        // auth — track click
+Notifications
+GET /api/v1/notifications             // paginated user notifications
+PUT /api/v1/notifications/read-all    // mark all as read
+PUT /api/v1/notifications/:id/read    // mark single as read
+Referrals
+GET /api/v1/referrals/stats           // referral count + earnings
+GET /api/v1/referrals                 // referral history list
+Admin
+// Dashboard
+GET  /api/v1/admin/dashboard          // metrics (cached 60s)
+
+// Users
+GET  /api/v1/admin/users              // list with filters: search, kycStatus, isBanned
+GET  /api/v1/admin/users/:id          // user detail + wallet + transactions
+PUT  /api/v1/admin/users/:id/ban      // ban { reason }
+PUT  /api/v1/admin/users/:id/unban    // unban
+
+// Wallets
+POST /api/v1/admin/wallets/credit     // { userId, amount, walletType, note }
+POST /api/v1/admin/wallets/debit      // { userId, amount, walletType, note }
+POST /api/v1/admin/wallets/freeze     // { userId }
+POST /api/v1/admin/wallets/unfreeze   // { userId }
+
+// Withdrawals
+GET  /api/v1/admin/withdrawals        // paginated, filter by status
+PUT  /api/v1/admin/withdrawals/:id/approve
+PUT  /api/v1/admin/withdrawals/:id/reject  // { reason }
+
+// Game categories
+POST /api/v1/admin/games              // create game category
+PUT  /api/v1/admin/games/:slug        // update
+PUT  /api/v1/admin/games/:slug/toggle // toggle isActive/isFeatured
+
+// Tournaments
+POST   /api/v1/admin/tournaments      // create
+PUT    /api/v1/admin/tournaments/:id  // edit
+PUT    /api/v1/admin/tournaments/:id/start   // generate bracket
+POST   /api/v1/admin/tournaments/:id/results // declare results
+DELETE /api/v1/admin/tournaments/:id         // cancel { reason }
+
+// Banners
+POST   /api/v1/admin/banners          // create + push real-time
+GET    /api/v1/admin/banners          // list with stats
+PUT    /api/v1/admin/banners/:id      // update
+DELETE /api/v1/admin/banners/:id      // deactivate
+POST   /api/v1/admin/banners/quick-alert // preset alert
+
+// Reports + Audit
+GET  /api/v1/admin/transactions       // all transactions
+GET  /api/v1/admin/reports/revenue    // revenue by date range
+GET  /api/v1/admin/audit-logs         // audit log
+POST /api/v1/admin/notifications/broadcast  // push to all users
+Super Admin
+GET  /api/v1/superadmin/admins
+POST /api/v1/superadmin/admins
+PUT  /api/v1/superadmin/admins/:id
+PUT  /api/v1/superadmin/admins/:id/deactivate
+GET  /api/v1/superadmin/fraud         // fraud detection alerts
+GET  /api/v1/superadmin/reports/revenue
+PUT  /api/v1/superadmin/settings      // commission rates, limits
+GET  /api/v1/superadmin/audit-logs
+API Response Format (always)
+typescript// Success
+{
+  success: true,
+  data: T,
+  meta?: { page, limit, total, totalPages },  // for paginated
+  message?: string
+}
+
+// Error
+{
+  success: false,
+  error: {
+    code: string,       // machine-readable: 'INSUFFICIENT_BALANCE'
+    message: string,    // human-readable
+    statusCode: number,
+    fields?: Record<string, string>  // validation errors
+  }
+}
+
+Backend Service Implementations
+wallet.service.ts — Complete money engine
+typescript// credit() — full implementation required:
+// 1. Find wallet by userId with session
+// 2. Check isFrozen → throw AppError('Wallet is frozen', 403, 'WALLET_FROZEN')
+// 3. Check idempotency: findOne({ reference }) with session → return existing if found
+// 4. findOneAndUpdate: $inc balance field + totalDeposited if deposit
+// 5. Transaction.create with all fields, balanceBefore, balanceAfter
+// 6. deleteCache('wallet:' + userId)
+// 7. getIO().to('user:' + userId).emit('wallet:credited', { amount, newBalance, walletType, type, reference })
+// 8. return transaction
+
+// debit() — full implementation required:
+// 1. Find wallet, check isFrozen
+// 2. Check idempotency
+// 3. findOneAndUpdate with $gte check on balance → if null: throw 402 INSUFFICIENT_BALANCE
+// 4. Transaction.create with negative amount
+// 5. deleteCache, emit 'wallet:debited'
+// 6. return transaction
+
+// Both accept optional session: ClientSession for outer transaction composition
+// Both handle duplicate key error (11000) silently — return existing transaction
+spacepay.service.ts — Complete payment flow
+typescript// handleWebhook() — CRITICAL IMPLEMENTATION ORDER:
+// STEP 1 FIRST: crypto.timingSafeEqual HMAC verification BEFORE any DB read
+//   - HMAC-SHA256(rawBody, SPACEPAY_SECRET_KEY)
+//   - If length mismatch OR timingSafeEqual fails → 401 + AuditLog
+// STEP 2: JSON.parse(rawBody.toString())
+// STEP 3: Payment.findOne({ orderId }) → 404 if not found
+// STEP 4: if payment.status === 'success' → return (idempotent)
+// STEP 5: amountRupees = webhookAmount / 100
+//         if |amountRupees - payment.amount| > 0.01 → fail payment, throw 400
+// STEP 6 SUCCESS: update payment → walletService.credit → notification → referral check
+// STEP 7 FAILED: update payment → notify user
+
+// generateSignature() — outbound requests:
+// Sort payload keys alphabetically
+// Join as 'key=value&...'
+// HMAC-SHA256 with SPACEPAY_SECRET_KEY → hex digest
+tournament.service.ts — Atomic join
+typescript// join() — MUST be fully atomic:
+// const session = await mongoose.startSession()
+// session.startTransaction()
+// try {
+//   1. Tournament.findOneAndUpdate:
+//      query: { _id, status: 'registration_open', $expr: { $lt: ['$currentParticipants', '$maxParticipants'] } }
+//      update: { $inc: { currentParticipants: 1 } }
+//      options: { new: true, session }
+//      → if null: check what failed (not found / closed / full)
+//   2. Check not already registered (409)
+//   3. walletService.debit(entryFee, session) — pass session
+//   4. Participant.create([...], { session })
+//   5. if now full → update status to registration_closed
+//   6. await session.commitTransaction()
+//   7. AFTER commit: emit socket, send notification
+// } catch { await session.abortTransaction(); throw }
+// finally { session.endSession() }
+
+// declareResults() — prize distribution:
+// All walletService.credit calls pass the outer session
+// Commit once after all prizes credited
+// THEN emit results_declared, send notifications, create AuditLog
+
+// cancelTournament() — full refunds:
+// Find all registered participants
+// credit each entryFee in single session
+// Update tournament + participants in same session
+// THEN notify all
+banner.service.ts — Real-time push
+typescript// create() — MUST emit BEFORE returning:
+// 1. Banner.create(dto)
+// 2. if isActive:
+//    const room = targetRole === 'all' ? emit to all : 'role:' + targetRole
+//    getIO().to(room).emit('banner:new', { banner })
+// 3. if expiresAt: bannerQueue.add('expire-banner', { bannerId }, { delay })
+// 4. if type === 'critical': sendBulk to all users
+// 5. invalidatePattern('banners:*')
+// 6. return banner
+
+// getActive() — Redis cached:
+// cacheKey = 'banners:' + targetScreen + ':' + userId
+// Check cache → serve if hit
+// Query: isActive=true, screen matches, not expired, userId NOT in dismissedBy
+// Sort: priority desc, createdAt desc
+// Cache 30 seconds
+admin.service.ts — getDashboardMetrics
+typescript// Run ALL in Promise.all for parallel execution:
+// Cache result for 60 seconds in Redis
+// Return: {
+//   totalUsers, usersToday, totalRevenue, revenueToday,
+//   activeTournaments, completedTournaments,
+//   pendingWithdrawals, pendingWithdrawalsAmount,
+//   activeBanners, newUsersThisWeek
+// }
+
+Socket.io Events Reference
+Server emits to user:{userId}
+wallet:credited    → { amount, newBalance, walletType, type, reference }
+wallet:debited     → { amount, newBalance, walletType, type, reference }
+withdrawal:updated → { requestId, status, note }
+notification       → { id, title, body, type, data }
+Server emits to tournament:{id}
+slot_updated       → { tournamentId, current, max, remaining }
+bracket_generated  → { tournamentId, bracket }
+match_started      → { matchId, player1, player2, round }
+match_result       → { matchId, winner, scores }
+results_declared   → { tournamentId, winners, prizeDistribution }
+tournament_cancelled → { tournamentId, reason }
+Server emits globally
+banner:new         → { banner }   (to all or role:{role})
+banner:removed     → { bannerId }
+Client emits to server
+join_tournament_room(tournamentId)   → socket.join('tournament:' + id)
+leave_tournament_room(tournamentId)  → socket.leave('tournament:' + id)
+
+Rate Limiters (Redis-backed)
+globalLimiter:     200 requests / 15 min / IP
+authLimiter:       10 requests / 15 min / IP
+otpLimiter:        3 requests / 10 min / phone number
+paymentLimiter:    10 requests / 1 hour / userId
+withdrawalLimiter: 5 requests / 24 hours / userId
+bannerLimiter:     30 requests / 1 min / adminId
+
+Game Categories (seed data)
+typescriptconst GAME_CATEGORIES = [
+  { name:'PUBG Mobile',  slug:'pubg-mobile',    category:'battle_royale', primaryColor:'#F5A623', accentColor:'#E8890C', platform:'mobile', sortOrder:1,  isFeatured:true  },
+  { name:'BGMI',         slug:'bgmi',           category:'battle_royale', primaryColor:'#FF6B35', accentColor:'#E55A25', platform:'mobile', sortOrder:2,  isFeatured:true  },
+  { name:'Free Fire',    slug:'free-fire',      category:'battle_royale', primaryColor:'#FFD700', accentColor:'#FFC200', platform:'mobile', sortOrder:3,  isFeatured:true  },
+  { name:'COD Mobile',   slug:'cod-mobile',     category:'battle_royale', primaryColor:'#00A651', accentColor:'#008A43', platform:'mobile', sortOrder:4,  isFeatured:false },
+  { name:'Mobile Legends',slug:'mobile-legends',category:'moba',          primaryColor:'#1E90FF', accentColor:'#0070E0', platform:'mobile', sortOrder:5,  isFeatured:true  },
+  { name:'Wild Rift',    slug:'wild-rift',      category:'moba',          primaryColor:'#C8A04B', accentColor:'#B08A35', platform:'mobile', sortOrder:6,  isFeatured:false },
+  { name:'Clash Royale', slug:'clash-royale',   category:'strategy',      primaryColor:'#9B59B6', accentColor:'#8A48A5', platform:'mobile', sortOrder:7,  isFeatured:false },
+  { name:'Valorant',     slug:'valorant',       category:'fps',           primaryColor:'#FF4655', accentColor:'#E53545', platform:'pc',     sortOrder:8,  isFeatured:false },
+  { name:'FIFA Mobile',  slug:'fifa-mobile',    category:'sports',        primaryColor:'#1F6FEB', accentColor:'#0F5EDA', platform:'mobile', sortOrder:9,  isFeatured:false },
+  { name:'Ludo King',    slug:'ludo-king',      category:'casual',        primaryColor:'#E74C3C', accentColor:'#D63C2C', platform:'mobile', sortOrder:10, isFeatured:false },
+]
+
+Environment Variables (complete)
+env# App
+NODE_ENV=development
+PORT=4000
+
+# Database
+MONGODB_URI=mongodb+srv://user:pass@cluster.mongodb.net/tournamenthub?retryWrites=true&w=majority
+REDIS_URL=redis://localhost:6379
+
+# JWT — generate with: node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+JWT_SECRET=generate-64-byte-random-hex-string-here
+JWT_REFRESH_SECRET=generate-different-64-byte-random-hex-string
+JWT_ACCESS_EXPIRY=15m
+JWT_REFRESH_EXPIRY=7d
+
+# SpacePay
+SPACEPAY_MERCHANT_ID=your-merchant-id
+SPACEPAY_SECRET_KEY=your-spacepay-webhook-secret
+SPACEPAY_BASE_URL=https://api.spacepay.in/v1
+
+# Cloudinary
+CLOUDINARY_CLOUD_NAME=your-cloud-name
+CLOUDINARY_API_KEY=your-api-key
+CLOUDINARY_API_SECRET=your-api-secret
+
+# Firebase FCM
+FIREBASE_PROJECT_ID=your-project-id
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nYOUR_KEY\n-----END PRIVATE KEY-----\n"
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk@project.iam.gserviceaccount.com
+
+# SMS (MSG91 or Twilio)
+SMS_API_KEY=your-sms-api-key
+SMS_SENDER_ID=TRNMNT
+SMS_API_URL=https://api.msg91.com/api/v5/otp
+
+# URLs
+BACKEND_URL=http://localhost:4000
+FRONTEND_URL=http://localhost:3001
+ALLOWED_ORIGINS=http://localhost:3001,http://localhost:3002,http://localhost:19006
+
+# Business rules
+MIN_DEPOSIT=10
+MAX_DEPOSIT=100000
+MIN_WITHDRAWAL=100
+MAX_WITHDRAWAL_DAILY=50000
+DEFAULT_COMMISSION_RATE=0.10
+REFERRAL_BONUS_AMOUNT=50
+AUTO_APPROVE_WITHDRAWAL_LIMIT=5000
+PAYOUT_MOCK=true
+
+# Google OAuth
+GOOGLE_CLIENT_ID=your-google-oauth-client-id
+
+# Email (SMTP)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=noreply@tournamenthub.com
+SMTP_PASS=your-smtp-password
+
+Complete Project File Structure
+Generate every file completely in this order:
+tournamenthub-pro/
+│
+├── backend/
+│   ├── src/
+│   │   ├── config/
+│   │   │   ├── env.ts              # Zod validation, exits on failure
+│   │   │   ├── database.ts         # MongoDB + retry logic (5 attempts)
+│   │   │   ├── redis.ts            # ioredis + getCache/setCache/deleteCache/invalidatePattern
+│   │   │   ├── firebase.ts         # FCM Admin SDK
+│   │   │   └── cloudinary.ts       # Cloudinary v2 config
+│   │   │
+│   │   ├── middleware/
+│   │   │   ├── auth.ts             # requireAuth, requireAdmin, requireSuperAdmin, verifySocketToken
+│   │   │   ├── rateLimiter.ts      # all 6 rate limiters
+│   │   │   ├── validate.ts         # validateBody(schema), validateQuery(schema)
+│   │   │   ├── errorHandler.ts     # global handler + notFoundHandler + AppError class
+│   │   │   ├── audit.ts            # createAuditLog() utility
+│   │   │   └── rawBody.ts          # saves Buffer to req.rawBody
+│   │   │
+│   │   ├── models/
+│   │   │   ├── user.model.ts
+│   │   │   ├── admin.model.ts
+│   │   │   ├── wallet.model.ts
+│   │   │   ├── transaction.model.ts
+│   │   │   ├── payment.model.ts
+│   │   │   ├── gameCategory.model.ts
+│   │   │   ├── tournament.model.ts
+│   │   │   ├── participant.model.ts
+│   │   │   ├── match.model.ts
+│   │   │   ├── leaderboard.model.ts
+│   │   │   ├── notification.model.ts
+│   │   │   ├── banner.model.ts
+│   │   │   ├── referral.model.ts
+│   │   │   ├── withdrawRequest.model.ts
+│   │   │   └── auditLog.model.ts
+│   │   │
+│   │   ├── modules/
+│   │   │   ├── auth/
+│   │   │   │   ├── auth.schema.ts
+│   │   │   │   ├── auth.service.ts   # register, login, google, sendOTP, verifyOTP, refresh, logout, forgotPassword, resetPassword
+│   │   │   │   ├── auth.controller.ts
+│   │   │   │   └── auth.routes.ts
+│   │   │   ├── user/
+│   │   │   │   ├── user.service.ts
+│   │   │   │   ├── user.controller.ts
+│   │   │   │   └── user.routes.ts
+│   │   │   ├── wallet/
+│   │   │   │   ├── wallet.schema.ts
+│   │   │   │   ├── wallet.service.ts  # credit, debit, getBalance, getTransactions, getDailyWithdrawalTotal, requestWithdrawal
+│   │   │   │   ├── wallet.controller.ts
+│   │   │   │   └── wallet.routes.ts
+│   │   │   ├── payment/
+│   │   │   │   ├── payment.schema.ts
+│   │   │   │   ├── spacepay.service.ts # createOrder, handleWebhook, verifyTransaction, initiateRefund, expireOldOrders
+│   │   │   │   ├── payment.controller.ts
+│   │   │   │   └── payment.routes.ts
+│   │   │   ├── game/
+│   │   │   │   ├── game.schema.ts
+│   │   │   │   ├── game.service.ts    # list, getBySlug, getTournamentsBySlug, getStats, updateDenormalizedCounts
+│   │   │   │   ├── game.controller.ts
+│   │   │   │   └── game.routes.ts
+│   │   │   ├── tournament/
+│   │   │   │   ├── tournament.schema.ts
+│   │   │   │   ├── bracket.service.ts  # generateSingleElimination, generateDoubleElimination, generateRoundRobin, generateLeague
+│   │   │   │   ├── tournament.service.ts # list, getById, join, generateBracket, declareResults, cancelTournament, getParticipants, getUserHistory
+│   │   │   │   ├── tournament.controller.ts
+│   │   │   │   └── tournament.routes.ts
+│   │   │   ├── banner/
+│   │   │   │   ├── banner.schema.ts
+│   │   │   │   ├── banner.service.ts   # create, getActive, dismiss, trackImpression, trackClick, list, update, deactivate, pushQuickAlert
+│   │   │   │   ├── banner.controller.ts
+│   │   │   │   └── banner.routes.ts
+│   │   │   ├── leaderboard/
+│   │   │   │   ├── leaderboard.service.ts
+│   │   │   │   ├── leaderboard.controller.ts
+│   │   │   │   └── leaderboard.routes.ts
+│   │   │   ├── notification/
+│   │   │   │   ├── notification.service.ts # send, sendBulk, getByUser, markRead, markAllRead
+│   │   │   │   ├── notification.controller.ts
+│   │   │   │   └── notification.routes.ts
+│   │   │   ├── referral/
+│   │   │   │   ├── referral.service.ts
+│   │   │   │   ├── referral.controller.ts
+│   │   │   │   └── referral.routes.ts
+│   │   │   ├── admin/
+│   │   │   │   ├── admin.schema.ts
+│   │   │   │   ├── admin.service.ts    # getDashboardMetrics, listUsers, getUserDetail, banUser, unbanUser, creditWallet, debitWallet, freezeWallet, unfreezeWallet, approveWithdrawal, rejectWithdrawal, createTournament, updateTournament, startTournament, getRevenueReport, getAuditLogs, broadcastNotification
+│   │   │   │   ├── admin.controller.ts
+│   │   │   │   └── admin.routes.ts
+│   │   │   └── superadmin/
+│   │   │       ├── superadmin.service.ts # createAdmin, listAdmins, deactivateAdmin, getFraudAlerts, updateSettings
+│   │   │       ├── superadmin.controller.ts
+│   │   │       └── superadmin.routes.ts
+│   │   │
+│   │   ├── sockets/
+│   │   │   ├── index.ts             # initSocketHandlers, setIO, getIO
+│   │   │   ├── tournament.socket.ts # join/leave room handlers
+│   │   │   ├── wallet.socket.ts     # server-only events
+│   │   │   └── banner.socket.ts     # server-only events
+│   │   │
+│   │   ├── workers/
+│   │   │   ├── queue.ts             # 4 Bull queues + initWorkers()
+│   │   │   ├── notification.worker.ts # FCM send, invalid token cleanup
+│   │   │   ├── tournament.worker.ts   # auto-manage cron every minute
+│   │   │   ├── withdrawal.worker.ts   # process approved withdrawals
+│   │   │   └── banner.worker.ts       # expire banners
+│   │   │
+│   │   ├── utils/
+│   │   │   ├── AppError.ts          # class with statusCode, code, isOperational, fields
+│   │   │   ├── asyncHandler.ts      # wraps async route handlers
+│   │   │   ├── jwt.ts               # signAccessToken, signRefreshToken, verify*, generateTokenPair
+│   │   │   ├── otp.ts               # generateOTP, sendSMSOTP
+│   │   │   ├── referralCode.ts      # generateReferralCode, generateUniqueReferralCode
+│   │   │   ├── bracket.ts           # all 4 bracket algorithms
+│   │   │   ├── pagination.ts        # paginate() utility returns { data, meta }
+│   │   │   └── logger.ts            # Winston + Morgan stream
+│   │   │
+│   │   ├── routes/index.ts          # master router — all modules mounted
+│   │   ├── app.ts                   # Express factory — helmet, cors, json, routes, errorHandler
+│   │   └── server.ts                # HTTP + Socket.io bootstrap
+│   │
+│   ├── tests/
+│   │   ├── setup.ts                 # MongoMemoryServer + env + redis mock
+│   │   ├── auth.test.ts
+│   │   ├── wallet.test.ts
+│   │   ├── payment.test.ts
+│   │   ├── tournament.test.ts
+│   │   └── banner.test.ts
+│   │
+│   ├── Dockerfile                   # multi-stage: builder + production
+│   ├── docker-compose.yml           # backend + mongo + redis with health checks
+│   ├── .env.example
+│   ├── jest.config.ts
+│   ├── tsconfig.json
+│   ├── ecosystem.config.js          # PM2 cluster config
+│   └── package.json
+│
+├── apps/
+│   ├── mobile/
+│   │   ├── src/
+│   │   │   ├── api/
+│   │   │   │   ├── client.ts        # Axios instance + auto token refresh interceptor
+│   │   │   │   ├── auth.api.ts
+│   │   │   │   ├── wallet.api.ts
+│   │   │   │   ├── payment.api.ts
+│   │   │   │   ├── game.api.ts
+│   │   │   │   ├── tournament.api.ts
+│   │   │   │   ├── leaderboard.api.ts
+│   │   │   │   ├── notification.api.ts
+│   │   │   │   ├── referral.api.ts
+│   │   │   │   └── banner.api.ts
+│   │   │   │
+│   │   │   ├── components/
+│   │   │   │   ├── ui/
+│   │   │   │   │   ├── Button.tsx         # primary, secondary, danger, ghost, icon variants
+│   │   │   │   │   ├── Input.tsx          # text, password, amount, OTP, search variants
+│   │   │   │   │   ├── Card.tsx
+│   │   │   │   │   ├── Badge.tsx          # status pills
+│   │   │   │   │   ├── Avatar.tsx         # with initials fallback
+│   │   │   │   │   ├── LoadingSpinner.tsx
+│   │   │   │   │   ├── EmptyState.tsx     # icon + heading + subtext + optional CTA
+│   │   │   │   │   ├── BottomSheet.tsx    # animated modal sheet
+│   │   │   │   │   ├── Toast.tsx          # success/error/info/warning
+│   │   │   │   │   └── Skeleton.tsx       # shimmer loading placeholder
+│   │   │   │   ├── banners/
+│   │   │   │   │   ├── BannerStrip.tsx    # single animated banner with colors
+│   │   │   │   │   ├── BannerZone.tsx     # stacked banners + socket listener + LiveTicker
+│   │   │   │   │   └── LiveTicker.tsx     # scrolling live tournament ticker
+│   │   │   │   ├── wallet/
+│   │   │   │   │   ├── BalanceCard.tsx    # 3-wallet display with odometer animation
+│   │   │   │   │   └── TransactionItem.tsx
+│   │   │   │   ├── game/
+│   │   │   │   │   ├── GameCategoryCard.tsx  # game card with gradient + LIVE badge
+│   │   │   │   │   └── GameHeroSection.tsx   # collapsing banner hero
+│   │   │   │   ├── tournament/
+│   │   │   │   │   ├── TournamentCard.tsx    # with game accent border + slot progress
+│   │   │   │   │   ├── PrizeTable.tsx        # rank pills + amounts
+│   │   │   │   │   └── BracketView.tsx       # pinch-to-zoom bracket tree
+│   │   │   │   └── leaderboard/
+│   │   │   │       └── RankItem.tsx          # gold/silver/bronze + own row highlight
+│   │   │   │
+│   │   │   ├── screens/
+│   │   │   │   ├── auth/
+│   │   │   │   │   ├── SplashScreen.tsx      # logo spring animation + token check
+│   │   │   │   │   ├── LoginScreen.tsx       # 3 tabs: Email / OTP / Google
+│   │   │   │   │   ├── RegisterScreen.tsx    # full form + password strength
+│   │   │   │   │   ├── OTPScreen.tsx         # 6-box OTP + auto-advance
+│   │   │   │   │   └── ForgotPasswordScreen.tsx
+│   │   │   │   ├── home/
+│   │   │   │   │   └── HomeScreen.tsx        # BannerZone + balance + quick actions + live tournaments
+│   │   │   │   ├── game/
+│   │   │   │   │   ├── GameListScreen.tsx    # grouped by category + search + filter
+│   │   │   │   │   └── GameDetailScreen.tsx  # collapsing hero + time-grouped tournament list
+│   │   │   │   ├── tournament/
+│   │   │   │   │   ├── TournamentListScreen.tsx
+│   │   │   │   │   ├── TournamentDetailScreen.tsx  # join flow + confirmation sheet
+│   │   │   │   │   └── BracketScreen.tsx
+│   │   │   │   ├── wallet/
+│   │   │   │   │   ├── WalletScreen.tsx          # 3 wallets + transactions
+│   │   │   │   │   ├── AddMoneyScreen.tsx         # amount input + quick select
+│   │   │   │   │   ├── QRPaymentScreen.tsx         # QR + countdown + polling
+│   │   │   │   │   ├── PaymentSuccessScreen.tsx    # confetti + animated checkmark
+│   │   │   │   │   └── WithdrawScreen.tsx
+│   │   │   │   ├── leaderboard/
+│   │   │   │   │   └── LeaderboardScreen.tsx      # podium + full list
+│   │   │   │   ├── notifications/
+│   │   │   │   │   └── NotificationsScreen.tsx    # grouped by date + swipe delete
+│   │   │   │   ├── profile/
+│   │   │   │   │   ├── ProfileScreen.tsx
+│   │   │   │   │   ├── EditProfileScreen.tsx
+│   │   │   │   │   └── ReferralScreen.tsx
+│   │   │   │   └── settings/
+│   │   │   │       └── SettingsScreen.tsx
+│   │   │   │
+│   │   │   ├── navigation/
+│   │   │   │   ├── types.ts             # all navigation param types
+│   │   │   │   ├── RootNavigator.tsx    # auth vs app switch based on token
+│   │   │   │   ├── AuthNavigator.tsx    # login/register stack
+│   │   │   │   └── AppNavigator.tsx     # bottom tabs + stack
+│   │   │   │
+│   │   │   ├── store/
+│   │   │   │   ├── index.ts             # configureStore with all slices
+│   │   │   │   ├── slices/
+│   │   │   │   │   ├── authSlice.ts     # user, tokens, isAuthenticated
+│   │   │   │   │   ├── walletSlice.ts   # balances, update on socket events
+│   │   │   │   │   └── bannerSlice.ts   # banners array, add/remove
+│   │   │   │   └── middleware/
+│   │   │   │       └── socketMiddleware.ts  # manages Socket.io connection lifecycle
+│   │   │   │
+│   │   │   ├── hooks/
+│   │   │   │   ├── useAuth.ts           # login, logout, register actions
+│   │   │   │   ├── useWallet.ts         # balance query + socket updates
+│   │   │   │   ├── useSocket.ts         # socket instance + event subscription
+│   │   │   │   ├── useBanners.ts        # fetch + socket sync
+│   │   │   │   └── usePushNotifications.ts  # FCM setup + token registration
+│   │   │   │
+│   │   │   ├── utils/
+│   │   │   │   ├── currency.ts          # formatCurrency, formatBalance
+│   │   │   │   ├── date.ts              # relativeTime, formatDate, formatCountdown
+│   │   │   │   ├── storage.ts           # SecureStore wrapper
+│   │   │   │   └── validators.ts        # Zod schemas for forms
+│   │   │   │
+│   │   │   ├── constants/
+│   │   │   │   ├── colors.ts            # full Colors object as above
+│   │   │   │   ├── typography.ts        # Typography scale
+│   │   │   │   └── config.ts            # API_URL, SOCKET_URL from expo config
+│   │   │   │
+│   │   │   └── types/
+│   │   │       ├── user.types.ts
+│   │   │       ├── wallet.types.ts
+│   │   │       ├── game.types.ts
+│   │   │       ├── tournament.types.ts
+│   │   │       ├── payment.types.ts
+│   │   │       ├── banner.types.ts
+│   │   │       └── api.types.ts
+│   │   │
+│   │   ├── app.json
+│   │   ├── babel.config.js
+│   │   ├── tailwind.config.js
+│   │   ├── tsconfig.json
+│   │   └── package.json
+│   │
+│   ├── admin/
+│   │   ├── src/
+│   │   │   ├── app/
+│   │   │   │   ├── layout.tsx
+│   │   │   │   ├── page.tsx                        # redirect to dashboard
+│   │   │   │   ├── (auth)/login/page.tsx
+│   │   │   │   └── (dashboard)/
+│   │   │   │       ├── layout.tsx                  # sidebar + topbar shell
+│   │   │   │       ├── dashboard/page.tsx           # 8 metric cards + charts
+│   │   │   │       ├── banners/page.tsx             # 3-column composer/alerts/list
+│   │   │   │       ├── users/page.tsx
+│   │   │   │       ├── users/[id]/page.tsx
+│   │   │   │       ├── games/page.tsx
+│   │   │   │       ├── tournaments/page.tsx
+│   │   │   │       ├── tournaments/create/page.tsx  # 4-step form
+│   │   │   │       ├── tournaments/[id]/page.tsx
+│   │   │   │       ├── wallets/page.tsx
+│   │   │   │       ├── transactions/page.tsx
+│   │   │   │       ├── withdrawals/page.tsx
+│   │   │   │       ├── notifications/page.tsx
+│   │   │   │       └── reports/page.tsx
+│   │   │   │
+│   │   │   ├── components/
+│   │   │   │   ├── layout/
+│   │   │   │   │   ├── Sidebar.tsx
+│   │   │   │   │   ├── Topbar.tsx
+│   │   │   │   │   └── PageHeader.tsx
+│   │   │   │   ├── dashboard/
+│   │   │   │   │   ├── MetricCard.tsx     # value + change + sparkline
+│   │   │   │   │   ├── RevenueChart.tsx   # Recharts LineChart
+│   │   │   │   │   └── ActivityFeed.tsx
+│   │   │   │   ├── banners/
+│   │   │   │   │   ├── BannerComposer.tsx  # form + live mobile preview
+│   │   │   │   │   ├── BannerList.tsx      # table + CTR + real-time updates
+│   │   │   │   │   ├── QuickAlerts.tsx     # 8 preset one-click alert buttons
+│   │   │   │   │   └── BannerPreview.tsx   # phone frame mockup
+│   │   │   │   ├── users/
+│   │   │   │   │   ├── UserTable.tsx
+│   │   │   │   │   └── UserDetailPanel.tsx
+│   │   │   │   ├── tournaments/
+│   │   │   │   │   ├── TournamentTable.tsx
+│   │   │   │   │   ├── TournamentForm.tsx   # 4-step wizard
+│   │   │   │   │   └── ResultsDeclarer.tsx  # rank assignment modal
+│   │   │   │   └── shared/
+│   │   │   │       ├── DataTable.tsx        # sortable, filterable
+│   │   │   │       ├── StatusPill.tsx
+│   │   │   │       ├── SearchBar.tsx
+│   │   │   │       └── Pagination.tsx
+│   │   │   │
+│   │   │   ├── lib/
+│   │   │   │   ├── api.ts               # axios instance for admin
+│   │   │   │   ├── socket.ts            # socket.io client for admin
+│   │   │   │   └── utils.ts
+│   │   │   │
+│   │   │   └── types/index.ts
+│   │   │
+│   │   ├── next.config.ts
+│   │   ├── tailwind.config.ts
+│   │   ├── tsconfig.json
+│   │   └── package.json
+│   │
+│   └── super-admin/
+│       ├── src/app/(dashboard)/
+│       │   ├── dashboard/page.tsx
+│       │   ├── admins/page.tsx
+│       │   ├── settings/page.tsx
+│       │   ├── commission/page.tsx
+│       │   ├── fraud/page.tsx
+│       │   ├── audit/page.tsx
+│       │   └── reports/page.tsx
+│       └── package.json
+│
+└── infrastructure/
+    ├── nginx/nginx.conf
+    ├── ci-cd/github-actions.yml
+    └── scripts/
+        ├── seed.ts                # seeds game categories + super admin
+        └── deploy.sh
+
+Generation Order — Execute in This Exact Sequence
+PHASE 1 — Backend Config & Utils
+  backend/package.json
+  backend/tsconfig.json
+  backend/.env.example
+  backend/jest.config.ts
+  backend/ecosystem.config.js
+  backend/src/config/env.ts
+  backend/src/config/database.ts
+  backend/src/config/redis.ts
+  backend/src/config/firebase.ts
+  backend/src/config/cloudinary.ts
+  backend/src/utils/AppError.ts
+  backend/src/utils/asyncHandler.ts
+  backend/src/utils/jwt.ts
+  backend/src/utils/otp.ts
+  backend/src/utils/referralCode.ts
+  backend/src/utils/bracket.ts
+  backend/src/utils/pagination.ts
+  backend/src/utils/logger.ts
+
+PHASE 2 — Middleware
+  backend/src/middleware/errorHandler.ts
+  backend/src/middleware/auth.ts
+  backend/src/middleware/rateLimiter.ts
+  backend/src/middleware/validate.ts
+  backend/src/middleware/rawBody.ts
+  backend/src/middleware/audit.ts
+
+PHASE 3 — All 15 Models
+  [generate each model fully with interface, schema, all indexes, hooks, methods]
+
+PHASE 4 — Backend Modules
+  [auth: schema → service → controller → routes]
+  [user: service → controller → routes]
+  [wallet: schema → service → controller → routes]
+  [payment: schema → spacepay.service → controller → routes]
+  [game: schema → service → controller → routes]
+  [tournament: schema → bracket.service → service → controller → routes]
+  [banner: schema → service → controller → routes]
+  [leaderboard: service → controller → routes]
+  [notification: service → controller → routes]
+  [referral: service → controller → routes]
+  [admin: schema → service → controller → routes]
+  [superadmin: service → controller → routes]
+
+PHASE 5 — Sockets + Workers + Entry
+  backend/src/sockets/index.ts
+  backend/src/sockets/tournament.socket.ts
+  backend/src/sockets/wallet.socket.ts
+  backend/src/sockets/banner.socket.ts
+  backend/src/workers/queue.ts
+  backend/src/workers/notification.worker.ts
+  backend/src/workers/tournament.worker.ts
+  backend/src/workers/withdrawal.worker.ts
+  backend/src/workers/banner.worker.ts
+  backend/src/routes/index.ts
+  backend/src/app.ts
+  backend/src/server.ts
+
+PHASE 6 — Tests
+  backend/tests/setup.ts
+  backend/tests/auth.test.ts
+  backend/tests/wallet.test.ts
+  backend/tests/payment.test.ts
+  backend/tests/tournament.test.ts
+  backend/tests/banner.test.ts
+
+PHASE 7 — Infrastructure
+  backend/Dockerfile
+  backend/docker-compose.yml
+  infrastructure/nginx/nginx.conf
+  infrastructure/ci-cd/github-actions.yml
+  infrastructure/scripts/seed.ts
+  infrastructure/scripts/deploy.sh
+
+PHASE 8 — Mobile Foundation
+  apps/mobile/package.json
+  apps/mobile/app.json
+  apps/mobile/babel.config.js
+  apps/mobile/tailwind.config.js
+  apps/mobile/tsconfig.json
+  [all constants files]
+  [all type files]
+  [all util files]
+  [all api files — client.ts first, then each api module]
+  [all store files — index.ts, slices, middleware]
+  [all hooks]
+
+PHASE 9 — Mobile UI Components
+  [all ui/ components — Button first, then Input, Card, Badge, Avatar, LoadingSpinner, EmptyState, BottomSheet, Toast, Skeleton]
+  [all banners/ components — BannerStrip, BannerZone, LiveTicker]
+  [all wallet/ components]
+  [all game/ components]
+  [all tournament/ components]
+  [all leaderboard/ components]
+
+PHASE 10 — Mobile Navigation + All Screens
+  [navigation/ — types.ts, RootNavigator, AuthNavigator, AppNavigator]
+  [auth screens — Splash, Login, Register, OTP, ForgotPassword]
+  [home screens — HomeScreen]
+  [game screens — GameList, GameDetail]
+  [tournament screens — TournamentList, TournamentDetail, Bracket]
+  [wallet screens — Wallet, AddMoney, QRPayment, PaymentSuccess, Withdraw]
+  [leaderboard screens]
+  [notifications screens]
+  [profile screens — Profile, EditProfile, Referral]
+  [settings screens]
+
+PHASE 11 — Admin Dashboard
+  apps/admin/package.json
+  apps/admin/next.config.ts
+  apps/admin/tailwind.config.ts
+  apps/admin/tsconfig.json
+  apps/admin/src/types/index.ts
+  apps/admin/src/lib/api.ts
+  apps/admin/src/lib/socket.ts
+  apps/admin/src/lib/utils.ts
+  [app/layout.tsx, page.tsx]
+  [(auth)/login/page.tsx]
+  [(dashboard)/layout.tsx]
+  [all layout components — Sidebar, Topbar, PageHeader]
+  [all shared components — DataTable, StatusPill, SearchBar, Pagination]
+  [(dashboard)/dashboard/page.tsx]
+  [dashboard components — MetricCard, RevenueChart, ActivityFeed]
+  [(dashboard)/banners/page.tsx]
+  [banner components — BannerComposer, BannerList, QuickAlerts, BannerPreview]
+  [(dashboard)/users/page.tsx + [id]/page.tsx]
+  [user components — UserTable, UserDetailPanel]
+  [(dashboard)/games/page.tsx]
+  [(dashboard)/tournaments/page.tsx + create + [id]]
+  [tournament components — TournamentTable, TournamentForm, ResultsDeclarer]
+  [(dashboard)/wallets/page.tsx]
+  [(dashboard)/transactions/page.tsx]
+  [(dashboard)/withdrawals/page.tsx]
+  [(dashboard)/notifications/page.tsx]
+  [(dashboard)/reports/page.tsx]
+
+PHASE 12 — Super Admin + README
+  [all super-admin pages]
+  README.md
+
+Screen-by-Screen Requirements
+SplashScreen.tsx
+
+Logo springs from scale 0.5 to 1.0 (Reanimated spring)
+Tagline fades in 600ms after logo
+Checks SecureStore for access token
+Calls /users/me to validate token
+Valid → navigate to App tabs
+Invalid/expired → navigate to Login
+2-second minimum display
+
+LoginScreen.tsx
+
+Three-tab UI: Email | Phone OTP | Google
+Email tab: identifier + password fields, forgot password link
+Phone OTP tab: +91 prefix, send OTP button, 6-box OTP, verify button
+Google tab: OAuth via Expo AuthSession
+All tabs show loading state on async actions
+Failed login: shake animation on input + error message
+Keyboard-aware scrolling
+
+HomeScreen.tsx
+
+<BannerZone targetScreen="home" /> at very top
+Balance card with odometer animation on update
+Quick action row: Add / Withdraw / Play / Refer
+Featured games horizontal scroll
+"Live Now" section with live count badge
+"Upcoming" section (first 3)
+Pull-to-refresh
+Socket listener: wallet:credited → update balance + toast
+
+GameDetailScreen.tsx
+
+Collapsing hero banner (220px tall when expanded)
+Game icon + name + stats in hero overlay
+Sticky sub-header appears after scroll
+Status filter tabs (All/Live/Upcoming/Completed)
+Time-grouped tournament list:
+
+"🔴 LIVE NOW" group
+"TODAY · HH:MM" groups
+"TOMORROW · HH:MM" groups
+"COMPLETED" (collapsed by default)
+
+
+Infinite scroll
+FAB for Quick Join
+
+TournamentDetailScreen.tsx
+
+Banner image with game icon overlay
+Info grid: Entry Fee / Prize Pool / Players / Winners
+Slot progress bar (animated, color-coded)
+Prize distribution table
+Expandable rules section
+Sticky bottom join bar with 6 button states
+Confirmation bottom sheet with balance preview
+Socket listener: slot_updated → update slot count
+
+QRPaymentScreen.tsx
+
+Full-screen QR with react-native-qrcode-svg
+5-minute countdown with color changes (gold → orange → red)
+Polls every 5 seconds
+Status indicator: waiting → verifying → success
+On success: navigate to PaymentSuccessScreen
+On expiry: toast + navigate back
+
+PaymentSuccessScreen.tsx
+
+Confetti particles (custom Animated.View, no library)
+Animated checkmark (stroke-dashoffset animation)
+Transaction detail card
+"Browse Tournaments" + "Back to Wallet" CTAs
+
+Admin banners/page.tsx
+
+Three-column CSS grid layout
+Left: BannerComposer with live phone preview that updates as you type
+Center: 8 QuickAlert preset buttons with last-sent time
+Right: live banner table with impression/click/CTR tracking
+Socket listeners: banner:new animates new row in, banner:removed slides row out
+Active banner count badge updates in real-time
+
+Admin dashboard/page.tsx
+
+8-metric card grid (2 rows × 4 columns)
+Revenue LineChart with Recharts (30-day, two lines: revenue + deposits)
+Active tournaments + recent transactions tables
+Fraud alert banner if fraud alerts exist
+
+
+Critical Security Checklist (verify every item)
+☐ SpacePay webhook: crypto.timingSafeEqual BEFORE any DB read/write
+☐ SpacePay webhook: amount/100 cross-verified against payment.amount ±0.01
+☐ Webhook raw body: express.raw() applied ONLY to webhook route, before json()
+☐ JWT blacklist: every protected route checks Redis blacklist
+☐ OTP comparison: crypto.timingSafeEqual (not ===)
+☐ Transaction reference: unique MongoDB index prevents double-credit
+☐ Wallet isFrozen: checked in BOTH credit() and debit()
+☐ MongoDB session: every wallet mutation uses startTransaction/commit/abort
+☐ Rate limiting: auth (10/15min), OTP (3/10min), payment (10/hr), withdrawal (5/24hr)
+☐ Input validation: Zod schema on EVERY request body
+☐ Admin routes: requireAdmin middleware on all /admin routes
+☐ Super admin routes: requireSuperAdmin on all /superadmin routes
+☐ No secrets in logs: never log JWT tokens, SpacePay secret, OTPs, passwords
+☐ Helmet.js: CSP, XSS, HSTS headers
+☐ CORS: allowlist-only from ALLOWED_ORIGINS env var
+☐ AuditLog: every admin mutation logged with old/new values + IP
+
+Production Readiness Checklist
+☐ All environment variables documented in .env.example
+☐ Zod validates env at startup, exits if any required var missing
+☐ MongoDB connection retries 5 times before giving up
+☐ Redis reconnects with exponential backoff
+☐ All Bull queues have attempts:3, backoff:exponential
+☐ All queues have failed event handler logging to Winston
+☐ FCM invalid token cleanup after each batch send
+☐ Health check endpoint: GET /api/v1/health
+☐ Docker health checks on all services
+☐ Nginx IP whitelist on SpacePay webhook route
+☐ PM2 cluster mode with max instances
+☐ Graceful shutdown on SIGTERM/SIGINT
+☐ Structured JSON logging in production (Winston)
+☐ Error boundary in React Native app
+☐ Offline detection in mobile app
+☐ Pull-to-refresh on all list screens
+☐ Pagination on all list endpoints (default 20, max 100)
+☐ Redis cache invalidation after every wallet mutation
+☐ Skeleton loading screens (not spinners) for content areas
+☐ Empty states for every list that can be empty
+☐ Error states with retry button for failed API calls
+
+Test Requirements
+auth.test.ts
+✓ register → 201 with accessToken + refreshToken + user
+✓ register duplicate email → 409 DUPLICATE_FIELD
+✓ register duplicate phone → 409 DUPLICATE_FIELD
+✓ login correct credentials → 200 with tokens
+✓ login wrong password → 401 INVALID_CREDENTIALS
+✓ login banned user → 403 ACCOUNT_BANNED
+✓ send-otp → 200, Redis key set with correct TTL
+✓ verify-otp correct → 200 with tokens, Redis key deleted
+✓ verify-otp wrong → 400 INVALID_OTP
+✓ refresh valid → 200 new token pair, old blacklisted
+✓ refresh blacklisted → 401 TOKEN_REVOKED
+✓ logout → 200, refresh token blacklisted
+✓ protected route no token → 401 NO_TOKEN
+✓ protected route expired token → 401 TOKEN_EXPIRED
+wallet.test.ts
+✓ credit same reference twice → one tx, balance credited once (idempotency)
+✓ debit sufficient balance → tx created, balance reduced correctly
+✓ debit insufficient balance → 402 INSUFFICIENT_BALANCE
+✓ credit frozen wallet → 403 WALLET_FROZEN
+✓ debit frozen wallet → 403 WALLET_FROZEN
+✓ daily withdrawal limit exceeded → 400
+✓ withdraw insufficient balance → 402
+✓ transaction history paginated correctly
+payment.test.ts
+✓ createOrder → 201 with qrCodeUrl, orderId, expiresAt
+✓ createOrder when active payment exists → 409 ACTIVE_PAYMENT_EXISTS
+✓ webhook valid signature + SUCCESS → 200, wallet credited +amount
+✓ webhook invalid signature → 401, wallet NOT credited
+✓ webhook amount mismatch (paise/100 ≠ stored) → 400, wallet NOT credited
+✓ webhook duplicate (same orderId already success) → 200, wallet NOT credited twice
+✓ webhook FAILED status → payment.status=failed, wallet NOT credited
+✓ expireOldOrders() marks created/pending past expiresAt as expired
+tournament.test.ts
+✓ join with sufficient balance → 201, participant created, wallet debited
+✓ join already registered → 409 ALREADY_REGISTERED
+✓ join tournament full → 409 TOURNAMENT_FULL
+✓ join registration closed → 400 REGISTRATION_CLOSED
+✓ join insufficient balance → 402 INSUFFICIENT_BALANCE
+✓ join not found → 404 NOT_FOUND
+✓ cancel tournament → all entry fees refunded, tournament.status=cancelled
+✓ declare results → prizes credited to winning wallets, tournament completed
+✓ generateBracket single_elimination → correct rounds + bye handling
+✓ generateBracket round_robin → n*(n-1)/2 matches generated
+banner.test.ts
+✓ create banner → saved to DB with correct fields
+✓ create banner isActive → Socket.io emit called
+✓ create critical banner → FCM sendBulk called
+✓ getActive → banners filtered by targetScreen + not dismissed by user
+✓ dismiss → userId added to dismissedBy array
+✓ dismiss by different user → other user can still see banner
+✓ trackImpression → impressionCount incremented
+✓ trackClick → clickCount incremented
+✓ deactivate → isActive=false, socket banner:removed emitted
+✓ deactivate → cache invalidated
+
+README.md Requirements
+Generate a complete README covering:
+# TournamentHub Pro
+
+## Architecture (ASCII diagram)
+  Mobile App → Nginx → Node.js API → MongoDB Atlas
+                                   → Redis
+                                   → SpacePay API
+                                   → Firebase FCM
+                                   → Cloudinary
+
+## Prerequisites
+  Node.js 20+, MongoDB Atlas account, Redis,
+  Expo CLI, SpacePay merchant account, Firebase project,
+  Cloudinary account, Google OAuth client
+
+## Quick Start
+  1. Clone repo
+  2. cp backend/.env.example backend/.env — fill all values
+  3. docker-compose up -d (starts API + MongoDB + Redis)
+  4. cd backend && npm run seed (seeds game categories + super admin)
+  5. cd apps/admin && npm install && npm run dev (admin at localhost:3001)
+  6. cd apps/mobile && npm install && npx expo start (scan QR with Expo Go)
+
+## Admin Login
+  Email: superadmin@tournamenthub.com
+  Password: SuperAdmin123!
+
+## SpacePay Setup
+  Register webhook URL: https://your-domain.com/api/v1/payments/webhook
+  The URL is IP-restricted via Nginx — add SpacePay's IP CIDR to nginx.conf
+
+## Running Tests
+  cd backend && npm test
+
+## Environment Variables (table with description)
+
+## Deployment
+  Push to main → GitHub Actions → tests → Docker build → ECR push → ECS deploy
+
+## API Endpoints (brief summary linking to full docs)
+
+## Game Categories (list all 10)
+
+Output Format Rules
+Format every file exactly as:
+### `path/to/file.ts`
+```typescript
+[complete working code here]
+```

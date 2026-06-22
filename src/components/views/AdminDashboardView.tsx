@@ -1,0 +1,733 @@
+"use client";
+
+import { useState } from "react";
+import { motion } from "framer-motion";
+import {
+  LayoutDashboard,
+  Megaphone,
+  Trophy,
+  Users,
+  Wallet,
+  ArrowDownLeft,
+  ArrowUpRight,
+  TrendingUp,
+  AlertCircle,
+  CheckCircle2,
+  XCircle,
+  ChevronLeft,
+  Plus,
+  Ban,
+  Shield,
+  Activity,
+  IndianRupee,
+} from "lucide-react";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Area,
+  AreaChart,
+} from "recharts";
+import { useAppStore } from "@/lib/store";
+import { Header } from "./AddMoneyView";
+import { formatCurrency, formatCurrencyCompact, relativeTime, bannerTypeMeta, cn } from "@/lib/utils";
+import type { BannerType, TargetScreen } from "@/lib/types";
+
+type AdminTab = "dashboard" | "banners" | "tournaments" | "users" | "withdrawals";
+
+export function AdminDashboardView() {
+  const [tab, setTab] = useState<AdminTab>("dashboard");
+  const { navigate } = useAppStore();
+
+  return (
+    <div className="space-y-5 fade-in">
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => navigate("home")}
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-token bg-overlay text-text-2"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <div>
+          <h1 className="text-xl font-bold text-text-1">Admin Dashboard</h1>
+          <p className="text-[11px] text-text-3">Manage platform operations</p>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
+        {([
+          { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+          { key: "banners", label: "Banners", icon: Megaphone },
+          { key: "tournaments", label: "Tournaments", icon: Trophy },
+          { key: "users", label: "Users", icon: Users },
+          { key: "withdrawals", label: "Withdrawals", icon: Wallet },
+        ] as { key: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[]).map((t) => (
+          <button
+            key={t.key}
+            onClick={() => setTab(t.key)}
+            className={cn(
+              "flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors",
+              tab === t.key
+                ? "bg-brand text-white"
+                : "border border-token bg-overlay text-text-2 hover:border-brand/40",
+            )}
+          >
+            <t.icon className="h-3.5 w-3.5" />
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "dashboard" && <DashboardTab />}
+      {tab === "banners" && <BannersTab />}
+      {tab === "tournaments" && <TournamentsTab />}
+      {tab === "users" && <UsersTab />}
+      {tab === "withdrawals" && <WithdrawalsTab />}
+    </div>
+  );
+}
+
+// ============================================================
+// DASHBOARD TAB
+// ============================================================
+function DashboardTab() {
+  const { adminMetrics, revenueChart, adminActivity } = useAppStore();
+
+  const metrics = [
+    { label: "Total Users", value: adminMetrics.totalUsers.toLocaleString("en-IN"), change: "+312 today", icon: Users, color: "#7C3AED" },
+    { label: "Total Revenue", value: formatCurrencyCompact(adminMetrics.totalRevenue), change: `+${formatCurrency(adminMetrics.revenueToday)} today`, icon: IndianRupee, color: "#10B981" },
+    { label: "Active Tournaments", value: adminMetrics.activeTournaments.toString(), change: "Live now", icon: Trophy, color: "#F59E0B" },
+    { label: "Completed", value: adminMetrics.completedTournaments.toLocaleString("en-IN"), change: "All time", icon: CheckCircle2, color: "#3B82F6" },
+    { label: "Pending Withdrawals", value: adminMetrics.pendingWithdrawals.toString(), change: formatCurrency(adminMetrics.pendingWithdrawalsAmount), icon: AlertCircle, color: "#EF4444" },
+    { label: "Active Banners", value: adminMetrics.activeBanners.toString(), change: "Live", icon: Megaphone, color: "#7C3AED" },
+    { label: "New This Week", value: adminMetrics.newUsersThisWeek.toLocaleString("en-IN"), change: "+18% vs last week", icon: TrendingUp, color: "#10B981" },
+    { label: "Users Today", value: adminMetrics.usersToday.toString(), change: "New signups", icon: Activity, color: "#3B82F6" },
+  ];
+
+  return (
+    <div className="space-y-5">
+      {/* Metric cards */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {metrics.map((m, i) => (
+          <motion.div
+            key={m.label}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: i * 0.05 }}
+            className="rounded-xl border border-token bg-raised p-4"
+          >
+            <div className="flex items-center justify-between">
+              <div
+                className="flex h-8 w-8 items-center justify-center rounded-lg"
+                style={{ backgroundColor: `${m.color}22` }}
+              >
+                <m.icon className="h-4 w-4" style={{ color: m.color }} />
+              </div>
+            </div>
+            <p className="mt-3 font-mono text-xl font-bold text-text-1">{m.value}</p>
+            <p className="text-[10px] uppercase tracking-wide text-text-3">{m.label}</p>
+            <p className="mt-1 text-[11px] font-medium" style={{ color: m.color }}>{m.change}</p>
+          </motion.div>
+        ))}
+      </div>
+
+      {/* Revenue chart */}
+      <div className="rounded-2xl border border-token bg-raised p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-text-1">Revenue & Deposits</h3>
+            <p className="text-[11px] text-text-3">Last 30 days</p>
+          </div>
+          <div className="flex items-center gap-3 text-xs">
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-brand"></span>
+              <span className="text-text-2">Revenue</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-green-400"></span>
+              <span className="text-text-2">Deposits</span>
+            </span>
+          </div>
+        </div>
+        <div className="mt-4 h-64">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={revenueChart}>
+              <defs>
+                <linearGradient id="revGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#7C3AED" stopOpacity={0.4} />
+                  <stop offset="100%" stopColor="#7C3AED" stopOpacity={0} />
+                </linearGradient>
+                <linearGradient id="depGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#10B981" stopOpacity={0.3} />
+                  <stop offset="100%" stopColor="#10B981" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="#2E2E58" />
+              <XAxis dataKey="day" tick={{ fill: "#64748B", fontSize: 10 }} stroke="#2E2E58" />
+              <YAxis tick={{ fill: "#64748B", fontSize: 10 }} stroke="#2E2E58" tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}K`} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: "#1A1A35",
+                  border: "1px solid #2E2E58",
+                  borderRadius: 12,
+                  fontSize: 12,
+                }}
+                labelStyle={{ color: "#94A3B8" }}
+                formatter={(value: number) => formatCurrency(value)}
+              />
+              <Area type="monotone" dataKey="deposits" stroke="#10B981" strokeWidth={2} fill="url(#depGradient)" />
+              <Area type="monotone" dataKey="revenue" stroke="#7C3AED" strokeWidth={2} fill="url(#revGradient)" />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* Activity feed */}
+      <div className="rounded-2xl border border-token bg-raised p-4">
+        <h3 className="text-sm font-bold text-text-1">Recent Activity</h3>
+        <div className="mt-3 space-y-2">
+          {adminActivity.map((a) => (
+            <div key={a.id} className="flex items-center gap-3 text-xs">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-overlay">
+                <Activity className="h-3.5 w-3.5 text-text-3" />
+              </div>
+              <p className="flex-1 text-text-2">{a.text}</p>
+              <span className="text-text-3">{relativeTime(a.time)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// BANNERS TAB
+// ============================================================
+function BannersTab() {
+  const { banners, createBanner, deactivateBanner, pushQuickAlert, quickAlertPresets, pushToast } = useAppStore();
+  const [form, setForm] = useState({
+    type: "info" as BannerType,
+    title: "",
+    subtitle: "",
+    ctaText: "",
+    targetScreen: "all" as TargetScreen,
+    priority: 5,
+    isDismissible: true,
+  });
+
+  const handleCreate = () => {
+    if (!form.title.trim()) {
+      pushToast({ title: "Title required", variant: "destructive" });
+      return;
+    }
+    createBanner({
+      type: form.type,
+      title: form.title,
+      subtitle: form.subtitle || undefined,
+      ctaText: form.ctaText || undefined,
+      ctaAction: form.ctaText ? "navigate:tournaments" : undefined,
+      targetScreen: form.targetScreen,
+      priority: form.priority,
+      isDismissible: form.isDismissible,
+    });
+    pushToast({ title: "Banner published!", description: "Pushed to all users in real-time.", variant: "success" });
+    setForm({ ...form, title: "", subtitle: "", ctaText: "" });
+  };
+
+  const bannerTypes: { key: BannerType; label: string }[] = [
+    { key: "info", label: "Info" },
+    { key: "success", label: "Success" },
+    { key: "warning", label: "Warning" },
+    { key: "critical", label: "Critical" },
+    { key: "promo", label: "Promo" },
+  ];
+
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      {/* Composer */}
+      <div className="lg:col-span-1">
+        <div className="rounded-2xl border border-token bg-raised p-4">
+          <h3 className="text-sm font-bold text-text-1">Compose Banner</h3>
+
+          {/* Type */}
+          <div className="mt-3">
+            <label className="text-[11px] uppercase tracking-wide text-text-3">Type</label>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {bannerTypes.map((t) => {
+                const meta = bannerTypeMeta(t.key);
+                return (
+                  <button
+                    key={t.key}
+                    onClick={() => setForm({ ...form, type: t.key })}
+                    className={cn(
+                      "rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors",
+                      form.type === t.key ? "border-transparent" : "border-token bg-overlay text-text-2",
+                    )}
+                    style={form.type === t.key ? { backgroundColor: meta.bg, color: meta.text, borderColor: meta.border } : {}}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Title */}
+          <div className="mt-3">
+            <label className="text-[11px] uppercase tracking-wide text-text-3">Title</label>
+            <input
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value.slice(0, 100) })}
+              placeholder="Banner title (max 100 chars)"
+              className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+            />
+          </div>
+
+          {/* Subtitle */}
+          <div className="mt-3">
+            <label className="text-[11px] uppercase tracking-wide text-text-3">Subtitle</label>
+            <textarea
+              value={form.subtitle}
+              onChange={(e) => setForm({ ...form, subtitle: e.target.value.slice(0, 200) })}
+              placeholder="Subtitle (max 200 chars)"
+              rows={2}
+              className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+            />
+          </div>
+
+          {/* CTA + target */}
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[11px] uppercase tracking-wide text-text-3">CTA Text</label>
+              <input
+                value={form.ctaText}
+                onChange={(e) => setForm({ ...form, ctaText: e.target.value })}
+                placeholder="Browse"
+                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] uppercase tracking-wide text-text-3">Screen</label>
+              <select
+                value={form.targetScreen}
+                onChange={(e) => setForm({ ...form, targetScreen: e.target.value as TargetScreen })}
+                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+              >
+                <option value="all">All screens</option>
+                <option value="home">Home</option>
+                <option value="wallet">Wallet</option>
+                <option value="tournaments">Tournaments</option>
+                <option value="profile">Profile</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Priority */}
+          <div className="mt-3">
+            <label className="text-[11px] uppercase tracking-wide text-text-3">Priority: {form.priority}</label>
+            <input
+              type="range"
+              min="0"
+              max="10"
+              value={form.priority}
+              onChange={(e) => setForm({ ...form, priority: parseInt(e.target.value) })}
+              className="mt-1.5 w-full accent-brand"
+            />
+          </div>
+
+          <button
+            onClick={handleCreate}
+            className="mt-4 w-full rounded-xl gradient-brand py-2.5 text-sm font-bold text-white transition-transform active:scale-95"
+          >
+            Publish Banner
+          </button>
+        </div>
+      </div>
+
+      {/* Quick alerts */}
+      <div className="lg:col-span-1">
+        <div className="rounded-2xl border border-token bg-raised p-4">
+          <h3 className="text-sm font-bold text-text-1">Quick Alerts</h3>
+          <p className="text-[11px] text-text-3">One-click preset banners</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {quickAlertPresets.map((preset) => {
+              const meta = bannerTypeMeta(preset.type);
+              return (
+                <button
+                  key={preset.id}
+                  onClick={() => {
+                    pushQuickAlert(preset.id);
+                    pushToast({ title: `"${preset.label}" alert pushed`, variant: "success" });
+                  }}
+                  className="rounded-lg border p-2.5 text-left transition-colors hover:border-brand/40"
+                  style={{ backgroundColor: meta.bg, borderColor: meta.border }}
+                >
+                  <p className="text-[11px] font-bold" style={{ color: meta.text }}>{preset.label}</p>
+                  <p className="mt-0.5 line-clamp-2 text-[10px]" style={{ color: meta.text, opacity: 0.7 }}>
+                    {preset.title}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Live banner list */}
+      <div className="lg:col-span-1">
+        <div className="rounded-2xl border border-token bg-raised p-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-text-1">Active Banners</h3>
+            <span className="rounded-md bg-green-500/15 px-2 py-0.5 text-[10px] font-bold text-green-400">
+              {banners.filter((b) => b.isActive).length} live
+            </span>
+          </div>
+          <div className="mt-3 max-h-96 space-y-2 overflow-y-auto pr-1">
+            {banners.map((b) => {
+              const meta = bannerTypeMeta(b.type);
+              const ctr = b.impressionCount > 0 ? ((b.clickCount / b.impressionCount) * 100).toFixed(1) : "0";
+              return (
+                <div
+                  key={b.id}
+                  className={cn(
+                    "rounded-lg border p-2.5 transition-opacity",
+                    b.isActive ? "border-token bg-overlay/50" : "border-token bg-overlay/20 opacity-60",
+                  )}
+                >
+                  <div className="flex items-start gap-2">
+                    <div
+                      className="mt-0.5 h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: meta.icon }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-text-1">{b.title}</p>
+                      <p className="mt-0.5 line-clamp-1 text-[10px] text-text-3">{b.subtitle}</p>
+                      <div className="mt-1.5 flex items-center gap-2 text-[10px] text-text-3">
+                        <span>{b.impressionCount.toLocaleString("en-IN")} imp</span>
+                        <span>·</span>
+                        <span>{b.clickCount.toLocaleString("en-IN")} clicks</span>
+                        <span>·</span>
+                        <span className="text-gold">{ctr}% CTR</span>
+                      </div>
+                    </div>
+                    {b.isActive && (
+                      <button
+                        onClick={() => {
+                          deactivateBanner(b.id);
+                          pushToast({ title: "Banner deactivated", variant: "info" });
+                        }}
+                        className="shrink-0 rounded-md bg-red-500/15 px-2 py-1 text-[10px] font-bold text-red-400"
+                      >
+                        End
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// TOURNAMENTS TAB
+// ============================================================
+function TournamentsTab() {
+  const { tournaments, navigate, cancelTournament, pushToast, createTournament } = useAppStore();
+  const [showCreate, setShowCreate] = useState(false);
+  const [newT, setNewT] = useState({
+    name: "",
+    gameSlug: "pubg-mobile",
+    entryFee: 50,
+    maxParticipants: 50,
+    type: "single_elimination" as const,
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-bold text-text-1">All Tournaments ({tournaments.length})</h3>
+        <button
+          onClick={() => setShowCreate(!showCreate)}
+          className="flex items-center gap-1.5 rounded-lg gradient-brand px-3 py-1.5 text-xs font-bold text-white"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          New
+        </button>
+      </div>
+
+      {showCreate && (
+        <div className="rounded-2xl border border-brand/40 bg-brand/5 p-4">
+          <h4 className="text-sm font-bold text-text-1">Create Tournament</h4>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <div className="col-span-2">
+              <label className="text-[11px] uppercase tracking-wide text-text-3">Name</label>
+              <input
+                value={newT.name}
+                onChange={(e) => setNewT({ ...newT, name: e.target.value })}
+                placeholder="Weekend Warrior..."
+                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] uppercase tracking-wide text-text-3">Game</label>
+              <select
+                value={newT.gameSlug}
+                onChange={(e) => setNewT({ ...newT, gameSlug: e.target.value })}
+                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+              >
+                <option value="pubg-mobile">PUBG Mobile</option>
+                <option value="bgmi">BGMI</option>
+                <option value="free-fire">Free Fire</option>
+                <option value="mobile-legends">Mobile Legends</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] uppercase tracking-wide text-text-3">Type</label>
+              <select
+                value={newT.type}
+                onChange={(e) => setNewT({ ...newT, type: e.target.value as typeof newT.type })}
+                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+              >
+                <option value="single_elimination">Single Elim</option>
+                <option value="double_elimination">Double Elim</option>
+                <option value="league">League</option>
+                <option value="round_robin">Round Robin</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] uppercase tracking-wide text-text-3">Entry Fee ₹</label>
+              <input
+                type="number"
+                value={newT.entryFee}
+                onChange={(e) => setNewT({ ...newT, entryFee: parseInt(e.target.value) || 0 })}
+                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] uppercase tracking-wide text-text-3">Max Players</label>
+              <input
+                type="number"
+                value={newT.maxParticipants}
+                onChange={(e) => setNewT({ ...newT, maxParticipants: parseInt(e.target.value) || 0 })}
+                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+              />
+            </div>
+          </div>
+          <div className="mt-4 flex gap-2">
+            <button
+              onClick={() => {
+                if (!newT.name.trim()) {
+                  pushToast({ title: "Name required", variant: "destructive" });
+                  return;
+                }
+                createTournament(newT);
+                pushToast({ title: "Tournament created!", variant: "success" });
+                setShowCreate(false);
+                setNewT({ ...newT, name: "" });
+              }}
+              className="flex-1 rounded-lg gradient-brand py-2 text-sm font-bold text-white"
+            >
+              Create
+            </button>
+            <button
+              onClick={() => setShowCreate(false)}
+              className="rounded-lg border border-token bg-overlay px-4 py-2 text-sm font-semibold text-text-2"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-2">
+        {tournaments.map((t) => (
+          <div
+            key={t.id}
+            className="rounded-xl border border-token bg-raised p-3"
+            style={{ borderLeftWidth: "3px", borderLeftColor: t.gamePrimaryColor }}
+          >
+            <div className="flex items-center gap-3">
+              <div className="text-2xl">{t.gameIcon}</div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold text-text-1">{t.name}</p>
+                <p className="text-[11px] text-text-3">{t.game} · ₹{t.entryFee} entry · ₹{t.prizePool.toLocaleString("en-IN")} pool</p>
+              </div>
+              <span
+                className={cn(
+                  "rounded-md px-2 py-0.5 text-[10px] font-bold uppercase",
+                  t.status === "live" ? "bg-red-500/15 text-red-400" :
+                  t.status === "registration_open" ? "bg-green-500/15 text-green-400" :
+                  t.status === "completed" ? "bg-slate-500/15 text-slate-400" :
+                  "bg-slate-500/15 text-slate-400",
+                )}
+              >
+                {t.status.replace("_", " ")}
+              </span>
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <button
+                onClick={() => navigate("tournament-detail", { tournamentId: t.id })}
+                className="rounded-md border border-token bg-overlay px-3 py-1 text-[11px] font-semibold text-text-2 hover:text-text-1"
+              >
+                View
+              </button>
+              {t.status === "registration_open" && (
+                <button
+                  onClick={() => {
+                    cancelTournament(t.id, "Cancelled by admin");
+                    pushToast({ title: "Tournament cancelled + refunds processed", variant: "info" });
+                  }}
+                  className="rounded-md bg-red-500/15 px-3 py-1 text-[11px] font-semibold text-red-400"
+                >
+                  Cancel
+                </button>
+              )}
+              <span className="ml-auto text-[11px] text-text-3">
+                {t.currentParticipants}/{t.maxParticipants} players
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// USERS TAB
+// ============================================================
+function UsersTab() {
+  const { adminUsers, banUser, unbanUser, pushToast } = useAppStore();
+
+  return (
+    <div className="space-y-3">
+      <h3 className="text-sm font-bold text-text-1">Users ({adminUsers.length})</h3>
+      <div className="overflow-hidden rounded-2xl border border-token bg-raised">
+        <div className="grid grid-cols-12 gap-2 border-b border-token bg-overlay/50 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-text-3">
+          <div className="col-span-4">User</div>
+          <div className="col-span-3 hidden sm:block">Contact</div>
+          <div className="col-span-2">KYC</div>
+          <div className="col-span-2">Balance</div>
+          <div className="col-span-1 text-right">Action</div>
+        </div>
+        {adminUsers.map((u) => (
+          <div key={u.id} className="grid grid-cols-12 gap-2 border-b border-token px-3 py-2.5 last:border-b-0">
+            <div className="col-span-4">
+              <p className="truncate text-xs font-semibold text-text-1">{u.name}</p>
+              <p className="text-[10px] text-text-3">{u.tournaments} tournaments</p>
+            </div>
+            <div className="col-span-3 hidden sm:block">
+              <p className="truncate text-[11px] text-text-2">{u.email}</p>
+              <p className="text-[10px] text-text-3">+91 {u.phone}</p>
+            </div>
+            <div className="col-span-2">
+              <span
+                className={cn(
+                  "rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase",
+                  u.kycStatus === "approved" ? "bg-green-500/15 text-green-400" :
+                  u.kycStatus === "pending" ? "bg-yellow-500/15 text-yellow-400" :
+                  "bg-red-500/15 text-red-400",
+                )}
+              >
+                {u.kycStatus}
+              </span>
+            </div>
+            <div className="col-span-2 font-mono text-[11px] text-text-1">
+              ₹{(u.mainBalance + u.winningBalance).toLocaleString("en-IN")}
+            </div>
+            <div className="col-span-1 flex justify-end">
+              {u.isBanned ? (
+                <button
+                  onClick={() => { unbanUser(u.id); pushToast({ title: `${u.name} unbanned`, variant: "success" }); }}
+                  className="rounded-md bg-green-500/15 px-2 py-1 text-[10px] font-bold text-green-400"
+                >
+                  Unban
+                </button>
+              ) : (
+                <button
+                  onClick={() => { banUser(u.id); pushToast({ title: `${u.name} banned`, variant: "destructive" }); }}
+                  className="rounded-md bg-red-500/15 px-2 py-1 text-[10px] font-bold text-red-400"
+                >
+                  <Ban className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// WITHDRAWALS TAB
+// ============================================================
+function WithdrawalsTab() {
+  const { adminWithdrawals, approveWithdrawal, rejectWithdrawal, pushToast } = useAppStore();
+
+  return (
+    <div className="space-y-3">
+      <h3 className="text-sm font-bold text-text-1">Withdrawal Requests ({adminWithdrawals.length})</h3>
+      <div className="space-y-2">
+        {adminWithdrawals.map((w) => (
+          <div key={w.id} className="rounded-xl border border-token bg-raised p-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-overlay">
+                <ArrowUpRight className="h-4 w-4 text-orange-400" />
+              </div>
+              <div className="flex-1">
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-bold text-text-1">{formatCurrency(w.amount)}</p>
+                  <span className="rounded-md bg-overlay px-1.5 py-0.5 text-[10px] font-semibold uppercase text-text-2">
+                    {w.walletType}
+                  </span>
+                </div>
+                <p className="text-[11px] text-text-3">{w.accountName} · {w.upiId}</p>
+                <p className="mt-0.5 text-[10px] text-text-3">{relativeTime(w.requestedAt)}</p>
+              </div>
+              <span
+                className={cn(
+                  "rounded-md px-2 py-0.5 text-[10px] font-bold uppercase",
+                  w.status === "pending" ? "bg-yellow-500/15 text-yellow-400" :
+                  w.status === "completed" ? "bg-green-500/15 text-green-400" :
+                  w.status === "rejected" ? "bg-red-500/15 text-red-400" :
+                  "bg-slate-500/15 text-slate-400",
+                )}
+              >
+                {w.status}
+              </span>
+            </div>
+            {w.status === "pending" && (
+              <div className="mt-2 flex gap-2">
+                <button
+                  onClick={() => { approveWithdrawal(w.id); pushToast({ title: "Withdrawal approved", variant: "success" }); }}
+                  className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-green-500/15 py-1.5 text-xs font-bold text-green-400 hover:bg-green-500/25"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Approve
+                </button>
+                <button
+                  onClick={() => { rejectWithdrawal(w.id); pushToast({ title: "Withdrawal rejected", variant: "destructive" }); }}
+                  className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-red-500/15 py-1.5 text-xs font-bold text-red-400 hover:bg-red-500/25"
+                >
+                  <XCircle className="h-3.5 w-3.5" />
+                  Reject
+                </button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

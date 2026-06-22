@@ -1,0 +1,672 @@
+import type {
+  GameCategory,
+  Tournament,
+  User,
+  Wallet,
+  Transaction,
+  Banner,
+  LeaderboardEntry,
+  Participant,
+  NotificationItem,
+  WithdrawRequest,
+} from "./types";
+
+// ============================================================
+// GAME CATEGORIES
+// ============================================================
+export const GAME_CATEGORIES: GameCategory[] = [
+  {
+    id: "g1",
+    name: "PUBG Mobile",
+    slug: "pubg-mobile",
+    category: "battle_royale",
+    description: "Battle royale · 100 players · Last one standing",
+    iconUrl: "🎯",
+    primaryColor: "#F5A623",
+    accentColor: "#E8890C",
+    isActive: true,
+    isFeatured: true,
+    totalTournaments: 1248,
+    activeTournaments: 14,
+    totalPrizesDistributed: 4820000,
+    sortOrder: 1,
+    platform: "mobile",
+  },
+  {
+    id: "g2",
+    name: "BGMI",
+    slug: "bgmi",
+    category: "battle_royale",
+    description: "Battlegrounds Mobile India · Squad / Duo / Solo",
+    iconUrl: "🎮",
+    primaryColor: "#FF6B35",
+    accentColor: "#E55A25",
+    isActive: true,
+    isFeatured: true,
+    totalTournaments: 986,
+    activeTournaments: 11,
+    totalPrizesDistributed: 3650000,
+    sortOrder: 2,
+    platform: "mobile",
+  },
+  {
+    id: "g3",
+    name: "Free Fire",
+    slug: "free-fire",
+    category: "battle_royale",
+    description: "Fast-paced battle royale · 50 players · 10 min matches",
+    iconUrl: "🔥",
+    primaryColor: "#FFD700",
+    accentColor: "#FFC200",
+    isActive: true,
+    isFeatured: true,
+    totalTournaments: 1542,
+    activeTournaments: 19,
+    totalPrizesDistributed: 2980000,
+    sortOrder: 3,
+    platform: "mobile",
+  },
+  {
+    id: "g4",
+    name: "COD Mobile",
+    slug: "cod-mobile",
+    category: "battle_royale",
+    description: "Call of Duty · Multiplayer & Battle Royale modes",
+    iconUrl: "💥",
+    primaryColor: "#00A651",
+    accentColor: "#008A43",
+    isActive: true,
+    isFeatured: false,
+    totalTournaments: 412,
+    activeTournaments: 5,
+    totalPrizesDistributed: 940000,
+    sortOrder: 4,
+    platform: "mobile",
+  },
+  {
+    id: "g5",
+    name: "Mobile Legends",
+    slug: "mobile-legends",
+    category: "moba",
+    description: "5v5 MOBA · Pick your hero · Push the lanes",
+    iconUrl: "⚔️",
+    primaryColor: "#1E90FF",
+    accentColor: "#0070E0",
+    isActive: true,
+    isFeatured: true,
+    totalTournaments: 678,
+    activeTournaments: 8,
+    totalPrizesDistributed: 1860000,
+    sortOrder: 5,
+    platform: "mobile",
+  },
+  {
+    id: "g6",
+    name: "Wild Rift",
+    slug: "wild-rift",
+    category: "moba",
+    description: "League of Legends · Mobile 5v5 MOBA",
+    iconUrl: "🛡️",
+    primaryColor: "#C8A04B",
+    accentColor: "#B08A35",
+    isActive: true,
+    isFeatured: false,
+    totalTournaments: 234,
+    activeTournaments: 3,
+    totalPrizesDistributed: 720000,
+    sortOrder: 6,
+    platform: "mobile",
+  },
+  {
+    id: "g7",
+    name: "Clash Royale",
+    slug: "clash-royale",
+    category: "strategy",
+    description: "Real-time card strategy · 1v1 duels",
+    iconUrl: "👑",
+    primaryColor: "#9B59B6",
+    accentColor: "#8A48A5",
+    isActive: true,
+    isFeatured: false,
+    totalTournaments: 312,
+    activeTournaments: 4,
+    totalPrizesDistributed: 540000,
+    sortOrder: 7,
+    platform: "mobile",
+  },
+  {
+    id: "g8",
+    name: "Valorant",
+    slug: "valorant",
+    category: "fps",
+    description: "5v5 tactical FPS · Plant / defuse · PC",
+    iconUrl: "🔫",
+    primaryColor: "#FF4655",
+    accentColor: "#E53545",
+    isActive: true,
+    isFeatured: false,
+    totalTournaments: 186,
+    activeTournaments: 2,
+    totalPrizesDistributed: 980000,
+    sortOrder: 8,
+    platform: "pc",
+  },
+  {
+    id: "g9",
+    name: "FIFA Mobile",
+    slug: "fifa-mobile",
+    category: "sports",
+    description: "Football · 1v1 / 11v11 · Build your dream team",
+    iconUrl: "⚽",
+    primaryColor: "#1F6FEB",
+    accentColor: "#0F5EDA",
+    isActive: true,
+    isFeatured: false,
+    totalTournaments: 98,
+    activeTournaments: 1,
+    totalPrizesDistributed: 280000,
+    sortOrder: 9,
+    platform: "mobile",
+  },
+  {
+    id: "g10",
+    name: "Ludo King",
+    slug: "ludo-king",
+    category: "casual",
+    description: "Classic board game · 1v1 / 4-player · Quick matches",
+    iconUrl: "🎲",
+    primaryColor: "#E74C3C",
+    accentColor: "#D63C2C",
+    isActive: true,
+    isFeatured: false,
+    totalTournaments: 524,
+    activeTournaments: 7,
+    totalPrizesDistributed: 410000,
+    sortOrder: 10,
+    platform: "mobile",
+  },
+];
+
+// ============================================================
+// TOURNAMENTS
+// ============================================================
+function makeTournament(
+  id: string,
+  game: GameCategory,
+  name: string,
+  entryFee: number,
+  maxParticipants: number,
+  currentParticipants: number,
+  status: Tournament["status"],
+  startInHours: number,
+  type: Tournament["type"] = "single_elimination",
+): Tournament {
+  const commissionRate = 0.1;
+  const grossPool = entryFee * maxParticipants;
+  const prizePool = Math.round(grossPool * (1 - commissionRate));
+  const winnerCount =
+    type === "league" ? 8 : type === "round_robin" ? 4 : type === "double_elimination" ? 4 : 3;
+  const distribution = Array.from({ length: winnerCount }, (_, i) => {
+    const rank = i + 1;
+    const percentage =
+      rank === 1 ? 0.5 : rank === 2 ? 0.25 : rank === 3 ? 0.12 : rank === 4 ? 0.06 : 0.02;
+    return {
+      rank,
+      amount: Math.round((prizePool * percentage) / 10) * 10,
+      percentage: Math.round(percentage * 100),
+    };
+  });
+
+  const startTime = new Date(Date.now() + startInHours * 3600 * 1000).toISOString();
+  const endTime = new Date(Date.now() + (startInHours + 3) * 3600 * 1000).toISOString();
+  const registrationCloseTime = new Date(
+    Date.now() + (startInHours - 0.25) * 3600 * 1000,
+  ).toISOString();
+
+  return {
+    id,
+    name,
+    game: game.name,
+    gameSlug: game.slug,
+    gameCategoryId: game.id,
+    gameIcon: game.iconUrl,
+    gamePrimaryColor: game.primaryColor,
+    description: `${name} — ${game.name} tournament. ${maxParticipants} players compete in ${type.replace("_", " ")} format for a prize pool of ₹${prizePool.toLocaleString("en-IN")}. Show your skills, dominate the lobby, take home the crown.`,
+    rules: [
+      `1. Entry fee ₹${entryFee} is non-refundable once the tournament starts.`,
+      `2. Be online 10 minutes before the start time. Late joiners will be disqualified.`,
+      `3. Room ID and password will be shared 5 minutes before start via in-app notification.`,
+      `4. Use of hacks, mods, or third-party tools results in permanent ban + forfeit.`,
+      `5. Disconnections mid-match count as elimination — no remakes.`,
+      `6. Top ${winnerCount} players win prizes credited to winning wallet within 30 minutes.`,
+      `7. Tournament organizers reserve the right to reschedule or cancel with full refund.`,
+    ].join("\n"),
+    entryFee,
+    prizePool,
+    commissionRate,
+    prizeDistribution: distribution,
+    type,
+    maxParticipants,
+    currentParticipants,
+    winnerCount,
+    status,
+    startTime,
+    endTime,
+    registrationCloseTime,
+    createdAt: new Date(Date.now() - 3600 * 1000 * 24).toISOString(),
+  };
+}
+
+const pubg = GAME_CATEGORIES[0];
+const bgmi = GAME_CATEGORIES[1];
+const ff = GAME_CATEGORIES[2];
+const cod = GAME_CATEGORIES[3];
+const ml = GAME_CATEGORIES[4];
+const wr = GAME_CATEGORIES[5];
+const cr = GAME_CATEGORIES[6];
+const val = GAME_CATEGORIES[7];
+const fifa = GAME_CATEGORIES[8];
+const ludo = GAME_CATEGORIES[9];
+
+export const TOURNAMENTS: Tournament[] = [
+  // LIVE
+  makeTournament("t1", pubg, "PUBG Pro League — Season 4", 99, 100, 100, "live", -0.5, "single_elimination"),
+  makeTournament("t2", bgmi, "BGMI Solo Showdown", 49, 50, 50, "live", -1, "single_elimination"),
+  makeTournament("t3", ff, "Free Fire Friday Frenzy", 25, 50, 48, "live", -0.25, "single_elimination"),
+  makeTournament("t4", ml, "MLBB 5v5 Cup", 199, 32, 32, "live", -0.75, "single_elimination"),
+  // OPEN — starting soon
+  makeTournament("t5", pubg, "Weekend Warrior — PUBG Squad", 149, 100, 78, "registration_open", 2, "single_elimination"),
+  makeTournament("t6", bgmi, "BGMI Duo Domination", 79, 50, 32, "registration_open", 3.5, "single_elimination"),
+  makeTournament("t7", ff, "Free Fire Clash Cup", 39, 50, 12, "registration_open", 5, "single_elimination"),
+  makeTournament("t8", cod, "COD Mobile Tactical Ops", 99, 32, 8, "registration_open", 6, "double_elimination"),
+  makeTournament("t9", ml, "MLBB Battle Arena", 249, 16, 4, "registration_open", 8, "league"),
+  makeTournament("t10", cr, "Clash Royale Royale Rumble", 59, 32, 19, "registration_open", 4, "single_elimination"),
+  makeTournament("t11", val, "Valorant Spike Cup", 199, 16, 6, "registration_open", 10, "single_elimination"),
+  makeTournament("t12", fifa, "FIFA Football Frenzy", 129, 16, 3, "registration_open", 12, "round_robin"),
+  makeTournament("t13", ludo, "Ludo King Mega Cup", 19, 100, 67, "registration_open", 1, "single_elimination"),
+  makeTournament("t14", pubg, "PUBG Pro League — Qualifier", 49, 100, 41, "registration_open", 24, "single_elimination"),
+  makeTournament("t15", bgmi, "BGMI Squad Championship", 199, 50, 23, "registration_open", 26, "double_elimination"),
+  makeTournament("t16", ff, "Free Fire Pro Series", 99, 50, 9, "registration_open", 30, "league"),
+  makeTournament("t17", wr, "Wild Rift Invitational", 149, 16, 2, "registration_open", 48, "single_elimination"),
+  makeTournament("t18", pubg, "PUBG Late Night Lobby", 29, 50, 14, "registration_open", 0.5, "single_elimination"),
+  // CLOSED
+  makeTournament("t19", pubg, "PUBG Pro League — Semi Final", 99, 100, 100, "registration_closed", 1, "single_elimination"),
+  // COMPLETED
+  makeTournament("t20", pubg, "PUBG Pro League — Season 3 Final", 99, 100, 100, "completed", -48, "single_elimination"),
+  makeTournament("t21", ff, "Free Fire World Cup Qualifier", 49, 50, 50, "completed", -72, "single_elimination"),
+  makeTournament("t22", bgmi, "BGMI Diwali Dhamaka", 199, 50, 50, "completed", -120, "league"),
+  makeTournament("t23", ml, "MLBB Predator Cup", 249, 32, 32, "completed", -96, "double_elimination"),
+  makeTournament("t24", val, "Valorant India Open", 299, 16, 16, "completed", -240, "single_elimination"),
+];
+
+// ============================================================
+// USER (current logged-in user)
+// ============================================================
+export const CURRENT_USER: User = {
+  id: "u1",
+  name: "Arjun Sharma",
+  email: "arjun.sharma@gmail.com",
+  phone: "9876543210",
+  avatar: undefined,
+  referralCode: "ARJUN50",
+  referredBy: undefined,
+  role: "user",
+  isBanned: false,
+  kycStatus: "approved",
+  tournamentsPlayed: 47,
+  tournamentsWon: 9,
+  totalEarnings: 18450,
+  createdAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
+};
+
+// Admin user for admin dashboard access
+export const ADMIN_USER: User = {
+  ...CURRENT_USER,
+  id: "a1",
+  name: "TournamentHub Admin",
+  email: "admin@tournamenthub.com",
+  role: "admin",
+  referralCode: "ADMIN99",
+  tournamentsPlayed: 0,
+  tournamentsWon: 0,
+  totalEarnings: 0,
+};
+
+export const CURRENT_WALLET: Wallet = {
+  userId: "u1",
+  mainBalance: 1250,
+  bonusBalance: 50,
+  winningBalance: 4280,
+  isFrozen: false,
+  totalDeposited: 8000,
+  totalWithdrawn: 3000,
+  totalWon: 18450,
+};
+
+// ============================================================
+// TRANSACTIONS
+// ============================================================
+export const TRANSACTIONS: Transaction[] = [
+  {
+    id: "tx1",
+    userId: "u1",
+    walletId: "w1",
+    type: "prize",
+    walletType: "winning",
+    amount: 1500,
+    balanceBefore: 2780,
+    balanceAfter: 4280,
+    status: "success",
+    reference: "TXN_PRIZE_T20",
+    tournamentId: "t20",
+    tournamentName: "PUBG Pro League — Season 3 Final",
+    note: "Won Rank #1 in PUBG Pro League — Season 3 Final",
+    createdAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "tx2",
+    userId: "u1",
+    walletId: "w1",
+    type: "entry_fee",
+    walletType: "main",
+    amount: -99,
+    balanceBefore: 1349,
+    balanceAfter: 1250,
+    status: "success",
+    reference: "TXN_ENTRY_T20",
+    tournamentId: "t20",
+    tournamentName: "PUBG Pro League — Season 3 Final",
+    note: "Entry fee for PUBG Pro League — Season 3 Final",
+    createdAt: new Date(Date.now() - 50 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "tx3",
+    userId: "u1",
+    walletId: "w1",
+    type: "deposit",
+    walletType: "main",
+    amount: 1000,
+    balanceBefore: 349,
+    balanceAfter: 1349,
+    status: "success",
+    reference: "TXN_DEP_001",
+    note: "SpacePay UPI deposit · UTR: 7823419",
+    createdAt: new Date(Date.now() - 52 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "tx4",
+    userId: "u1",
+    walletId: "w1",
+    type: "withdrawal",
+    walletType: "winning",
+    amount: -3000,
+    balanceBefore: 5780,
+    balanceAfter: 2780,
+    status: "success",
+    reference: "TXN_WD_001",
+    note: "Withdrawal to arjun@okhdfcbank · UPI",
+    createdAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "tx5",
+    userId: "u1",
+    walletId: "w1",
+    type: "prize",
+    walletType: "winning",
+    amount: 800,
+    balanceBefore: 4980,
+    balanceAfter: 5780,
+    status: "success",
+    reference: "TXN_PRIZE_T23",
+    tournamentId: "t23",
+    tournamentName: "MLBB Predator Cup",
+    note: "Won Rank #3 in MLBB Predator Cup",
+    createdAt: new Date(Date.now() - 96 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "tx6",
+    userId: "u1",
+    walletId: "w1",
+    type: "bonus",
+    walletType: "bonus",
+    amount: 50,
+    balanceBefore: 0,
+    balanceAfter: 50,
+    status: "success",
+    reference: "TXN_BONUS_001",
+    note: "Welcome bonus credited",
+    createdAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "tx7",
+    userId: "u1",
+    walletId: "w1",
+    type: "referral",
+    walletType: "bonus",
+    amount: 50,
+    balanceBefore: 50,
+    balanceAfter: 100,
+    status: "success",
+    reference: "TXN_REF_001",
+    note: "Referral bonus · Friend made first deposit",
+    createdAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "tx8",
+    userId: "u1",
+    walletId: "w1",
+    type: "entry_fee",
+    walletType: "bonus",
+    amount: -50,
+    balanceBefore: 100,
+    balanceAfter: 50,
+    status: "success",
+    reference: "TXN_ENTRY_T18",
+    tournamentId: "t18",
+    tournamentName: "PUBG Late Night Lobby",
+    note: "Entry fee for PUBG Late Night Lobby (paid from bonus wallet)",
+    createdAt: new Date(Date.now() - 5 * 3600 * 1000).toISOString(),
+  },
+];
+
+// ============================================================
+// BANNERS
+// ============================================================
+export const INITIAL_BANNERS: Banner[] = [
+  {
+    id: "b1",
+    type: "promo",
+    title: "Diwali Dhamaka — Win ₹5,00,000 Prize Pool",
+    subtitle: "Special weekend tournaments across all games. Join now before slots fill!",
+    ctaText: "Browse Tournaments",
+    ctaAction: "navigate:tournaments",
+    targetScreen: "all",
+    targetRole: "all",
+    isDismissible: true,
+    isActive: true,
+    priority: 9,
+    expiresAt: new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString(),
+    createdAt: new Date(Date.now() - 6 * 3600 * 1000).toISOString(),
+    impressionCount: 12450,
+    clickCount: 1820,
+  },
+  {
+    id: "b2",
+    type: "info",
+    title: "PUBG Pro League Season 4 is LIVE",
+    subtitle: "100 players · ₹9,000 prize pool · Watch the action unfold",
+    ctaText: "View Tournament",
+    ctaAction: "navigate:tournament:t1",
+    targetScreen: "home",
+    targetRole: "all",
+    isDismissible: true,
+    isActive: true,
+    priority: 8,
+    createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+    impressionCount: 3210,
+    clickCount: 412,
+  },
+  {
+    id: "b3",
+    type: "warning",
+    title: "Scheduled Maintenance Tonight",
+    subtitle: "Service may be interrupted on Sun 2AM-4AM IST for system upgrades.",
+    targetScreen: "all",
+    targetRole: "all",
+    isDismissible: true,
+    isActive: true,
+    priority: 5,
+    createdAt: new Date(Date.now() - 12 * 3600 * 1000).toISOString(),
+    impressionCount: 8920,
+    clickCount: 89,
+  },
+];
+
+// ============================================================
+// LEADERBOARD
+// ============================================================
+export const GLOBAL_LEADERBOARD: LeaderboardEntry[] = [
+  { userId: "lu1", name: "Phoenix_AK", score: 9840, rank: 1, wins: 47, losses: 12, totalPrizesWon: 184500 },
+  { userId: "lu2", name: "GhostSniper", score: 9520, rank: 2, wins: 41, losses: 15, totalPrizesWon: 162000 },
+  { userId: "lu3", name: "VenomX", score: 9180, rank: 3, wins: 39, losses: 18, totalPrizesWon: 148500 },
+  { userId: "lu4", name: "ShadowQueen", score: 8740, rank: 4, wins: 35, losses: 21, totalPrizesWon: 132000 },
+  { userId: "lu5", name: "DragonSlayer", score: 8520, rank: 5, wins: 33, losses: 22, totalPrizesWon: 124500 },
+  { userId: "lu6", name: "NoobMaster69", score: 8210, rank: 6, wins: 31, losses: 24, totalPrizesWon: 118000 },
+  { userId: "lu7", name: "AcePilot", score: 7980, rank: 7, wins: 30, losses: 25, totalPrizesWon: 109500 },
+  { userId: "lu8", name: "IronWolf", score: 7720, rank: 8, wins: 28, losses: 27, totalPrizesWon: 102000 },
+  { userId: "lu9", name: "CrimsonArrow", score: 7510, rank: 9, wins: 27, losses: 28, totalPrizesWon: 94500 },
+  { userId: "lu10", name: "NightOwl", score: 7290, rank: 10, wins: 26, losses: 29, totalPrizesWon: 87000 },
+  { userId: "lu11", name: "ThunderBolt", score: 7020, rank: 11, wins: 25, losses: 30, totalPrizesWon: 79500 },
+  { userId: "lu12", name: "FrostBlade", score: 6810, rank: 12, wins: 24, losses: 31, totalPrizesWon: 72000 },
+  { userId: "lu13", name: "MysticRider", score: 6540, rank: 13, wins: 23, losses: 32, totalPrizesWon: 64500 },
+  { userId: "lu14", name: "SilverFox", score: 6320, rank: 14, wins: 22, losses: 33, totalPrizesWon: 57000 },
+  { userId: "u1", name: "Arjun Sharma", score: 6120, rank: 15, wins: 9, losses: 38, totalPrizesWon: 18450, isCurrentUser: true },
+  { userId: "lu15", name: "BlazeRunner", score: 5910, rank: 16, wins: 21, losses: 34, totalPrizesWon: 49500 },
+  { userId: "lu16", name: "StormBringer", score: 5680, rank: 17, wins: 20, losses: 35, totalPrizesWon: 42000 },
+  { userId: "lu17", name: "EmeraldTiger", score: 5410, rank: 18, wins: 19, losses: 36, totalPrizesWon: 34500 },
+  { userId: "lu18", name: "RapidFire", score: 5180, rank: 19, wins: 18, losses: 37, totalPrizesWon: 27000 },
+  { userId: "lu19", name: "MidnightStar", score: 4920, rank: 20, wins: 17, losses: 38, totalPrizesWon: 19500 },
+];
+
+// ============================================================
+// NOTIFICATIONS
+// ============================================================
+export const NOTIFICATIONS: NotificationItem[] = [
+  {
+    id: "n1",
+    userId: "u1",
+    type: "tournament",
+    title: "Tournament Starting Soon",
+    body: "PUBG Late Night Lobby starts in 30 minutes. Get ready!",
+    isRead: false,
+    createdAt: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+  },
+  {
+    id: "n2",
+    userId: "u1",
+    type: "wallet",
+    title: "Prize Credited",
+    body: "₹1,500 credited to your Winning Wallet for Rank #1 in PUBG Pro League — Season 3 Final.",
+    isRead: false,
+    createdAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "n3",
+    userId: "u1",
+    type: "withdrawal",
+    title: "Withdrawal Processed",
+    body: "₹3,000 successfully withdrawn to arjun@okhdfcbank via UPI.",
+    isRead: true,
+    createdAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "n4",
+    userId: "u1",
+    type: "system",
+    title: "Welcome Bonus Credited",
+    body: "₹50 bonus added to your Bonus Wallet. Use it to join your first tournament!",
+    isRead: true,
+    createdAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
+  },
+];
+
+// ============================================================
+// ADMIN — Dashboard metrics + users + withdrawals
+// ============================================================
+export const ADMIN_METRICS = {
+  totalUsers: 48250,
+  usersToday: 312,
+  totalRevenue: 1284500,
+  revenueToday: 18420,
+  activeTournaments: 14,
+  completedTournaments: 5842,
+  pendingWithdrawals: 23,
+  pendingWithdrawalsAmount: 84500,
+  activeBanners: 3,
+  newUsersThisWeek: 1840,
+};
+
+export const ADMIN_USERS_LIST = [
+  { id: "u1", name: "Arjun Sharma", email: "arjun.sharma@gmail.com", phone: "9876543210", kycStatus: "approved" as const, isBanned: false, joinedAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(), mainBalance: 1250, winningBalance: 4280, tournaments: 47 },
+  { id: "u2", name: "Priya Patel", email: "priya.patel@yahoo.com", phone: "9876512345", kycStatus: "approved" as const, isBanned: false, joinedAt: new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString(), mainBalance: 450, winningBalance: 9800, tournaments: 102 },
+  { id: "u3", name: "Rahul Verma", email: "rahul.verma@outlook.com", phone: "9876509876", kycStatus: "pending" as const, isBanned: false, joinedAt: new Date(Date.now() - 5 * 24 * 3600 * 1000).toISOString(), mainBalance: 100, winningBalance: 0, tournaments: 2 },
+  { id: "u4", name: "Sneha Reddy", email: "sneha.reddy@gmail.com", phone: "9876598765", kycStatus: "approved" as const, isBanned: false, joinedAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString(), mainBalance: 2400, winningBalance: 15600, tournaments: 78 },
+  { id: "u5", name: "Vikram Singh", email: "vikram.singh@gmail.com", phone: "9876543211", kycStatus: "rejected" as const, isBanned: true, joinedAt: new Date(Date.now() - 120 * 24 * 3600 * 1000).toISOString(), mainBalance: 0, winningBalance: 0, tournaments: 0 },
+  { id: "u6", name: "Ananya Gupta", email: "ananya.gupta@gmail.com", phone: "9876543299", kycStatus: "approved" as const, isBanned: false, joinedAt: new Date(Date.now() - 15 * 24 * 3600 * 1000).toISOString(), mainBalance: 800, winningBalance: 2400, tournaments: 18 },
+  { id: "u7", name: "Karan Malhotra", email: "karan.malhotra@gmail.com", phone: "9876511111", kycStatus: "pending" as const, isBanned: false, joinedAt: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString(), mainBalance: 50, winningBalance: 0, tournaments: 1 },
+  { id: "u8", name: "Meera Iyer", email: "meera.iyer@gmail.com", phone: "9876522222", kycStatus: "approved" as const, isBanned: false, joinedAt: new Date(Date.now() - 45 * 24 * 3600 * 1000).toISOString(), mainBalance: 1500, winningBalance: 6800, tournaments: 54 },
+];
+
+export const ADMIN_WITHDRAWALS: WithdrawRequest[] = [
+  { id: "wd1", userId: "u2", amount: 5000, walletType: "winning", upiId: "priya@okaxis", accountName: "Priya Patel", status: "pending", requestedAt: new Date(Date.now() - 30 * 60 * 1000).toISOString() },
+  { id: "wd2", userId: "u4", amount: 12000, walletType: "winning", upiId: "sneha@okhdfcbank", accountName: "Sneha Reddy", status: "pending", requestedAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString() },
+  { id: "wd3", userId: "u8", amount: 3500, walletType: "winning", upiId: "meera@okicici", accountName: "Meera Iyer", status: "pending", requestedAt: new Date(Date.now() - 4 * 3600 * 1000).toISOString() },
+  { id: "wd4", userId: "u6", amount: 1500, walletType: "winning", upiId: "ananya@okaxis", accountName: "Ananya Gupta", status: "pending", requestedAt: new Date(Date.now() - 6 * 3600 * 1000).toISOString() },
+  { id: "wd5", userId: "u1", amount: 3000, walletType: "winning", upiId: "arjun@okhdfcbank", accountName: "Arjun Sharma", status: "completed", requestedAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString() },
+];
+
+// 30-day revenue chart data
+export const REVENUE_CHART_DATA = Array.from({ length: 30 }, (_, i) => {
+  const day = i + 1;
+  const base = 35000 + Math.sin(i / 3) * 8000 + i * 600;
+  return {
+    day: `D${day}`,
+    revenue: Math.round(base + Math.random() * 5000),
+    deposits: Math.round(base * 1.4 + Math.random() * 7000),
+  };
+});
+
+// Activity feed
+export const ADMIN_ACTIVITY_FEED = [
+  { id: "a1", type: "user", text: "New user Karan Malhotra registered", time: new Date(Date.now() - 5 * 60 * 1000).toISOString() },
+  { id: "a2", type: "tournament", text: "PUBG Pro League Season 4 went LIVE", time: new Date(Date.now() - 30 * 60 * 1000).toISOString() },
+  { id: "a3", type: "withdrawal", text: "Withdrawal of ₹3,000 processed for Arjun Sharma", time: new Date(Date.now() - 2 * 3600 * 1000).toISOString() },
+  { id: "a4", type: "user", text: "Sneha Reddy completed KYC verification", time: new Date(Date.now() - 3 * 3600 * 1000).toISOString() },
+  { id: "a5", type: "tournament", text: "Free Fire World Cup Qualifier completed", time: new Date(Date.now() - 72 * 3600 * 1000).toISOString() },
+];
+
+// Tournament winners for completed tournaments (mock for results UI)
+export const COMPLETED_WINNERS: Record<string, Participant[]> = {
+  t20: [
+    { id: "p1", userId: "u1", userName: "Arjun Sharma", tournamentId: "t20", status: "winner", rank: 1, prizeWon: 4500, joinedAt: "" },
+    { id: "p2", userId: "lu1", userName: "Phoenix_AK", tournamentId: "t20", status: "winner", rank: 2, prizeWon: 2250, joinedAt: "" },
+    { id: "p3", userId: "lu2", userName: "GhostSniper", tournamentId: "t20", status: "winner", rank: 3, prizeWon: 1080, joinedAt: "" },
+  ],
+  t21: [
+    { id: "p4", userId: "lu3", userName: "VenomX", tournamentId: "t21", status: "winner", rank: 1, prizeWon: 1100, joinedAt: "" },
+    { id: "p5", userId: "lu4", userName: "ShadowQueen", tournamentId: "t21", status: "winner", rank: 2, prizeWon: 550, joinedAt: "" },
+    { id: "p6", userId: "lu5", userName: "DragonSlayer", tournamentId: "t21", status: "winner", rank: 3, prizeWon: 264, joinedAt: "" },
+  ],
+};
+
+// Quick alert presets for admin banner composer
+export const QUICK_ALERT_PRESETS = [
+  { id: "qa1", label: "Server Maintenance", type: "warning" as const, title: "Scheduled Maintenance", subtitle: "Service may be intermittent tonight 2AM-4AM IST.", priority: 7 },
+  { id: "qa2", label: "New Tournament Live", type: "info" as const, title: "New Tournament Just Went Live", subtitle: "Slots filling fast — join now!", priority: 8 },
+  { id: "qa3", label: "Big Prize Pool", type: "promo" as const, title: "Mega Prize Pool Tournament", subtitle: "₹1,00,000 up for grabs this weekend.", priority: 9 },
+  { id: "qa4", label: "Withdrawal Delay", type: "warning" as const, title: "Withdrawal Processing Delay", subtitle: "Banking partner issue — withdrawals may take 6-12 hours.", priority: 6 },
+  { id: "qa5", label: "Fraud Alert", type: "critical" as const, title: "Anti-Cheat Action Taken", subtitle: "Multiple accounts banned for fair-play violations.", priority: 10 },
+  { id: "qa6", label: "Bonus Cashback", type: "success" as const, title: "Weekend Cashback Active", subtitle: "Get 10% bonus on every deposit this weekend.", priority: 7 },
+  { id: "qa7", label: "System Outage Resolved", type: "success" as const, title: "All Systems Operational", subtitle: "Earlier issues have been resolved. Happy gaming!", priority: 5 },
+  { id: "qa8", label: "Tournament Cancelled", type: "critical" as const, title: "Tournament Cancelled", subtitle: "Refunds have been processed to all participants.", priority: 10 },
+];
