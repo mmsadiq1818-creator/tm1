@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { io, type Socket } from "socket.io-client";
+import type { ChatMessage } from "./types";
 
 interface SlotUpdate {
   tournamentId: string;
@@ -165,4 +166,57 @@ export function useLiveActivity(maxItems: number = 20) {
   }, [socket, isConnected, maxItems]);
 
   return activities;
+}
+
+/**
+ * Hook to subscribe to per-tournament chat.
+ * Returns messages array + a send function.
+ */
+export function useTournamentChat(tournamentId?: string) {
+  const { socket, isConnected } = useSocket();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+
+  useEffect(() => {
+    if (!socket || !isConnected || !tournamentId) return;
+
+    // Request history from server
+    socket.emit("chat_history", { tournamentId });
+
+    const onHistory = (data: { tournamentId: string; messages: ChatMessage[] }) => {
+      if (data.tournamentId === tournamentId) {
+        setMessages(data.messages);
+      }
+    };
+
+    const onMessage = (message: ChatMessage) => {
+      if (message.tournamentId === tournamentId) {
+        setMessages((prev) => {
+          // Avoid duplicates (in case our own echo comes back)
+          if (prev.some((m) => m.id === message.id)) return prev;
+          return [...prev, message].slice(-100); // keep last 100
+        });
+      }
+    };
+
+    socket.on("chat_history", onHistory);
+    socket.on("chat_message", onMessage);
+
+    return () => {
+      socket.off("chat_history", onHistory);
+      socket.off("chat_message", onMessage);
+    };
+  }, [socket, isConnected, tournamentId]);
+
+  const sendMessage = (text: string, user: { id: string; name: string; avatarColor?: string }) => {
+    if (!socket || !isConnected || !tournamentId || !text.trim()) return;
+    socket.emit("chat_message", {
+      tournamentId,
+      userId: user.id,
+      userName: user.name,
+      userAvatarColor: user.avatarColor || "#7C3AED",
+      text: text.trim().slice(0, 500),
+    });
+  };
+
+  return { messages, sendMessage };
 }

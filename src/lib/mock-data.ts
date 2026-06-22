@@ -274,6 +274,7 @@ export const TOURNAMENTS: Tournament[] = [
   makeTournament("t2", bgmi, "BGMI Solo Showdown", 49, 50, 50, "live", -1, "single_elimination"),
   makeTournament("t3", ff, "Free Fire Friday Frenzy", 25, 50, 48, "live", -0.25, "single_elimination"),
   makeTournament("t4", ml, "MLBB 5v5 Cup", 199, 32, 32, "live", -0.75, "single_elimination"),
+  makeTournament("t25", cod, "COD Mobile Double Elim Cup", 149, 16, 16, "live", -1.5, "double_elimination"),
   // OPEN — starting soon
   makeTournament("t5", pubg, "Weekend Warrior — PUBG Squad", 149, 100, 78, "registration_open", 2, "single_elimination"),
   makeTournament("t6", bgmi, "BGMI Duo Domination", 79, 50, 32, "registration_open", 3.5, "single_elimination"),

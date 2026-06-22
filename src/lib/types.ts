@@ -244,6 +244,25 @@ export interface Bracket {
   champion?: { id: string; name: string };
 }
 
+/** Double-elimination bracket = winners bracket + losers bracket + grand final */
+export interface DoubleElimBracket {
+  winners: Bracket;
+  losers: Bracket;
+  grandFinal?: BracketMatch & { label: string };
+  champion?: { id: string; name: string };
+}
+
+export interface ChatMessage {
+  id: string;
+  tournamentId: string;
+  userId: string;
+  userName: string;
+  userAvatarColor: string;
+  text: string;
+  createdAt: string;
+  isSystem?: boolean;
+}
+
 export interface FraudAlert {
   id: string;
   userId: string;

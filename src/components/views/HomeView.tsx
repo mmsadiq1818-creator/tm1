@@ -46,7 +46,7 @@ export function HomeView() {
           action={{ label: "View All", onClick: () => navigate("games", { filter: "live" }) }}
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {liveTournaments.slice(0, 4).map((t) => (
+            {liveTournaments.slice(0, 6).map((t) => (
               <TournamentCard key={t.id} tournamentId={t.id} />
             ))}
           </div>

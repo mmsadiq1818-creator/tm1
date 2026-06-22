@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { PrizeTable } from "@/components/tournament/PrizeTable";
+import { TournamentChat } from "@/components/tournament/TournamentChat";
 import { useTournamentSlotUpdates, useSocket } from "@/lib/useSocket";
 import { formatCurrency, formatSchedule, cn } from "@/lib/utils";
 
@@ -231,6 +232,11 @@ export function TournamentDetailView() {
         <div className="mt-4 rounded-xl border border-token bg-raised p-4">
           <h3 className="text-sm font-bold text-text-1">About this tournament</h3>
           <p className="mt-2 text-sm leading-relaxed text-text-2">{tournament.description}</p>
+        </div>
+
+        {/* Real-time chat */}
+        <div className="mt-4">
+          <TournamentChat tournamentId={tournament.id} />
         </div>
 
         {/* Bracket link — show only for live/completed tournaments */}

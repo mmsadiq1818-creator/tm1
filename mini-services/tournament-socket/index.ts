@@ -123,6 +123,85 @@ io.on("connection", (socket) => {
     console.log(`[socket] ${socket.id} left room tournament:${tournamentId}`);
   });
 
+  // ============================================================
+  // CHAT — per-tournament chat messages
+  // ============================================================
+  socket.on("chat_message", (data: { tournamentId: string; userId: string; userName: string; userAvatarColor: string; text: string }) => {
+    const { tournamentId, userId, userName, userAvatarColor, text } = data;
+    if (!tournamentId || !userId || !text || !userName) return;
+    // Basic validation + length cap
+    const cleanText = String(text).slice(0, 500).trim();
+    if (cleanText.length === 0) return;
+
+    const message = {
+      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      tournamentId,
+      userId,
+      userName,
+      userAvatarColor: userAvatarColor || "#7C3AED",
+      text: cleanText,
+      createdAt: new Date().toISOString(),
+      isSystem: false,
+    };
+
+    // Broadcast to everyone in the tournament room (including sender for confirmation)
+    io.to(`tournament:${tournamentId}`).emit("chat_message", message);
+    console.log(`[chat] ${userName} in ${tournamentId}: ${cleanText.slice(0, 60)}`);
+  });
+
+  // Request recent chat history for a tournament (mock: just emit a welcome system message)
+  socket.on("chat_history", (data: { tournamentId: string }) => {
+    const { tournamentId } = data;
+    if (!tournamentId) return;
+    const tournament = TOURNAMENTS.find((t) => t.id === tournamentId);
+    if (!tournament) return;
+
+    // Send a few seeded historical messages
+    const history = [
+      {
+        id: `hist-${tournamentId}-1`,
+        tournamentId,
+        userId: "system",
+        userName: "TournamentHub",
+        userAvatarColor: "#7C3AED",
+        text: `Welcome to the ${tournament.name} chat room! Be respectful and follow community guidelines.`,
+        createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+        isSystem: true,
+      },
+      {
+        id: `hist-${tournamentId}-2`,
+        tournamentId,
+        userId: "u_bot1",
+        userName: "Phoenix_AK",
+        userAvatarColor: "#F59E0B",
+        text: "GG everyone, ready for the match? 🔥",
+        createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
+        isSystem: false,
+      },
+      {
+        id: `hist-${tournamentId}-3`,
+        tournamentId,
+        userId: "u_bot2",
+        userName: "GhostSniper",
+        userAvatarColor: "#3B82F6",
+        text: "Let's go! Practicing my aim in custom room.",
+        createdAt: new Date(Date.now() - 8 * 60 * 1000).toISOString(),
+        isSystem: false,
+      },
+      {
+        id: `hist-${tournamentId}-4`,
+        tournamentId,
+        userId: "u_bot3",
+        userName: "VenomX",
+        userAvatarColor: "#EF4444",
+        text: "Anyone want to duo up after this? 👀",
+        createdAt: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
+        isSystem: false,
+      },
+    ];
+    socket.emit("chat_history", { tournamentId, messages: history });
+  });
+
   socket.on("disconnect", () => {
     const client = connectedClients.get(socket.id);
     if (client) {
@@ -214,6 +293,71 @@ setInterval(() => {
     });
   }
 }, 15000);
+
+// ============================================================
+// Chat simulator — occasionally post bot messages to active tournament rooms
+// ============================================================
+const BOT_CHATTER = [
+  { name: "Phoenix_AK", color: "#F59E0B" },
+  { name: "GhostSniper", color: "#3B82F6" },
+  { name: "VenomX", color: "#EF4444" },
+  { name: "ShadowQueen", color: "#9B59B6" },
+  { name: "DragonSlayer", color: "#10B981" },
+  { name: "NoobMaster69", color: "#F97316" },
+  { name: "AcePilot", color: "#06B6D4" },
+  { name: "IronWolf", color: "#84CC16" },
+];
+const BOT_MESSAGES = [
+  "GG everyone! 🔥",
+  "Who's ready for the match?",
+  "Last match was intense 😤",
+  "Let's go!! 💪",
+  "Anyone want to squad up next?",
+  "That clutch was insane 🎯",
+  "I just got a chicken dinner 🍗",
+  "Lobby looking strong today",
+  "GG WP",
+  "Watching the bracket — semis gonna be tough",
+  "Who's streaming this?",
+  "Pushing rank after this tourney",
+  "Mythic rank incoming 🏆",
+  " anyone got tips for the final circle?",
+  "Headshot practice paying off 💥",
+  "That was a close one!",
+  "Respect to all opponents 🙏",
+  "Lag spike cost me the round 😩",
+  "Clutch or kick amirite",
+  "Region lock when?? 🤔",
+];
+
+function simulateChatMessage() {
+  // Only emit if there are viewers in some tournament room
+  const roomsWithViewers = Array.from(tournamentRooms.entries()).filter(
+    ([, sockets]) => sockets.size > 0,
+  );
+  if (roomsWithViewers.length === 0) return;
+
+  const [tournamentId] = roomsWithViewers[Math.floor(Math.random() * roomsWithViewers.length)];
+  const bot = BOT_CHATTER[Math.floor(Math.random() * BOT_CHATTER.length)];
+  const text = BOT_MESSAGES[Math.floor(Math.random() * BOT_MESSAGES.length)];
+
+  const message = {
+    id: `botmsg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    tournamentId,
+    userId: `bot-${bot.name}`,
+    userName: bot.name,
+    userAvatarColor: bot.color,
+    text,
+    createdAt: new Date().toISOString(),
+    isSystem: false,
+  };
+
+  io.to(`tournament:${tournamentId}`).emit("chat_message", message);
+  console.log(`[chat-sim] ${bot.name} in ${tournamentId}: ${text}`);
+}
+
+// Fire a bot message every 12-25s in a random room that has viewers
+setInterval(simulateChatMessage, 12000);
 
 const PORT = 3003;
 httpServer.listen(PORT, () => {

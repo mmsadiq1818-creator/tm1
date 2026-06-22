@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   Shield,
   AlertTriangle,
@@ -21,6 +21,11 @@ import {
   Eye,
   Save,
   ChevronLeft,
+  Plus,
+  X,
+  UserPlus,
+  Mail,
+  Lock,
 } from "lucide-react";
 import {
   PieChart,
@@ -487,8 +492,18 @@ function SettingsTab() {
 // ============================================================
 // ADMINS TAB
 // ============================================================
+const PERMISSION_OPTIONS = [
+  { key: "users", label: "Users", desc: "View, ban, unban users" },
+  { key: "tournaments", label: "Tournaments", desc: "Create, edit, cancel tournaments" },
+  { key: "banners", label: "Banners", desc: "Publish and manage banners" },
+  { key: "withdrawals", label: "Withdrawals", desc: "Approve / reject withdrawals" },
+  { key: "transactions", label: "Transactions", desc: "View all wallet transactions" },
+  { key: "wallets", label: "Wallets", desc: "Credit / debit user wallets" },
+];
+
 function AdminsTab() {
-  const { adminsList, toggleAdminStatus, pushToast } = useAppStore();
+  const { adminsList, toggleAdminStatus, createAdmin, pushToast } = useAppStore();
+  const [showCreateForm, setShowCreateForm] = useState(false);
 
   return (
     <div className="space-y-3">
@@ -498,7 +513,16 @@ function AdminsTab() {
             <Shield className="h-4 w-4 text-brand" />
             <h3 className="text-sm font-bold text-text-1">Admin Users</h3>
           </div>
-          <span className="text-[11px] text-text-3">{adminsList.filter((a) => a.isActive).length} active</span>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-text-3">{adminsList.filter((a) => a.isActive).length} active</span>
+            <button
+              onClick={() => setShowCreateForm(true)}
+              className="flex items-center gap-1 rounded-lg gradient-brand px-2.5 py-1 text-[11px] font-bold text-white"
+            >
+              <Plus className="h-3 w-3" />
+              Add Admin
+            </button>
+          </div>
         </div>
         <p className="mt-1 text-[11px] text-text-3">
           Manage admin accounts · role-based permissions · last login tracked
@@ -570,7 +594,253 @@ function AdminsTab() {
           </div>
         ))}
       </div>
+
+      {/* Create Admin modal */}
+      <CreateAdminModal
+        open={showCreateForm}
+        onClose={() => setShowCreateForm(false)}
+        onCreate={(data) => {
+          const result = createAdmin(data);
+          if (result.success) {
+            pushToast({
+              title: "Admin created ✓",
+              description: `${data.name} (${data.role}) added. Audit log entry created.`,
+              variant: "success",
+            });
+            setShowCreateForm(false);
+          } else {
+            pushToast({
+              title: "Could not create admin",
+              description: result.error,
+              variant: "destructive",
+            });
+          }
+        }}
+      />
     </div>
+  );
+}
+
+function CreateAdminModal({
+  open,
+  onClose,
+  onCreate,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreate: (data: { name: string; email: string; role: "admin" | "superadmin"; permissions: string[] }) => void;
+}) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"admin" | "superadmin">("admin");
+  const [permissions, setPermissions] = useState<string[]>(["users"]);
+
+  const togglePermission = (key: string) => {
+    setPermissions((prev) =>
+      prev.includes(key) ? prev.filter((p) => p !== key) : [...prev, key],
+    );
+  };
+
+  const handleReset = () => {
+    setName("");
+    setEmail("");
+    setRole("admin");
+    setPermissions(["users"]);
+  };
+
+  const handleClose = () => {
+    handleReset();
+    onClose();
+  };
+
+  const isValid = name.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && (role === "superadmin" || permissions.length > 0);
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={handleClose}
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm"
+          />
+          <motion.div
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "100%" }}
+            transition={{ type: "spring", stiffness: 400, damping: 30 }}
+            className="fixed bottom-0 left-0 right-0 z-50 max-h-[90vh] overflow-y-auto rounded-t-3xl border-t border-token bg-raised p-6 pb-8"
+          >
+            <div className="mx-auto max-w-md">
+              <div className="mb-5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl gradient-brand">
+                    <UserPlus className="h-5 w-5 text-white" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-text-1">Create Admin Account</h3>
+                    <p className="text-[11px] text-text-3">New admin will receive a setup email</p>
+                  </div>
+                </div>
+                <button onClick={handleClose} className="rounded-lg p-1 text-text-3 hover:text-text-1">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Name */}
+              <div className="mb-3">
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Full Name</label>
+                <div className="relative mt-1.5">
+                  <UserPlus className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-3" />
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Priya Operations"
+                    className="w-full rounded-xl border border-token bg-overlay py-2.5 pl-10 pr-4 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Email */}
+              <div className="mb-3">
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Email Address</label>
+                <div className="relative mt-1.5">
+                  <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-3" />
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="admin@tournamenthub.com"
+                    className="w-full rounded-xl border border-token bg-overlay py-2.5 pl-10 pr-4 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+                  />
+                </div>
+                {email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && (
+                  <p className="mt-1 text-[11px] text-red-400">Invalid email format</p>
+                )}
+              </div>
+
+              {/* Role selector */}
+              <div className="mb-3">
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Role</label>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => setRole("admin")}
+                    className={cn(
+                      "rounded-xl border p-3 text-left transition-colors",
+                      role === "admin"
+                        ? "border-brand bg-brand/10"
+                        : "border-token bg-overlay hover:border-brand/40",
+                    )}
+                  >
+                    <div className="flex items-center gap-2">
+                      <Shield className="h-4 w-4 text-brand" />
+                      <span className="text-sm font-bold text-text-1">Admin</span>
+                    </div>
+                    <p className="mt-1 text-[10px] text-text-3">Scoped permissions</p>
+                  </button>
+                  <button
+                    onClick={() => setRole("superadmin")}
+                    className={cn(
+                      "rounded-xl border p-3 text-left transition-colors",
+                      role === "superadmin"
+                        ? "border-gold bg-gold/10"
+                        : "border-token bg-overlay hover:border-gold/40",
+                    )}
+                  >
+                    <div className="flex items-center gap-2">
+                      <Crown className="h-4 w-4 text-gold" />
+                      <span className="text-sm font-bold text-text-1">Super Admin</span>
+                    </div>
+                    <p className="mt-1 text-[10px] text-text-3">Full platform access</p>
+                  </button>
+                </div>
+              </div>
+
+              {/* Permissions */}
+              {role === "admin" && (
+                <div className="mb-4">
+                  <label className="text-[11px] uppercase tracking-wide text-text-3">
+                    Permissions <span className="text-text-3">({permissions.length} selected)</span>
+                  </label>
+                  <div className="mt-1.5 space-y-1.5">
+                    {PERMISSION_OPTIONS.map((perm) => {
+                      const selected = permissions.includes(perm.key);
+                      return (
+                        <button
+                          key={perm.key}
+                          onClick={() => togglePermission(perm.key)}
+                          className={cn(
+                            "flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition-colors",
+                            selected
+                              ? "border-brand/50 bg-brand/5"
+                              : "border-token bg-overlay hover:border-brand/30",
+                          )}
+                        >
+                          <div
+                            className={cn(
+                              "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border",
+                              selected
+                                ? "border-brand bg-brand text-white"
+                                : "border-text-3",
+                            )}
+                          >
+                            {selected && <CheckCircle2 className="h-3.5 w-3.5" />}
+                          </div>
+                          <div className="flex-1">
+                            <p className="text-xs font-semibold text-text-1">{perm.label}</p>
+                            <p className="text-[10px] text-text-3">{perm.desc}</p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Super admin notice */}
+              {role === "superadmin" && (
+                <div className="mb-4 flex items-start gap-2 rounded-xl border border-gold/30 bg-gold/10 p-3">
+                  <Crown className="h-4 w-4 shrink-0 text-gold mt-0.5" />
+                  <div>
+                    <p className="text-xs font-semibold text-gold">Super Admin Access</p>
+                    <p className="mt-0.5 text-[11px] text-gold/80">
+                      This account will have unrestricted access to all platform features including commission settings, fraud alerts, audit logs, and admin management.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Actions */}
+              <div className="mt-5 flex gap-2">
+                <button
+                  onClick={() => {
+                    if (!isValid) return;
+                    onCreate({ name, email, role, permissions: role === "superadmin" ? ["*"] : permissions });
+                    handleReset();
+                  }}
+                  disabled={!isValid}
+                  className="flex-1 rounded-xl gradient-brand py-3 text-sm font-bold text-white transition-transform active:scale-95 disabled:opacity-50"
+                >
+                  <Lock className="inline h-4 w-4 mr-1.5" />
+                  Create Admin Account
+                </button>
+                <button
+                  onClick={handleClose}
+                  className="rounded-xl border border-token bg-overlay px-4 py-3 text-sm font-semibold text-text-2"
+                >
+                  Cancel
+                </button>
+              </div>
+              <p className="mt-3 text-center text-[10px] text-text-3">
+                A temporary password will be emailed · First login requires MFA setup
+              </p>
+            </div>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
   );
 }
 

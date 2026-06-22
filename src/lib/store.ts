@@ -122,6 +122,7 @@ interface AppState {
   resolveFraudAlert: (id: string, status: "resolved" | "dismissed") => void;
   updatePlatformSettings: (settings: Partial<PlatformSettings>) => void;
   toggleAdminStatus: (adminId: string) => void;
+  createAdmin: (data: { name: string; email: string; role: "admin" | "superadmin"; permissions: string[] }) => { success: boolean; error?: string };
 
   // ============ REAL-TIME (simulated slot updates) ============
   lastSlotUpdate: { tournamentId: string; current: number; max: number; timestamp: number } | null;
@@ -664,6 +665,47 @@ export const useAppStore = create<AppState>((set, get) => ({
         a.id === adminId ? { ...a, isActive: !a.isActive } : a,
       ),
     })),
+  createAdmin: (data) => {
+    const state = get();
+    // Validation
+    if (!data.name.trim()) return { success: false, error: "Name is required" };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))
+      return { success: false, error: "Invalid email format" };
+    if (state.adminsList.some((a) => a.email.toLowerCase() === data.email.toLowerCase()))
+      return { success: false, error: "An admin with this email already exists" };
+    if (data.permissions.length === 0 && data.role === "admin")
+      return { success: false, error: "Select at least one permission" };
+
+    const newAdmin = {
+      id: genId("a"),
+      name: data.name.trim(),
+      email: data.email.trim().toLowerCase(),
+      role: data.role,
+      isActive: true,
+      permissions: data.role === "superadmin" ? ["*"] : data.permissions,
+      lastLoginAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+    };
+
+    set({
+      adminsList: [...state.adminsList, newAdmin],
+      auditLogs: [
+        {
+          id: genId("al"),
+          adminId: "a1",
+          adminName: "TournamentHub Admin",
+          action: "CREATE_ADMIN",
+          entity: "Admin",
+          entityId: newAdmin.id,
+          summary: `Created ${newAdmin.role} account for ${newAdmin.name} (${newAdmin.email}) with permissions: ${newAdmin.permissions.join(", ")}`,
+          ip: "13.232.45.12",
+          createdAt: new Date().toISOString(),
+        },
+        ...state.auditLogs,
+      ],
+    });
+    return { success: true };
+  },
 
   // ============ REAL-TIME ============
   lastSlotUpdate: null,

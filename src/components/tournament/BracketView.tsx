@@ -1,18 +1,27 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Crown, ChevronLeft, Trophy, Users } from "lucide-react";
+import { Crown, ChevronLeft, Trophy, Users, GitBranch, Swords } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { generateTournamentBracket, cn, formatSchedule } from "@/lib/utils";
-import type { BracketMatch } from "@/lib/types";
+import {
+  generateTournamentBracket,
+  generateDoubleElimBracket,
+  cn,
+  formatSchedule,
+} from "@/lib/utils";
+import type { BracketMatch, Bracket, DoubleElimBracket } from "@/lib/types";
+
+type Section = "winners" | "losers" | "grand-final";
 
 export function BracketView() {
   const { tournaments, navigate, navParams } = useAppStore();
   const tournament = tournaments.find((t) => t.id === navParams.tournamentId);
+  const isDoubleElim = tournament?.type === "double_elimination";
+  const [section, setSection] = useState<Section>("winners");
 
-  const bracket = useMemo(() => {
-    if (!tournament) return null;
+  const singleBracket = useMemo(() => {
+    if (!tournament || isDoubleElim) return null;
     const isLive = tournament.status === "live";
     const isCompleted = tournament.status === "completed";
     return generateTournamentBracket(tournament.maxParticipants, {
@@ -20,9 +29,20 @@ export function BracketView() {
       completed: isCompleted,
       seed: tournament.id,
     });
-  }, [tournament]);
+  }, [tournament, isDoubleElim]);
 
-  if (!tournament || !bracket) {
+  const doubleBracket = useMemo(() => {
+    if (!tournament || !isDoubleElim) return null;
+    const isLive = tournament.status === "live";
+    const isCompleted = tournament.status === "completed";
+    return generateDoubleElimBracket(tournament.maxParticipants, {
+      live: isLive,
+      completed: isCompleted,
+      seed: tournament.id,
+    });
+  }, [tournament, isDoubleElim]);
+
+  if (!tournament) {
     return (
       <div className="p-6 text-center">
         <p className="text-sm text-text-2">Tournament not found.</p>
@@ -31,7 +51,19 @@ export function BracketView() {
     );
   }
 
-  const schedule = formatSchedule(tournament.startTime);
+  const champion = isDoubleElim ? doubleBracket?.champion : singleBracket?.champion;
+  const totalRounds = isDoubleElim
+    ? (doubleBracket?.winners.rounds.length || 0) + (doubleBracket?.losers.rounds.length || 0) + 1
+    : singleBracket?.rounds.length || 0;
+
+  // Pick the active bracket to render
+  let activeBracket: Bracket | null = null;
+  if (isDoubleElim && doubleBracket) {
+    if (section === "winners") activeBracket = doubleBracket.winners;
+    else if (section === "losers") activeBracket = doubleBracket.losers;
+  } else if (singleBracket) {
+    activeBracket = singleBracket;
+  }
 
   return (
     <div className="fade-in pb-8">
@@ -47,7 +79,7 @@ export function BracketView() {
           <h1 className="truncate text-lg font-bold text-text-1 sm:text-xl">{tournament.name}</h1>
           <p className="text-xs text-text-3">{tournament.game} · Bracket View</p>
         </div>
-        {bracket.champion && (
+        {champion && (
           <div className="flex items-center gap-1.5 rounded-lg bg-gold/15 px-3 py-1.5">
             <Crown className="h-4 w-4 text-gold" />
             <span className="text-xs font-bold text-gold">Champion</span>
@@ -69,19 +101,21 @@ export function BracketView() {
             <Trophy className="h-3 w-3 text-gold" />
             <span className="text-[10px] uppercase tracking-wide text-text-3">Rounds</span>
           </div>
-          <p className="mt-1 font-mono text-base font-bold text-text-1">{bracket.rounds.length}</p>
+          <p className="mt-1 font-mono text-base font-bold text-text-1">{totalRounds}</p>
         </div>
         <div className="rounded-xl border border-token bg-raised p-3">
           <div className="flex items-center gap-1.5">
-            <Trophy className="h-3 w-3 text-brand" />
+            <GitBranch className="h-3 w-3 text-brand" />
             <span className="text-[10px] uppercase tracking-wide text-text-3">Format</span>
           </div>
-          <p className="mt-1 text-xs font-bold text-text-1">Single Elim</p>
+          <p className="mt-1 text-xs font-bold text-text-1">
+            {isDoubleElim ? "Double Elim" : "Single Elim"}
+          </p>
         </div>
       </div>
 
       {/* Champion banner */}
-      {bracket.champion && (
+      {champion && (
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -93,39 +127,75 @@ export function BracketView() {
             </div>
             <div>
               <p className="text-[11px] uppercase tracking-widest text-gold/80">Tournament Champion</p>
-              <p className="text-xl font-bold text-text-1">{bracket.champion.name}</p>
+              <p className="text-xl font-bold text-text-1">{champion.name}</p>
               <p className="text-xs text-text-3">Won {formatSchedule(tournament.endTime).label}</p>
             </div>
           </div>
         </motion.div>
       )}
 
-      {/* Horizontal scrollable bracket */}
-      <div className="overflow-x-auto pb-4 -mx-4 px-4 sm:mx-0 sm:px-0">
-        <div className="flex min-w-max gap-6 sm:gap-8">
-          {bracket.rounds.map((round) => (
-            <div key={round.round} className="flex flex-col" style={{ minWidth: 220 }}>
-              <div className="mb-3 sticky top-0 z-10">
-                <div className="rounded-lg border border-token bg-overlay/80 backdrop-blur px-3 py-2 text-center">
-                  <p className="text-xs font-bold uppercase tracking-wide text-text-1">{round.label}</p>
-                  <p className="text-[10px] text-text-3">{round.matches.length} match{round.matches.length > 1 ? "es" : ""}</p>
+      {/* Double-elim section selector */}
+      {isDoubleElim && doubleBracket && (
+        <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
+          <SectionTab
+            active={section === "winners"}
+            onClick={() => setSection("winners")}
+            icon={Trophy}
+            label="Winners Bracket"
+            count={doubleBracket.winners.rounds.length}
+            color="#10B981"
+          />
+          <SectionTab
+            active={section === "losers"}
+            onClick={() => setSection("losers")}
+            icon={Swords}
+            label="Losers Bracket"
+            count={doubleBracket.losers.rounds.length}
+            color="#EF4444"
+          />
+          <SectionTab
+            active={section === "grand-final"}
+            onClick={() => setSection("grand-final")}
+            icon={Crown}
+            label="Grand Final"
+            count={1}
+            color="#F59E0B"
+          />
+        </div>
+      )}
+
+      {/* Grand Final special view */}
+      {isDoubleElim && section === "grand-final" && doubleBracket.grandFinal && (
+        <GrandFinalView match={doubleBracket.grandFinal} accentColor={tournament.gamePrimaryColor} />
+      )}
+
+      {/* Horizontal scrollable bracket (single elim, or winners/losers of double) */}
+      {(!isDoubleElim || section !== "grand-final") && activeBracket && (
+        <div className="overflow-x-auto pb-4 -mx-4 px-4 sm:mx-0 sm:px-0">
+          <div className="flex min-w-max gap-6 sm:gap-8">
+            {activeBracket.rounds.map((round) => (
+              <div key={round.round} className="flex flex-col" style={{ minWidth: 220 }}>
+                <div className="mb-3 sticky top-0 z-10">
+                  <div className="rounded-lg border border-token bg-overlay/80 backdrop-blur px-3 py-2 text-center">
+                    <p className="text-xs font-bold uppercase tracking-wide text-text-1">{round.label}</p>
+                    <p className="text-[10px] text-text-3">{round.matches.length} match{round.matches.length > 1 ? "es" : ""}</p>
+                  </div>
+                </div>
+                <div
+                  className="flex flex-1 flex-col justify-around gap-3"
+                  style={{
+                    gap: `${Math.pow(2, round.round - 1) * 8}px`,
+                  }}
+                >
+                  {round.matches.map((match) => (
+                    <MatchCard key={match.id} match={match} accentColor={tournament.gamePrimaryColor} />
+                  ))}
                 </div>
               </div>
-              <div
-                className="flex flex-1 flex-col justify-around gap-3"
-                style={{
-                  // progressively increase vertical spacing for outer rounds
-                  gap: `${Math.pow(2, round.round - 1) * 8}px`,
-                }}
-              >
-                {round.matches.map((match) => (
-                  <MatchCard key={match.id} match={match} accentColor={tournament.gamePrimaryColor} />
-                ))}
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Legend */}
       <div className="mt-6 flex flex-wrap items-center gap-4 rounded-xl border border-token bg-raised p-3 text-[11px]">
@@ -147,9 +217,153 @@ export function BracketView() {
   );
 }
 
+function SectionTab({
+  active,
+  onClick,
+  icon: Icon,
+  label,
+  count,
+  color,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  count: number;
+  color: string;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        "flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors",
+        active ? "border-transparent text-white" : "border-token bg-overlay text-text-2",
+      )}
+      style={active ? { backgroundColor: color } : undefined}
+    >
+      <Icon className="h-3.5 w-3.5" />
+      {label}
+      <span
+        className={cn(
+          "rounded-md px-1.5 py-0.5 text-[10px] font-bold",
+          active ? "bg-white/20" : "bg-overlay text-text-3",
+        )}
+      >
+        {count}
+      </span>
+    </button>
+  );
+}
+
+function GrandFinalView({ match, accentColor }: { match: DoubleElimBracket["grandFinal"]; accentColor: string }) {
+  if (!match) {
+    return (
+      <div className="rounded-2xl border border-token bg-raised p-8 text-center">
+        <Crown className="mx-auto h-10 w-10 text-text-3" />
+        <p className="mt-3 text-sm text-text-2">Grand Final not yet scheduled</p>
+        <p className="mt-1 text-xs text-text-3">Will be played after Winners and Losers brackets complete</p>
+      </div>
+    );
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      className="relative overflow-hidden rounded-2xl border-2 border-gold/40 bg-gradient-to-br from-gold/10 via-raised to-raised p-6"
+    >
+      <div className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-gold/20 blur-3xl" />
+      <div className="relative">
+        <div className="text-center">
+          <div className="inline-flex items-center gap-2 rounded-full bg-gold/15 px-3 py-1">
+            <Crown className="h-3.5 w-3.5 text-gold" />
+            <span className="text-[10px] font-bold uppercase tracking-widest text-gold">Grand Final</span>
+          </div>
+          <p className="mt-3 text-xs text-text-3">Winners Bracket Champion vs Losers Bracket Champion</p>
+        </div>
+
+        <div className="mt-6 flex items-center justify-center gap-4 sm:gap-8">
+          <PlayerSlot player={match.player1} label="Winners Bracket" color="#10B981" isWinner={match.player1?.isWinner} score={match.score?.split("-")[0]} />
+          <div className="flex flex-col items-center">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-text-3">VS</span>
+            <div className="my-2 h-12 w-px bg-border-token"></div>
+            {match.status === "live" && (
+              <span className="rounded-md bg-red-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-red-400">
+                🔴 Live
+              </span>
+            )}
+            {match.status === "completed" && (
+              <span className="rounded-md bg-green-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-green-400">
+                Final
+              </span>
+            )}
+            {match.status === "scheduled" && (
+              <span className="rounded-md bg-overlay px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-text-3">
+                Scheduled
+              </span>
+            )}
+          </div>
+          <PlayerSlot player={match.player2} label="Losers Bracket" color="#EF4444" isWinner={match.player2?.isWinner} score={match.score?.split("-")[1]} />
+        </div>
+
+        {match.score && (
+          <div className="mt-6 text-center">
+            <p className="text-[10px] uppercase tracking-wide text-text-3">Final Score</p>
+            <p className="mt-1 font-mono text-2xl font-bold text-gold">{match.score}</p>
+          </div>
+        )}
+      </div>
+    </motion.div>
+  );
+}
+
+function PlayerSlot({
+  player,
+  label,
+  color,
+  isWinner,
+  score,
+}: {
+  player?: { id: string; name: string };
+  label: string;
+  color: string;
+  isWinner?: boolean;
+  score?: string;
+}) {
+  return (
+    <div className="flex flex-1 flex-col items-center text-center" style={{ maxWidth: 200 }}>
+      <div
+        className={cn(
+          "flex h-16 w-16 items-center justify-center rounded-2xl text-xl font-bold sm:h-20 sm:w-20 sm:text-2xl",
+          isWinner ? "text-white" : "bg-overlay text-text-2",
+        )}
+        style={isWinner ? { background: `linear-gradient(135deg, ${color}, ${color}aa)` } : undefined}
+      >
+        {player ? player.name.charAt(0).toUpperCase() : "?"}
+      </div>
+      <p
+        className={cn(
+          "mt-2 text-xs font-bold uppercase tracking-wide",
+        )}
+        style={{ color }}
+      >
+        {label}
+      </p>
+      <p className={cn("mt-1 text-sm font-bold", isWinner ? "text-text-1" : "text-text-2")}>
+        {player ? player.name : "TBD"}
+      </p>
+      {score && (
+        <span className="mt-1 font-mono text-lg font-bold" style={{ color: isWinner ? "#10B981" : "#94A3B8" }}>
+          {score}
+        </span>
+      )}
+      {isWinner && <Crown className="mx-auto mt-1 h-4 w-4 text-gold" />}
+    </div>
+  );
+}
+
 function MatchCard({ match, accentColor }: { match: BracketMatch; accentColor: string }) {
   const isLive = match.status === "live";
-  const isCompleted = match.status === "completed";
   const isBye = match.status === "bye";
 
   return (
