@@ -363,7 +363,8 @@ export type ViewKey =
   | "admin-withdrawals"
   | "admin-super"
   | "admin-webhook"
-  | "achievements";
+  | "achievements"
+  | "gaming-adda";
 
 export interface NavParams {
   gameSlug?: string;
@@ -371,4 +372,35 @@ export interface NavParams {
   paymentId?: string;
   amount?: number;
   filter?: string;
+}
+
+// ============================================================
+// GAMING ADDA — Match cards (3 game cards with matches inside)
+// ============================================================
+
+export interface GameMatch {
+  id: string;
+  matchNumber: number;
+  title: string; // e.g. "Match #5028"
+  mode: "Solo" | "Duo" | "Squad" | "CS 1V1" | "CS 2V2" | "Lone Wolf" | "1V1" | "4P";
+  map: string; // e.g. "Bermuda", "Erangel", "Classic"
+  entryFee: number;
+  prizePool: number;
+  perKill: number;
+  slotsFilled: number;
+  slotsTotal: number;
+  startTime: string;
+  status: "ongoing" | "upcoming" | "completed";
+}
+
+export interface GameMatchCard {
+  id: string;
+  gameName: string;
+  gameSlug: string;
+  icon: string;
+  primaryColor: string;
+  accentColor: string;
+  bannerText: string;
+  totalMatches: number;
+  matches: GameMatch[];
 }

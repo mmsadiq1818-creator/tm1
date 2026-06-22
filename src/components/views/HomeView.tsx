@@ -83,6 +83,23 @@ export function HomeView() {
         </div>
       </Section>
 
+      {/* Quick match cards — Free Fire MAX, BGMI, Ludo King */}
+      <button
+        onClick={() => navigate("gaming-adda")}
+        className="w-full rounded-2xl border border-brand/40 bg-brand/5 p-4 text-left transition-colors hover:bg-brand/10"
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg gradient-brand">
+            <Gamepad2 className="h-5 w-5 text-white" />
+          </div>
+          <div className="flex-1">
+            <p className="text-sm font-bold text-text-1">Quick Match Tournaments</p>
+            <p className="text-[11px] text-text-3">Free Fire MAX · BGMI · Ludo King — 17 live matches</p>
+          </div>
+          <ChevronRight className="h-4 w-4 text-brand" />
+        </div>
+      </button>
+
       {/* Stats summary */}
       <div className="grid grid-cols-3 gap-3">
         <StatCard icon={Trophy} label="Tournaments" value={user?.tournamentsPlayed.toString() || "0"} sub={`${user?.tournamentsWon || 0} won`} color="#F59E0B" />
