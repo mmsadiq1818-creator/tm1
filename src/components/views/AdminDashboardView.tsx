@@ -478,7 +478,33 @@ function TournamentsTab() {
     type: "single_elimination" as const,
     map: "",
     startTime: "",
+    mode: "Solo",
+    description: "",
+    rules: "",
+    bannerUrl: "",
+    roomId: "",
+    roomPassword: "",
+    commissionRate: 10,
+    winnerCount: 3,
+    status: "registration_open" as const,
   });
+
+  const autoPrize = Math.round((newT.entryFee || 0) * (newT.maxParticipants || 0) * (1 - newT.commissionRate / 100));
+
+  const handleSubmit = () => {
+    if (!newT.name.trim()) {
+      pushToast({ title: "Name required", variant: "destructive" });
+      return;
+    }
+    createTournament({
+      ...newT,
+      startTime: newT.startTime ? new Date(newT.startTime).toISOString() : undefined,
+      description: newT.description.trim() || undefined,
+    } as any);
+    pushToast({ title: "Tournament created! ✓", description: `${newT.name} — ${newT.mode} · ${newT.map || 'Any map'} · Entry ₹${newT.entryFee}`, variant: "success" });
+    setShowCreate(false);
+    setNewT({ ...newT, name: "", map: "", startTime: "", description: "", rules: "", bannerUrl: "", roomId: "", roomPassword: "" });
+  };
 
   return (
     <div className="space-y-4">
@@ -494,113 +520,256 @@ function TournamentsTab() {
       </div>
 
       {showCreate && (
-        <div className="rounded-2xl border border-brand/40 bg-brand/5 p-4">
-          <h4 className="text-sm font-bold text-text-1">Create Tournament</h4>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <div className="col-span-2">
-              <label className="text-[11px] uppercase tracking-wide text-text-3">Name</label>
-              <input
-                value={newT.name}
-                onChange={(e) => setNewT({ ...newT, name: e.target.value })}
-                placeholder="Weekend Warrior..."
-                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] uppercase tracking-wide text-text-3">Game</label>
-              <select
-                value={newT.gameSlug}
-                onChange={(e) => setNewT({ ...newT, gameSlug: e.target.value })}
-                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
-              >
-                <option value="free-fire-max">Free Fire MAX</option>
-                <option value="bgmi">BGMI</option>
-                <option value="ludo-king">Ludo King</option>
-              </select>
-            </div>
-            <div>
-              <label className="text-[11px] uppercase tracking-wide text-text-3">Type</label>
-              <select
-                value={newT.type}
-                onChange={(e) => setNewT({ ...newT, type: e.target.value as typeof newT.type })}
-                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
-              >
-                <option value="single_elimination">Single Elim</option>
-                <option value="double_elimination">Double Elim</option>
-                <option value="league">League</option>
-                <option value="round_robin">Round Robin</option>
-              </select>
-            </div>
-            <div>
-              <label className="text-[11px] uppercase tracking-wide text-text-3">Entry Fee ₹</label>
-              <input
-                type="number"
-                value={newT.entryFee}
-                onChange={(e) => setNewT({ ...newT, entryFee: parseInt(e.target.value) || 0 })}
-                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] uppercase tracking-wide text-text-3">Per Kill ₹</label>
-              <input
-                type="number"
-                value={newT.perKill}
-                onChange={(e) => setNewT({ ...newT, perKill: parseFloat(e.target.value) || 0 })}
-                step="0.25"
-                min="0"
-                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] uppercase tracking-wide text-text-3">Max Players</label>
-              <input
-                type="number"
-                value={newT.maxParticipants}
-                onChange={(e) => setNewT({ ...newT, maxParticipants: parseInt(e.target.value) || 0 })}
-                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="text-[11px] uppercase tracking-wide text-text-3">Map</label>
-              <input
-                value={newT.map}
-                onChange={(e) => setNewT({ ...newT, map: e.target.value })}
-                placeholder="e.g. Bermuda, Erangel, Classic, Purgatory"
-                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="text-[11px] uppercase tracking-wide text-text-3">Start Date & Time</label>
-              <input
-                type="datetime-local"
-                value={newT.startTime}
-                onChange={(e) => setNewT({ ...newT, startTime: e.target.value })}
-                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
-              />
+        <div className="rounded-2xl border border-brand/40 bg-brand/5 p-4 space-y-4">
+          <div className="flex items-center justify-between">
+            <h4 className="text-sm font-bold text-text-1">Create Tournament</h4>
+            <button onClick={() => setShowCreate(false)} className="text-text-3 hover:text-text-1 text-xs">✕ Close</button>
+          </div>
+
+          {/* Section 1: Basic Info */}
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-brand mb-2">① Basic Info</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Tournament Name *</label>
+                <input
+                  value={newT.name}
+                  onChange={(e) => setNewT({ ...newT, name: e.target.value })}
+                  placeholder="e.g. Weekend Warrior — Free Fire MAX Squad"
+                  className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Game</label>
+                <select
+                  value={newT.gameSlug}
+                  onChange={(e) => setNewT({ ...newT, gameSlug: e.target.value })}
+                  className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+                >
+                  <option value="free-fire-max">🔥 Free Fire MAX</option>
+                  <option value="bgmi">🎮 BGMI</option>
+                  <option value="ludo-king">🎲 Ludo King</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Mode</label>
+                <select
+                  value={newT.mode}
+                  onChange={(e) => setNewT({ ...newT, mode: e.target.value })}
+                  className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+                >
+                  <option value="Solo">Solo</option>
+                  <option value="Duo">Duo</option>
+                  <option value="Squad">Squad</option>
+                  <option value="CS 1V1">CS 1V1</option>
+                  <option value="CS 2V2">CS 2V2</option>
+                  <option value="Lone Wolf">Lone Wolf</option>
+                  <option value="1V1">1V1</option>
+                  <option value="4P">4P (Ludo)</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Map</label>
+                <input
+                  value={newT.map}
+                  onChange={(e) => setNewT({ ...newT, map: e.target.value })}
+                  placeholder="Bermuda, Erangel, Classic..."
+                  className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Format / Type</label>
+                <select
+                  value={newT.type}
+                  onChange={(e) => setNewT({ ...newT, type: e.target.value as typeof newT.type })}
+                  className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+                >
+                  <option value="single_elimination">Single Elimination</option>
+                  <option value="double_elimination">Double Elimination</option>
+                  <option value="league">League</option>
+                  <option value="round_robin">Round Robin</option>
+                </select>
+              </div>
+              <div className="col-span-2">
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Description (optional)</label>
+                <textarea
+                  value={newT.description}
+                  onChange={(e) => setNewT({ ...newT, description: e.target.value })}
+                  placeholder="Tournament description shown to players..."
+                  rows={2}
+                  className="mt-1.5 w-full resize-none rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+                />
+              </div>
             </div>
           </div>
-          <div className="mt-4 flex gap-2">
+
+          {/* Section 2: Pricing & Prize */}
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-brand mb-2">② Pricing & Prize Pool</p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Entry Fee ₹</label>
+                <input
+                  type="number"
+                  value={newT.entryFee}
+                  onChange={(e) => setNewT({ ...newT, entryFee: parseInt(e.target.value) || 0 })}
+                  step="1"
+                  min="0"
+                  className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Per Kill ₹</label>
+                <input
+                  type="number"
+                  value={newT.perKill}
+                  onChange={(e) => setNewT({ ...newT, perKill: parseFloat(e.target.value) || 0 })}
+                  step="0.25"
+                  min="0"
+                  className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Max Players</label>
+                <input
+                  type="number"
+                  value={newT.maxParticipants}
+                  onChange={(e) => setNewT({ ...newT, maxParticipants: parseInt(e.target.value) || 0 })}
+                  min="2"
+                  className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Commission %</label>
+                <input
+                  type="number"
+                  value={newT.commissionRate}
+                  onChange={(e) => setNewT({ ...newT, commissionRate: parseInt(e.target.value) || 0 })}
+                  min="0"
+                  max="50"
+                  className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Auto prize preview */}
+            <div className="mt-2 rounded-lg border border-gold/30 bg-gold/5 p-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-1 text-text-2">
+                  <Trophy className="h-3 w-3 text-gold" />
+                  Auto-calculated Prize Pool
+                </span>
+                <span className="font-mono font-bold text-gold">₹{autoPrize.toLocaleString("en-IN")}</span>
+              </div>
+              <p className="mt-0.5 text-[10px] text-text-3">
+                Entry ₹{newT.entryFee} × {newT.maxParticipants} players × {100 - newT.commissionRate}% = ₹{autoPrize.toLocaleString("en-IN")}
+              </p>
+            </div>
+
+            {/* Winner count */}
+            <div className="mt-2">
+              <label className="text-[11px] uppercase tracking-wide text-text-3">Number of Winners (prize tiers)</label>
+              <div className="mt-1.5 flex gap-1.5">
+                {[1, 2, 3, 4, 5, 8].map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => setNewT({ ...newT, winnerCount: n })}
+                    className={cn(
+                      "flex-1 rounded-lg border py-2 text-xs font-bold transition-colors",
+                      newT.winnerCount === n
+                        ? "border-brand bg-brand/10 text-brand"
+                        : "border-token bg-overlay text-text-2",
+                    )}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Section 3: Schedule */}
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-brand mb-2">③ Schedule</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Start Date & Time *</label>
+                <input
+                  type="datetime-local"
+                  value={newT.startTime}
+                  onChange={(e) => setNewT({ ...newT, startTime: e.target.value })}
+                  className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-text-3">Initial Status</label>
+                <select
+                  value={newT.status}
+                  onChange={(e) => setNewT({ ...newT, status: e.target.value as typeof newT.status })}
+                  className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+                >
+                  <option value="registration_open">Registration Open</option>
+                  <option value="draft">Draft (hidden)</option>
+                  <option value="registration_closed">Registration Closed</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 4: Room Credentials */}
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-brand mb-2">④ Room Credentials (optional — set later if needed)</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-text-3 flex items-center gap-1">
+                  <Lock className="h-2.5 w-2.5" /> Room ID
+                </label>
+                <input
+                  value={newT.roomId}
+                  onChange={(e) => setNewT({ ...newT, roomId: e.target.value })}
+                  placeholder="e.g. 538149"
+                  className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm font-mono text-text-1 placeholder:text-text-3 focus:border-orange-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-text-3 flex items-center gap-1">
+                  <Lock className="h-2.5 w-2.5" /> Room Password
+                </label>
+                <input
+                  value={newT.roomPassword}
+                  onChange={(e) => setNewT({ ...newT, roomPassword: e.target.value })}
+                  placeholder="e.g. P9FQZ2"
+                  className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm font-mono text-text-1 placeholder:text-text-3 focus:border-orange-500 focus:outline-none"
+                />
+              </div>
+            </div>
+            <p className="mt-1.5 text-[10px] text-text-3">Room credentials are visible to joined players 5 min before start. You can also set them later via Match Pricing.</p>
+          </div>
+
+          {/* Section 5: Rules */}
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-brand mb-2">⑤ Custom Rules (optional)</p>
+            <textarea
+              value={newT.rules}
+              onChange={(e) => setNewT({ ...newT, rules: e.target.value })}
+              placeholder="Custom rules for this tournament. Leave empty to use default rules."
+              rows={3}
+              className="w-full resize-none rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+            />
+          </div>
+
+          {/* Submit */}
+          <div className="flex gap-2 pt-2">
             <button
-              onClick={() => {
-                if (!newT.name.trim()) {
-                  pushToast({ title: "Name required", variant: "destructive" });
-                  return;
-                }
-                createTournament({
-                  ...newT,
-                  startTime: newT.startTime ? new Date(newT.startTime).toISOString() : undefined,
-                });
-                pushToast({ title: "Tournament created!", variant: "success" });
-                setShowCreate(false);
-                setNewT({ ...newT, name: "", map: "", startTime: "" });
-              }}
-              className="flex-1 rounded-lg gradient-brand py-2 text-sm font-bold text-white"
+              onClick={handleSubmit}
+              className="flex-1 flex items-center justify-center gap-2 rounded-lg gradient-brand py-2.5 text-sm font-bold text-white"
             >
-              Create
+              <Trophy className="h-4 w-4" />
+              Create Tournament
             </button>
             <button
               onClick={() => setShowCreate(false)}
-              className="rounded-lg border border-token bg-overlay px-4 py-2 text-sm font-semibold text-text-2"
+              className="rounded-lg border border-token bg-overlay px-4 py-2.5 text-sm font-semibold text-text-2"
             >
               Cancel
             </button>

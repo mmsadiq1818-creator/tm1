@@ -648,7 +648,20 @@ export const useAppStore = create<AppState>((set, get) => ({
       const game = state.games.find((g) => g.slug === data.gameSlug) || state.games[0];
       const maxP = data.maxParticipants || 50;
       const entryFee = data.entryFee || 50;
-      const prizePool = Math.round(entryFee * maxP * 0.9);
+      const commissionRate = (data as any).commissionRate ? (data as any).commissionRate / 100 : 0.1;
+      const prizePool = Math.round(entryFee * maxP * (1 - commissionRate));
+      const winnerCount = (data as any).winnerCount || 3;
+      const distribution = Array.from({ length: winnerCount }, (_, i) => {
+        const rank = i + 1;
+        const percentage =
+          rank === 1 ? 0.5 : rank === 2 ? 0.25 : rank === 3 ? 0.12 : rank === 4 ? 0.06 : 0.02;
+        return {
+          rank,
+          amount: Math.round((prizePool * percentage) / 10) * 10,
+          percentage: Math.round(percentage * 100),
+        };
+      });
+      const startTime = data.startTime || new Date(Date.now() + 3600 * 1000).toISOString();
       const newTournament: Tournament = {
         id: genId("t"),
         name: data.name || "Untitled Tournament",
@@ -657,25 +670,29 @@ export const useAppStore = create<AppState>((set, get) => ({
         gameCategoryId: game.id,
         gameIcon: game.iconUrl,
         gamePrimaryColor: game.primaryColor,
-        description: data.description || `${data.name} — ${game.name} tournament.`,
-        rules: "Standard tournament rules apply. Be online 10 minutes before start.",
+        bannerUrl: (data as any).bannerUrl,
+        description: (data as any).description || `${data.name} — ${game.name} tournament. ${maxP} players compete for a prize pool of ₹${prizePool.toLocaleString("en-IN")}.`,
+        rules: (data as any).rules || [
+          `1. Entry fee ₹${entryFee} is non-refundable once the tournament starts.`,
+          `2. Be online 10 minutes before the start time. Late joiners will be disqualified.`,
+          `3. Room ID and password will be shared 5 minutes before start via in-app notification.`,
+          `4. Use of hacks, mods, or third-party tools results in permanent ban + forfeit.`,
+          `5. Disconnections mid-match count as elimination — no remakes.`,
+          `6. Top ${winnerCount} players win prizes credited to winning wallet within 30 minutes.`,
+          `7. Tournament organizers reserve the right to reschedule or cancel with full refund.`,
+        ].join("\n"),
         entryFee,
         prizePool,
-        commissionRate: 0.1,
-        prizeDistribution: [
-          { rank: 1, amount: Math.round(prizePool * 0.5), percentage: 50 },
-          { rank: 2, amount: Math.round(prizePool * 0.25), percentage: 25 },
-          { rank: 3, amount: Math.round(prizePool * 0.12), percentage: 12 },
-          { rank: 4, amount: Math.round(prizePool * 0.06), percentage: 6 },
-        ],
+        commissionRate,
+        prizeDistribution: distribution,
         type: data.type || "single_elimination",
         maxParticipants: maxP,
         currentParticipants: 0,
-        winnerCount: 3,
-        status: data.status || "registration_open",
-        startTime: data.startTime || new Date(Date.now() + 3600 * 1000).toISOString(),
-        endTime: new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
-        registrationCloseTime: new Date(Date.now() + 0.75 * 3600 * 1000).toISOString(),
+        winnerCount,
+        status: (data as any).status || "registration_open",
+        startTime,
+        endTime: new Date(new Date(startTime).getTime() + 3 * 3600 * 1000).toISOString(),
+        registrationCloseTime: new Date(new Date(startTime).getTime() - 15 * 60 * 1000).toISOString(),
         createdAt: new Date().toISOString(),
       };
       return {
