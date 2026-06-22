@@ -116,8 +116,8 @@ interface AppState {
   quickAlertPresets: typeof QUICK_ALERT_PRESETS;
 
   // Admin actions
-  approveWithdrawal: (id: string) => void;
-  rejectWithdrawal: (id: string) => void;
+  approveWithdrawal: (id: string, adminNote?: string) => void;
+  rejectWithdrawal: (id: string, adminNote?: string) => void;
   banUser: (userId: string) => void;
   unbanUser: (userId: string) => void;
   freezeUserWallet: (userId: string) => void;
@@ -423,21 +423,40 @@ export const useAppStore = create<AppState>((set, get) => ({
       return { success: false, error: "Insufficient balance in selected wallet" };
 
     const balanceBefore = availableBalance;
+    const withdrawalId = genId("wd");
+    const txnId = genId("tx");
+    const now = new Date().toISOString();
     const newTransaction: Transaction = {
-      id: genId("tx"),
-      userId: "u1",
+      id: txnId,
+      userId: state.user?.id || "u1",
       walletId: "w1",
       type: "withdrawal",
       walletType,
       amount: -amount,
       balanceBefore,
       balanceAfter: balanceBefore - amount,
-      status: "success",
-      reference: genReference("TXN"),
-      note: `Withdrawal to ${upiId} · ${accountName}`,
-      createdAt: new Date().toISOString(),
+      // Mark as PENDING — admin must approve before the money is actually sent
+      status: "pending",
+      reference: genReference("WD"),
+      note: `Withdrawal to ${upiId} · ${accountName} (pending admin approval)`,
+      createdAt: now,
     };
+
+    // Create a matching admin withdrawal request entry
+    const newWithdrawal: WithdrawRequest = {
+      id: withdrawalId,
+      userId: state.user?.id || "u1",
+      amount,
+      walletType,
+      upiId,
+      accountName,
+      status: "pending",
+      requestedAt: now,
+      transactionId: txnId,
+    };
+
     set({
+      // Hold the money immediately (deduct from user's wallet)
       wallet: {
         ...state.wallet,
         mainBalance:
@@ -448,16 +467,33 @@ export const useAppStore = create<AppState>((set, get) => ({
             : state.wallet.winningBalance,
         totalWithdrawn: state.wallet.totalWithdrawn + amount,
       },
+      // Also reflect the deduction in adminUsers so admin sees the up-to-date balance
+      adminUsers: state.adminUsers.map((u) =>
+        u.id === (state.user?.id || "u1")
+          ? {
+              ...u,
+              mainBalance: walletType === "main" ? u.mainBalance - amount : u.mainBalance,
+              winningBalance: walletType === "winning" ? u.winningBalance - amount : u.winningBalance,
+            }
+          : u,
+      ),
       transactions: [newTransaction, ...state.transactions],
+      // Add to admin queue for approval
+      adminWithdrawals: [newWithdrawal, ...state.adminWithdrawals],
+      adminMetrics: {
+        ...state.adminMetrics,
+        pendingWithdrawals: state.adminMetrics.pendingWithdrawals + 1,
+        pendingWithdrawalsAmount: state.adminMetrics.pendingWithdrawalsAmount + amount,
+      },
       notifications: [
         {
           id: genId("n"),
-          userId: "u1",
+          userId: state.user?.id || "u1",
           type: "withdrawal",
-          title: "Withdrawal Processed",
-          body: `₹${amount.toLocaleString("en-IN")} will be credited to ${upiId} within 6 hours.`,
+          title: "Withdrawal Requested",
+          body: `₹${amount.toLocaleString("en-IN")} to ${upiId} — pending admin approval. Funds held until processed.`,
           isRead: false,
-          createdAt: new Date().toISOString(),
+          createdAt: now,
           actionLabel: "View",
           actionView: "wallet",
         },
@@ -629,36 +665,182 @@ export const useAppStore = create<AppState>((set, get) => ({
   killSubmissions: [] as KillSubmission[],
 
   // ============ ADMIN ACTIONS ============
-  approveWithdrawal: (id) =>
-    set((state) => ({
-      adminWithdrawals: state.adminWithdrawals.map((w) =>
-        w.id === id ? { ...w, status: "completed" as const } : w,
+  approveWithdrawal: (id, adminNote) => {
+    const state = get();
+    const w = state.adminWithdrawals.find((x) => x.id === id);
+    if (!w) return;
+    if (w.status !== "pending") return; // already processed
+
+    const now = new Date().toISOString();
+    const adminName = "Super Admin";
+
+    // Update the linked transaction from "pending" → "success"
+    const updatedTransactions = w.transactionId
+      ? state.transactions.map((t) =>
+          t.id === w.transactionId
+            ? {
+                ...t,
+                status: "success" as const,
+                note: `Withdrawal to ${w.upiId} · ${w.accountName} — approved${adminNote ? ` (${adminNote})` : ""}`,
+              }
+            : t,
+        )
+      : state.transactions;
+
+    // Notify user
+    const userNotification: NotificationItem = {
+      id: genId("n"),
+      userId: w.userId,
+      type: "withdrawal",
+      title: "Withdrawal Approved ✓",
+      body: `₹${w.amount.toLocaleString("en-IN")} to ${w.upiId} has been approved. Will be credited within 6 hours.`,
+      isRead: false,
+      createdAt: now,
+      actionLabel: "View",
+      actionView: "wallet",
+    };
+
+    // Audit log
+    const auditLog: AuditLogEntry = {
+      id: genId("audit"),
+      adminId: "admin-1",
+      adminName,
+      action: "WITHDRAWAL_APPROVE",
+      entity: "WithdrawRequest",
+      entityId: id,
+      summary: `Approved ₹${w.amount} withdrawal for ${w.accountName} → ${w.upiId} (${w.walletType})${adminNote ? ` — ${adminNote}` : ""}`,
+      ip: "192.168.1.1",
+      createdAt: now,
+    };
+
+    set((s) => ({
+      adminWithdrawals: s.adminWithdrawals.map((x) =>
+        x.id === id
+          ? { ...x, status: "completed" as const, adminNote, reviewedAt: now, reviewedBy: adminName }
+          : x,
       ),
+      transactions: updatedTransactions,
+      notifications: [userNotification, ...s.notifications],
+      auditLogs: [auditLog, ...s.auditLogs],
       adminMetrics: {
-        ...state.adminMetrics,
-        pendingWithdrawals: Math.max(0, state.adminMetrics.pendingWithdrawals - 1),
-        pendingWithdrawalsAmount: Math.max(
-          0,
-          state.adminMetrics.pendingWithdrawalsAmount -
-            (state.adminWithdrawals.find((w) => w.id === id)?.amount || 0),
-        ),
+        ...s.adminMetrics,
+        pendingWithdrawals: Math.max(0, s.adminMetrics.pendingWithdrawals - 1),
+        pendingWithdrawalsAmount: Math.max(0, s.adminMetrics.pendingWithdrawalsAmount - w.amount),
       },
-    })),
-  rejectWithdrawal: (id) =>
-    set((state) => ({
-      adminWithdrawals: state.adminWithdrawals.map((w) =>
-        w.id === id ? { ...w, status: "rejected" as const } : w,
+    }));
+  },
+  rejectWithdrawal: (id, adminNote) => {
+    const state = get();
+    const w = state.adminWithdrawals.find((x) => x.id === id);
+    if (!w) return;
+    if (w.status !== "pending") return; // already processed
+
+    const now = new Date().toISOString();
+    const adminName = "Super Admin";
+
+    // REFUND the user — money was held at request time
+    // 1. If the user is the current logged-in user, refund their live wallet state
+    // 2. Always refund in adminUsers (so admin list stays accurate)
+    const isCurrentUser = state.user?.id === w.userId;
+
+    // Reverse the original transaction (status: pending → reversed)
+    const updatedTransactions = w.transactionId
+      ? state.transactions.map((t) =>
+          t.id === w.transactionId
+            ? {
+                ...t,
+                status: "reversed" as const,
+                note: `Withdrawal to ${w.upiId} REJECTED — ₹${w.amount} refunded${adminNote ? ` (${adminNote})` : ""}`,
+              }
+            : t,
+        )
+      : state.transactions;
+
+    // Create a refund transaction (admin_credit) — only if user is current user (we don't track other users' transaction history)
+    let refundTxn: Transaction | null = null;
+    if (isCurrentUser) {
+      const currentBalance =
+        w.walletType === "main" ? state.wallet.mainBalance : state.wallet.winningBalance;
+      refundTxn = {
+        id: genId("tx"),
+        userId: w.userId,
+        walletId: "w1",
+        type: "admin_credit",
+        walletType: w.walletType,
+        amount: w.amount,
+        balanceBefore: currentBalance,
+        balanceAfter: currentBalance + w.amount,
+        status: "success",
+        reference: genReference("REF"),
+        note: `Withdrawal refund — ${w.upiId} request rejected${adminNote ? ` (${adminNote})` : ""}`,
+        createdAt: now,
+      };
+    }
+
+    // Notify user
+    const userNotification: NotificationItem = {
+      id: genId("n"),
+      userId: w.userId,
+      type: "withdrawal",
+      title: "Withdrawal Rejected",
+      body: `Your ₹${w.amount.toLocaleString("en-IN")} withdrawal to ${w.upiId} was rejected. ₹${w.amount.toLocaleString("en-IN")} has been refunded to your ${w.walletType} wallet.${adminNote ? ` Reason: ${adminNote}` : ""}`,
+      isRead: false,
+      createdAt: now,
+      actionLabel: "View",
+      actionView: "wallet",
+    };
+
+    // Audit log
+    const auditLog: AuditLogEntry = {
+      id: genId("audit"),
+      adminId: "admin-1",
+      adminName,
+      action: "WITHDRAWAL_REJECT",
+      entity: "WithdrawRequest",
+      entityId: id,
+      summary: `Rejected ₹${w.amount} withdrawal for ${w.accountName} → ${w.upiId} (${w.walletType}). Refunded to user.${adminNote ? ` — ${adminNote}` : ""}`,
+      ip: "192.168.1.1",
+      createdAt: now,
+    };
+
+    set((s) => ({
+      adminWithdrawals: s.adminWithdrawals.map((x) =>
+        x.id === id
+          ? { ...x, status: "rejected" as const, adminNote, reviewedAt: now, reviewedBy: adminName }
+          : x,
       ),
+      // Refund the live wallet if this is the current user
+      wallet: isCurrentUser
+        ? {
+            ...s.wallet,
+            mainBalance:
+              w.walletType === "main" ? s.wallet.mainBalance + w.amount : s.wallet.mainBalance,
+            winningBalance:
+              w.walletType === "winning" ? s.wallet.winningBalance + w.amount : s.wallet.winningBalance,
+            totalWithdrawn: Math.max(0, s.wallet.totalWithdrawn - w.amount),
+          }
+        : s.wallet,
+      // Also refund in adminUsers (so the admin user list stays accurate)
+      adminUsers: s.adminUsers.map((u) =>
+        u.id === w.userId
+          ? {
+              ...u,
+              mainBalance: w.walletType === "main" ? u.mainBalance + w.amount : u.mainBalance,
+              winningBalance: w.walletType === "winning" ? u.winningBalance + w.amount : u.winningBalance,
+            }
+          : u,
+      ),
+      // Add the refund txn (if current user) + update the original txn to "reversed"
+      transactions: refundTxn ? [refundTxn, ...updatedTransactions] : updatedTransactions,
+      notifications: [userNotification, ...s.notifications],
+      auditLogs: [auditLog, ...s.auditLogs],
       adminMetrics: {
-        ...state.adminMetrics,
-        pendingWithdrawals: Math.max(0, state.adminMetrics.pendingWithdrawals - 1),
-        pendingWithdrawalsAmount: Math.max(
-          0,
-          state.adminMetrics.pendingWithdrawalsAmount -
-            (state.adminWithdrawals.find((w) => w.id === id)?.amount || 0),
-        ),
+        ...s.adminMetrics,
+        pendingWithdrawals: Math.max(0, s.adminMetrics.pendingWithdrawals - 1),
+        pendingWithdrawalsAmount: Math.max(0, s.adminMetrics.pendingWithdrawalsAmount - w.amount),
       },
-    })),
+    }));
+  },
   banUser: (userId) =>
     set((state) => ({
       adminUsers: state.adminUsers.map((u) =>

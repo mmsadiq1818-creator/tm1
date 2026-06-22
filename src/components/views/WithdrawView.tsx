@@ -46,10 +46,8 @@ export function WithdrawView() {
     const result = requestWithdrawal(amount, upiId, accountName, walletType);
     if (result.success) {
       pushToast({
-        title: "Withdrawal requested!",
-        description: amount > 5000
-          ? "Requires admin approval (large amount). Will be processed within 6 hours."
-          : "Auto-processed. Will be credited within 6 hours.",
+        title: "Withdrawal Requested ✓",
+        description: `₹${amount.toLocaleString("en-IN")} held — pending admin approval. Will be credited to ${upiId} within 6 hours of approval.`,
         variant: "success",
       });
       navigate("wallet");

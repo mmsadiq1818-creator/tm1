@@ -1676,61 +1676,244 @@ function SummaryStat({ icon: Icon, label, value, color }: { icon: React.Componen
 // WITHDRAWALS TAB
 // ============================================================
 function WithdrawalsTab() {
-  const { adminWithdrawals, approveWithdrawal, rejectWithdrawal, pushToast } = useAppStore();
+  const { adminWithdrawals, approveWithdrawal, rejectWithdrawal, pushToast, adminUsers } = useAppStore();
+  const [filter, setFilter] = useState<"pending" | "completed" | "rejected" | "all">("pending");
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectNote, setRejectNote] = useState("");
+
+  // Stats
+  const stats = useMemo(() => {
+    const pending = adminWithdrawals.filter((w) => w.status === "pending");
+    const completed = adminWithdrawals.filter((w) => w.status === "completed");
+    const rejected = adminWithdrawals.filter((w) => w.status === "rejected");
+    return {
+      pending: pending.length,
+      completed: completed.length,
+      rejected: rejected.length,
+      pendingAmount: pending.reduce((s, w) => s + w.amount, 0),
+      completedAmount: completed.reduce((s, w) => s + w.amount, 0),
+      rejectedAmount: rejected.reduce((s, w) => s + w.amount, 0),
+    };
+  }, [adminWithdrawals]);
+
+  const filtered = useMemo(() => {
+    return adminWithdrawals
+      .filter((w) => (filter === "all" ? true : w.status === filter))
+      .sort((a, b) => new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime());
+  }, [adminWithdrawals, filter]);
+
+  const getUserName = (userId: string) => {
+    const u = adminUsers.find((x) => x.id === userId);
+    return u?.name || "Unknown User";
+  };
+
+  const getUserWallet = (userId: string) => {
+    const u = adminUsers.find((x) => x.id === userId);
+    if (!u) return null;
+    return { winning: u.winningBalance, main: u.mainBalance, isFrozen: u.isFrozen };
+  };
+
+  const handleApprove = (id: string, amount: number, userName: string) => {
+    approveWithdrawal(id);
+    pushToast({
+      title: "Withdrawal Approved ✓",
+      description: `₹${amount.toLocaleString("en-IN")} for ${userName} — will be credited within 6 hours`,
+      variant: "success",
+    });
+  };
+
+  const handleReject = (id: string, amount: number, userName: string) => {
+    rejectWithdrawal(id, rejectNote.trim() || undefined);
+    pushToast({
+      title: "Withdrawal Rejected",
+      description: `₹${amount.toLocaleString("en-IN")} for ${userName} refunded to wallet${rejectNote ? ` — ${rejectNote}` : ""}`,
+      variant: "warning",
+    });
+    setRejectingId(null);
+    setRejectNote("");
+  };
 
   return (
-    <div className="space-y-3">
-      <h3 className="text-sm font-bold text-text-1">Withdrawal Requests ({adminWithdrawals.length})</h3>
-      <div className="space-y-2">
-        {adminWithdrawals.map((w) => (
-          <div key={w.id} className="rounded-xl border border-token bg-raised p-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-overlay">
-                <ArrowUpRight className="h-4 w-4 text-orange-400" />
-              </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-bold text-text-1">{formatCurrency(w.amount)}</p>
-                  <span className="rounded-md bg-overlay px-1.5 py-0.5 text-[10px] font-semibold uppercase text-text-2">
-                    {w.walletType}
-                  </span>
-                </div>
-                <p className="text-[11px] text-text-3">{w.accountName} · {w.upiId}</p>
-                <p className="mt-0.5 text-[10px] text-text-3">{relativeTime(w.requestedAt)}</p>
-              </div>
-              <span
-                className={cn(
-                  "rounded-md px-2 py-0.5 text-[10px] font-bold uppercase",
-                  w.status === "pending" ? "bg-yellow-500/15 text-yellow-400" :
-                  w.status === "completed" ? "bg-green-500/15 text-green-400" :
-                  w.status === "rejected" ? "bg-red-500/15 text-red-400" :
-                  "bg-slate-500/15 text-slate-400",
-                )}
-              >
-                {w.status}
-              </span>
-            </div>
-            {w.status === "pending" && (
-              <div className="mt-2 flex gap-2">
-                <button
-                  onClick={() => { approveWithdrawal(w.id); pushToast({ title: "Withdrawal approved", variant: "success" }); }}
-                  className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-green-500/15 py-1.5 text-xs font-bold text-green-400 hover:bg-green-500/25"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Approve
-                </button>
-                <button
-                  onClick={() => { rejectWithdrawal(w.id); pushToast({ title: "Withdrawal rejected", variant: "destructive" }); }}
-                  className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-red-500/15 py-1.5 text-xs font-bold text-red-400 hover:bg-red-500/25"
-                >
-                  <XCircle className="h-3.5 w-3.5" />
-                  Reject
-                </button>
-              </div>
-            )}
+    <div className="space-y-4">
+      <div>
+        <h3 className="text-sm font-bold text-text-1">Withdrawal Requests</h3>
+        <p className="text-[11px] text-text-3">Review user withdrawal requests — approve to release funds, reject to refund</p>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <SummaryStat icon={Hourglass} label="Pending" value={stats.pending.toString()} color="#F59E0B" />
+        <SummaryStat icon={CheckCircle2} label="Completed" value={stats.completed.toString()} color="#10B981" />
+        <SummaryStat icon={XCircle} label="Rejected" value={stats.rejected.toString()} color="#EF4444" />
+        <SummaryStat icon={IndianRupee} label="Pending ₹" value={`₹${stats.pendingAmount.toLocaleString("en-IN")}`} color="#7C3AED" />
+      </div>
+
+      {/* Pending liability callout */}
+      {stats.pendingAmount > 0 && (
+        <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-3 flex items-center justify-between">
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-text-3">Pending withdrawal liability</p>
+            <p className="font-mono text-lg font-bold text-yellow-400">₹{stats.pendingAmount.toLocaleString("en-IN")}</p>
           </div>
+          <p className="text-[10px] text-text-3">{stats.pending} request{stats.pending !== 1 ? "s" : ""} awaiting review</p>
+        </div>
+      )}
+
+      {/* Filter pills */}
+      <div className="flex flex-wrap gap-2">
+        {([
+          { key: "pending", label: `Pending (${stats.pending})` },
+          { key: "completed", label: `Completed (${stats.completed})` },
+          { key: "rejected", label: `Rejected (${stats.rejected})` },
+          { key: "all", label: `All (${adminWithdrawals.length})` },
+        ] as const).map((f) => (
+          <button
+            key={f.key}
+            onClick={() => setFilter(f.key)}
+            className={cn(
+              "rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+              filter === f.key
+                ? "border-brand bg-brand/15 text-brand"
+                : "border-token bg-overlay text-text-2 hover:text-text-1",
+            )}
+          >
+            {f.label}
+          </button>
         ))}
       </div>
+
+      {/* Withdrawal list */}
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-token bg-overlay/30 p-8 text-center">
+          <Wallet className="mx-auto h-8 w-8 text-text-3" />
+          <p className="mt-2 text-sm font-semibold text-text-2">No {filter !== "all" ? filter : ""} withdrawals</p>
+          <p className="text-[11px] text-text-3">
+            {filter === "pending"
+              ? "When users request withdrawals, they'll appear here for review"
+              : "Try a different filter"}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {filtered.map((w) => {
+            const wallet = getUserWallet(w.userId);
+            const isRejecting = rejectingId === w.id;
+            return (
+              <div
+                key={w.id}
+                className={cn(
+                  "rounded-xl border bg-raised overflow-hidden",
+                  w.status === "pending" ? "border-yellow-500/30" :
+                  w.status === "completed" ? "border-green-500/20" :
+                  w.status === "rejected" ? "border-red-500/20" : "border-token",
+                )}
+              >
+                {/* Top row */}
+                <div className="flex items-center gap-3 p-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-overlay">
+                    <ArrowUpRight className="h-4 w-4 text-orange-400" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm font-bold text-text-1">{formatCurrency(w.amount)}</p>
+                      <span className="rounded-md bg-overlay px-1.5 py-0.5 text-[10px] font-semibold uppercase text-text-2">
+                        {w.walletType}
+                      </span>
+                      <span className="text-[11px] text-text-3">·</span>
+                      <span className="text-[11px] text-text-2">{getUserName(w.userId)}</span>
+                    </div>
+                    <p className="text-[11px] text-text-3 truncate">{w.accountName} · {w.upiId}</p>
+                    <p className="mt-0.5 text-[10px] text-text-3">
+                      {relativeTime(w.requestedAt)}
+                      {w.reviewedAt && ` · reviewed ${relativeTime(w.reviewedAt)}`}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase",
+                      w.status === "pending" ? "bg-yellow-500/15 text-yellow-400" :
+                      w.status === "completed" ? "bg-green-500/15 text-green-400" :
+                      w.status === "rejected" ? "bg-red-500/15 text-red-400" :
+                      "bg-slate-500/15 text-slate-400",
+                    )}
+                  >
+                    {w.status}
+                  </span>
+                </div>
+
+                {/* User wallet balance row (for pending) */}
+                {w.status === "pending" && wallet && (
+                  <div className="flex items-center gap-3 border-t border-token bg-overlay/30 px-3 py-1.5 text-[10px]">
+                    <span className="text-text-3">User wallet:</span>
+                    <span className="font-mono text-text-2">Winning ₹{wallet.winning.toLocaleString("en-IN")}</span>
+                    <span className="text-text-3">·</span>
+                    <span className="font-mono text-text-2">Main ₹{wallet.main.toLocaleString("en-IN")}</span>
+                    {wallet.isFrozen && (
+                      <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-red-400">⚠ Frozen</span>
+                    )}
+                  </div>
+                )}
+
+                {/* Admin note (for reviewed) */}
+                {w.status !== "pending" && w.adminNote && (
+                  <div className="border-t border-token bg-overlay/30 px-3 py-1.5">
+                    <p className="text-[9px] uppercase tracking-wide text-text-3">Admin note</p>
+                    <p className="text-[11px] text-text-2">{w.adminNote}</p>
+                  </div>
+                )}
+
+                {/* Action row for pending */}
+                {w.status === "pending" && (
+                  <div className="flex items-center gap-2 border-t border-token bg-overlay/30 px-3 py-2">
+                    <button
+                      onClick={() => handleApprove(w.id, w.amount, getUserName(w.userId))}
+                      disabled={wallet?.isFrozen}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-green-500/15 py-1.5 text-xs font-bold text-green-400 hover:bg-green-500/25 disabled:opacity-40"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Approve &amp; Release
+                    </button>
+                    <button
+                      onClick={() => { setRejectingId(w.id); setRejectNote(""); }}
+                      className="flex items-center justify-center gap-1 rounded-lg bg-red-500/15 px-3 py-1.5 text-xs font-bold text-red-400 hover:bg-red-500/25"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Reject &amp; Refund
+                    </button>
+                  </div>
+                )}
+
+                {/* Reject reason form */}
+                {isRejecting && w.status === "pending" && (
+                  <div className="border-t border-token p-3 space-y-2 bg-red-500/5">
+                    <label className="text-[10px] uppercase tracking-wide text-red-400">Rejection reason (optional — shown to user)</label>
+                    <input
+                      value={rejectNote}
+                      onChange={(e) => setRejectNote(e.target.value)}
+                      placeholder="e.g. Invalid UPI ID, suspicious activity"
+                      className="w-full rounded-md border border-token bg-overlay px-2 py-1.5 text-[11px] text-text-1 placeholder:text-text-3 focus:border-red-500 focus:outline-none"
+                    />
+                    <div className="flex gap-1.5">
+                      <button
+                        onClick={() => handleReject(w.id, w.amount, getUserName(w.userId))}
+                        className="flex-1 rounded-md bg-red-500/80 py-1.5 text-[11px] font-bold text-white hover:bg-red-500"
+                      >
+                        Confirm Reject &amp; Refund ₹{w.amount.toLocaleString("en-IN")}
+                      </button>
+                      <button
+                        onClick={() => { setRejectingId(null); setRejectNote(""); }}
+                        className="rounded-md border border-token px-3 py-1.5 text-[11px] font-semibold text-text-2 hover:text-text-1"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

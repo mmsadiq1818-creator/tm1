@@ -260,6 +260,10 @@ export interface WithdrawRequest {
     | "failed";
   adminNote?: string;
   requestedAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  /** Linked transaction ID — used to find the held-amount transaction for status updates / refunds */
+  transactionId?: string;
 }
 
 export interface BracketMatch {
