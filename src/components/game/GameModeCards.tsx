@@ -132,8 +132,9 @@ function GameCardWithModes({
   onJoin: (match: GameMatch, card: GameMatchCard) => void;
   joinedMatchIds: string[];
 }) {
-  // Use a Set to allow multiple modes expanded simultaneously
-  const [expandedModes, setExpandedModes] = useState<Set<string>>(new Set());
+  // Track COLLAPSED modes (not expanded). Empty set = all expanded.
+  // This avoids the bug where "empty" had double meaning (all expanded vs all collapsed).
+  const [collapsedModes, setCollapsedModes] = useState<Set<string>>(new Set());
 
   // Group matches by mode
   const modeGroups = useMemo(() => {
@@ -211,23 +212,18 @@ function GameCardWithModes({
             <div className="p-3 space-y-3">
               {Object.entries(modeGroups).map(([mode, matches]) => {
                 const modeKey = `${card.id}-${mode}`;
-                // Auto-expand: if expandedModes is empty (initial), expand all.
-                // Otherwise, check if this mode is in the set.
-                const isModeExpanded = expandedModes.size === 0 || expandedModes.has(modeKey);
+                // Mode is expanded if it's NOT in the collapsed set
+                const isModeExpanded = !collapsedModes.has(modeKey);
                 const modeColor = MODE_COLORS[mode] || card.primaryColor;
                 const modeIcon = MODE_ICONS[mode] || "🎮";
                 const toggleMode = () => {
-                  setExpandedModes((prev) => {
-                    // If set is empty (all expanded), switch to only this mode
-                    if (prev.size === 0) {
-                      const allKeys = Object.keys(modeGroups).map((m) => `${card.id}-${m}`);
-                      return new Set(allKeys.filter((k) => k !== modeKey));
-                    }
+                  setCollapsedModes((prev) => {
                     const next = new Set(prev);
-                    if (next.has(modeKey)) next.delete(modeKey);
-                    else next.add(modeKey);
-                    // If all are now in the set, reset to empty (all expanded)
-                    if (next.size === Object.keys(modeGroups).length) return new Set();
+                    if (next.has(modeKey)) {
+                      next.delete(modeKey); // expand it
+                    } else {
+                      next.add(modeKey); // collapse it
+                    }
                     return next;
                   });
                 };
