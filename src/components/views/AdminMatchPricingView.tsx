@@ -59,11 +59,11 @@ export function AdminMatchPricingView() {
     });
   };
 
-  const handleCreate = (cardId: string, data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string }) => {
+  const handleCreate = (cardId: string, data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string; prizePool?: number; roomId?: string; roomPassword?: string; matchName?: string }) => {
     createNewMatch(cardId, data);
     pushToast({
       title: "Match Created ✓",
-      description: `New ${data.mode} match added — Entry ₹${data.entryFee} · Per Kill ₹${data.perKill} · ${data.slotsTotal} slots`,
+      description: `${data.matchName || data.mode} — ${data.map} · Entry ₹${data.entryFee} · Per Kill ₹${data.perKill} · Prize ₹${data.prizePool || 'auto'} · ${data.slotsTotal} slots${data.roomId ? ' · Room set' : ''}`,
       variant: "success",
     });
     setCreatingForCard(null);
@@ -143,7 +143,7 @@ function GamePricingSection({
   onDelete: (matchId: string, matchTitle: string) => void;
   onCreateClick: () => void;
   isCreating: boolean;
-  onCreate: (data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string }) => void;
+  onCreate: (data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string; prizePool?: number; roomId?: string; roomPassword?: string; matchName?: string }) => void;
 }) {
   return (
     <motion.div
@@ -478,14 +478,22 @@ function CreateMatchModal({
 }: {
   card: GameMatchCard;
   onClose: () => void;
-  onCreate: (data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string }) => void;
+  onCreate: (data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string; prizePool?: number; roomId?: string; roomPassword?: string; matchName?: string }) => void;
 }) {
   const [mode, setMode] = useState("Solo");
   const [map, setMap] = useState("");
+  const [matchName, setMatchName] = useState("");
   const [entryFee, setEntryFee] = useState("2");
   const [perKill, setPerKill] = useState("2");
   const [slotsTotal, setSlotsTotal] = useState("20");
   const [startInMinutes, setStartInMinutes] = useState("60");
+  const [commissionRate, setCommissionRate] = useState("10");
+  const [prizePool, setPrizePool] = useState("");
+  const [roomId, setRoomId] = useState("");
+  const [roomPassword, setRoomPassword] = useState("");
+
+  const autoPrize = Math.round((parseFloat(entryFee) || 0) * (parseInt(slotsTotal) || 4) * (1 - (parseInt(commissionRate) || 10) / 100));
+  const finalPrize = prizePool && parseInt(prizePool) > 0 ? parseInt(prizePool) : autoPrize;
 
   const handleSubmit = () => {
     if (!map.trim()) return;
@@ -497,10 +505,12 @@ function CreateMatchModal({
       perKill: parseFloat(perKill) || 0,
       slotsTotal: parseInt(slotsTotal) || 4,
       startTime,
+      prizePool: finalPrize,
+      roomId: roomId.trim() || undefined,
+      roomPassword: roomPassword.trim() || undefined,
+      matchName: matchName.trim() || undefined,
     });
   };
-
-  const autoPrize = Math.round((parseFloat(entryFee) || 0) * (parseInt(slotsTotal) || 4) * 0.9);
 
   return (
     <>
@@ -529,7 +539,7 @@ function CreateMatchModal({
               </div>
               <div>
                 <h3 className="text-lg font-bold text-text-1">New Match — {card.gameName}</h3>
-                <p className="text-[11px] text-text-3">Create a new match with custom pricing</p>
+                <p className="text-[11px] text-text-3">Create a match with full pricing & credentials</p>
               </div>
             </div>
             <button onClick={onClose} className="rounded-lg p-1 text-text-3 hover:text-text-1">
@@ -537,9 +547,9 @@ function CreateMatchModal({
             </button>
           </div>
 
-          {/* Mode selector */}
+          {/* ① Mode selector */}
           <div className="mb-3">
-            <label className="text-[11px] uppercase tracking-wide text-text-3">Mode</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">① Mode</label>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {MODE_OPTIONS.map((m) => (
                 <button
@@ -558,85 +568,163 @@ function CreateMatchModal({
             </div>
           </div>
 
-          {/* Map name */}
+          {/* ② Map + Match Name */}
           <div className="mb-3">
-            <label className="text-[11px] uppercase tracking-wide text-text-3">Map</label>
-            <input
-              value={map}
-              onChange={(e) => setMap(e.target.value)}
-              placeholder="e.g. Bermuda, Erangel, Classic"
-              className="mt-1.5 w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
-            />
-          </div>
-
-          {/* Entry fee + Per kill */}
-          <div className="mb-3 grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-[11px] uppercase tracking-wide text-text-3 flex items-center gap-0.5">
-                <IndianRupee className="h-3 w-3" /> Entry Fee (₹)
-              </label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">② Map & Name</label>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
               <input
-                type="number"
-                value={entryFee}
-                onChange={(e) => setEntryFee(e.target.value)}
-                step="0.25"
-                min="0"
-                className="mt-1.5 w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+                value={map}
+                onChange={(e) => setMap(e.target.value)}
+                placeholder="Map (e.g. Bermuda)*"
+                className="w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
               />
-            </div>
-            <div>
-              <label className="text-[11px] uppercase tracking-wide text-text-3 flex items-center gap-0.5">
-                <Crosshair className="h-3 w-3" /> Per Kill (₹)
-              </label>
               <input
-                type="number"
-                value={perKill}
-                onChange={(e) => setPerKill(e.target.value)}
-                step="0.25"
-                min="0"
-                className="mt-1.5 w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+                value={matchName}
+                onChange={(e) => setMatchName(e.target.value)}
+                placeholder="Name (optional)"
+                className="w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
               />
             </div>
           </div>
 
-          {/* Slots + Start time */}
-          <div className="mb-3 grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-[11px] uppercase tracking-wide text-text-3 flex items-center gap-0.5">
-                <Users className="h-3 w-3" /> Slots
-              </label>
-              <input
-                type="number"
-                value={slotsTotal}
-                onChange={(e) => setSlotsTotal(e.target.value)}
-                min="2"
-                className="mt-1.5 w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
-              />
+          {/* ③ Pricing */}
+          <div className="mb-3">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">③ Pricing</label>
+            <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div>
+                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+                  <IndianRupee className="h-2.5 w-2.5" /> Entry ₹
+                </label>
+                <input
+                  type="number"
+                  value={entryFee}
+                  onChange={(e) => setEntryFee(e.target.value)}
+                  step="0.25"
+                  min="0"
+                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+                  <Crosshair className="h-2.5 w-2.5" /> Per Kill ₹
+                </label>
+                <input
+                  type="number"
+                  value={perKill}
+                  onChange={(e) => setPerKill(e.target.value)}
+                  step="0.25"
+                  min="0"
+                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+                  <Users className="h-2.5 w-2.5" /> Slots
+                </label>
+                <input
+                  type="number"
+                  value={slotsTotal}
+                  onChange={(e) => setSlotsTotal(e.target.value)}
+                  min="2"
+                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[9px] uppercase text-text-3">Commission %</label>
+                <input
+                  type="number"
+                  value={commissionRate}
+                  onChange={(e) => setCommissionRate(e.target.value)}
+                  min="0"
+                  max="50"
+                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+                />
+              </div>
             </div>
-            <div>
-              <label className="text-[11px] uppercase tracking-wide text-text-3">Starts in (min)</label>
+
+            {/* Prize Pool manual override */}
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div>
+                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+                  <Trophy className="h-2.5 w-2.5 text-gold" /> Prize Pool ₹ (manual)
+                </label>
+                <div className="mt-1 flex gap-1">
+                  <input
+                    type="number"
+                    value={prizePool}
+                    onChange={(e) => setPrizePool(e.target.value)}
+                    placeholder={autoPrize.toString()}
+                    min="0"
+                    className="w-full rounded-lg border border-gold/30 bg-gold/5 py-2 px-2 text-sm font-mono font-bold text-gold placeholder:text-gold/40 focus:border-gold focus:outline-none"
+                  />
+                  <button
+                    onClick={() => setPrizePool(autoPrize.toString())}
+                    className="shrink-0 rounded-lg border border-token bg-overlay px-2 text-[10px] font-semibold text-text-2 hover:text-brand"
+                  >
+                    Auto
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-end">
+                <div className="w-full rounded-lg border border-gold/30 bg-gold/5 p-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1 text-text-2">
+                      <Trophy className="h-3 w-3 text-gold" />
+                      {prizePool && parseInt(prizePool) > 0 ? "Manual" : "Auto"}
+                    </span>
+                    <span className="font-mono font-bold text-gold">₹{finalPrize.toLocaleString("en-IN")}</span>
+                  </div>
+                  <p className="mt-0.5 text-[9px] text-text-3">
+                    ₹{entryFee} × {slotsTotal} × {100 - (parseInt(commissionRate) || 10)}% = ₹{autoPrize}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ④ Schedule */}
+          <div className="mb-3">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">④ Schedule</label>
+            <div className="mt-1.5">
+              <label className="text-[9px] uppercase text-text-3">Starts in (minutes)</label>
               <input
                 type="number"
                 value={startInMinutes}
                 onChange={(e) => setStartInMinutes(e.target.value)}
                 min="1"
-                className="mt-1.5 w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
               />
             </div>
           </div>
 
-          {/* Auto prize preview */}
-          <div className="mb-4 rounded-xl border border-gold/30 bg-gold/5 p-3">
-            <div className="flex items-center justify-between text-sm">
-              <span className="flex items-center gap-1 text-text-2">
-                <Trophy className="h-3.5 w-3.5 text-gold" />
-                Auto-calculated Prize Pool
-              </span>
-              <span className="font-mono font-bold text-gold">₹{autoPrize}</span>
+          {/* ⑤ Room Credentials */}
+          <div className="mb-4">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">⑤ Room Credentials (optional)</label>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+                  <Key className="h-2.5 w-2.5" /> Room ID
+                </label>
+                <input
+                  value={roomId}
+                  onChange={(e) => setRoomId(e.target.value)}
+                  placeholder="e.g. 538149"
+                  className="mt-1 w-full rounded-lg border border-orange-500/20 bg-orange-500/5 py-2 px-2 text-sm font-mono text-text-1 placeholder:text-text-3 focus:border-orange-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+                  <Lock className="h-2.5 w-2.5" /> Password
+                </label>
+                <input
+                  value={roomPassword}
+                  onChange={(e) => setRoomPassword(e.target.value)}
+                  placeholder="e.g. P9FQZ2"
+                  className="mt-1 w-full rounded-lg border border-orange-500/20 bg-orange-500/5 py-2 px-2 text-sm font-mono text-text-1 placeholder:text-text-3 focus:border-orange-500 focus:outline-none"
+                />
+              </div>
             </div>
-            <p className="mt-1 text-[10px] text-text-3">
-              Entry ₹{entryFee} × {slotsTotal} slots × 0.9 (10% commission) = ₹{autoPrize}
-            </p>
+            <p className="mt-1 text-[10px] text-text-3">Visible to joined players 5 min before start. Can also set later.</p>
           </div>
 
           {/* Submit */}

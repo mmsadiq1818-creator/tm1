@@ -166,7 +166,7 @@ interface AppState {
   editableMatchCards: typeof GAMING_ADDA_CARDS;
   updateMatchPricing: (matchId: string, entryFee: number, perKill: number, prizePool?: number) => void;
   updateRoomCredentials: (matchId: string, roomId: string, roomPassword: string) => void;
-  createNewMatch: (cardId: string, data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string }) => void;
+  createNewMatch: (cardId: string, data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string; prizePool?: number; roomId?: string; roomPassword?: string; matchName?: string }) => void;
   deleteMatch: (matchId: string) => void;
 }
 
@@ -1227,11 +1227,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     const state = get();
     const matchNumber = Math.floor(Math.random() * 9000 + 1000);
     const newMatchId = `admin-${Date.now().toString(36)}`;
-    const prizePool = Math.round(data.entryFee * data.slotsTotal * 0.9);
+    const autoPrize = Math.round(data.entryFee * data.slotsTotal * 0.9);
+    const prizePool = data.prizePool && data.prizePool > 0 ? data.prizePool : autoPrize;
     const newMatch = {
       id: newMatchId,
       matchNumber,
-      title: `Match #${matchNumber}`,
+      title: data.matchName || `Match #${matchNumber}`,
       mode: data.mode as any,
       map: data.map,
       entryFee: data.entryFee,
@@ -1241,6 +1242,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       slotsTotal: data.slotsTotal,
       startTime: data.startTime,
       status: "upcoming" as const,
+      roomId: data.roomId,
+      roomPassword: data.roomPassword,
     };
     set({
       editableMatchCards: state.editableMatchCards.map((card) =>
