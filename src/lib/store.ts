@@ -16,6 +16,8 @@ import type {
   AuditLogEntry,
   PlatformSettings,
   Achievement,
+  ProfileCustomization,
+  DailyChallenge,
 } from "./types";
 import {
   ADMIN_METRICS,
@@ -40,8 +42,11 @@ import {
   REVENUE_BY_GAME,
   ACHIEVEMENTS,
   computeUserLevel,
+  DEFAULT_PROFILE_CUSTOMIZATION,
+  DAILY_CHALLENGES,
 } from "./mock-data";
 import { genId, genReference } from "./utils";
+import { findMatchById } from "./gaming-adda-data";
 
 interface Toast {
   id: string;
@@ -147,6 +152,15 @@ interface AppState {
     type: "tournament_joined" | "tournament_won" | "deposit" | "withdrawal" | "referral";
     value?: number;
   }) => void;
+
+  // ============ PROFILE CUSTOMIZATION ============
+  profileCustomization: ProfileCustomization;
+  updateProfileCustomization: (data: Partial<ProfileCustomization>) => void;
+
+  // ============ DAILY CHALLENGES ============
+  dailyChallenges: DailyChallenge[];
+  updateChallengeProgress: (type: string, value: number) => void;
+  claimChallengeReward: (challengeId: string) => void;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -359,6 +373,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Check achievements (deposit event)
     if (walletType === "main") {
       get().checkAndUnlockAchievements({ type: "deposit", value: amount });
+      // Update daily challenges: deposit
+      get().updateChallengeProgress("deposit", amount);
     }
   },
   requestWithdrawal: (amount, upiId, accountName, walletType) => {
@@ -791,6 +807,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         type: "tournament_won",
         value: currentUserWinning.prizeWon,
       });
+      // Update daily challenges: win_matches
+      get().updateChallengeProgress("win_matches", 1);
     }
 
     return { success: true, creditedCount: rankings.length };
@@ -929,12 +947,20 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   // ============ GAMING ADDA MATCHES ============
   joinedMatchIds: [],
-  joinMatch: (matchId) =>
+  joinMatch: (matchId) => {
     set((state) => ({
       joinedMatchIds: state.joinedMatchIds.includes(matchId)
         ? state.joinedMatchIds
         : [...state.joinedMatchIds, matchId],
-    })),
+    }));
+    // Update daily challenges: join_matches + spend (entry fee)
+    get().updateChallengeProgress("join_matches", 1);
+    // Also update spend challenge with entry fee
+    const match = findMatchById(matchId);
+    if (match) {
+      get().updateChallengeProgress("spend", match.match.entryFee);
+    }
+  },
   leaveMatch: (matchId) =>
     set((state) => ({
       joinedMatchIds: state.joinedMatchIds.filter((id) => id !== matchId),
@@ -1043,6 +1069,109 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Play achievement sound if an achievement was unlocked
     if (toastAchievement && typeof window !== "undefined") {
       import("./sounds").then(({ playSound }) => playSound("achievement")).catch(() => {});
+    }
+  },
+
+  // ============ PROFILE CUSTOMIZATION ============
+  profileCustomization: DEFAULT_PROFILE_CUSTOMIZATION,
+  updateProfileCustomization: (data) =>
+    set((state) => ({
+      profileCustomization: { ...state.profileCustomization, ...data },
+    })),
+
+  // ============ DAILY CHALLENGES ============
+  dailyChallenges: DAILY_CHALLENGES,
+  updateChallengeProgress: (type, value) => {
+    const state = get();
+    const updated = state.dailyChallenges.map((c) => {
+      if (c.type !== type || c.status === "claimed") return c;
+      const newProgress = c.type === "deposit" || c.type === "spend"
+        ? c.currentProgress + value // cumulative for currency-based
+        : c.currentProgress + value; // count-based
+      const clamped = Math.min(newProgress, c.target);
+      const completed = clamped >= c.target;
+      return {
+        ...c,
+        currentProgress: clamped,
+        status: completed ? "completed" as const : "in_progress" as const,
+      };
+    });
+
+    // Check if any challenge just completed — push notification
+    const newlyCompleted = updated.filter((c, i) =>
+      c.status === "completed" && state.dailyChallenges[i].status !== "completed"
+    );
+
+    set({
+      dailyChallenges: updated,
+      notifications: newlyCompleted.length > 0
+        ? [
+            ...newlyCompleted.map((c) => ({
+              id: genId("n"),
+              userId: state.user?.id || "u1",
+              type: "system" as const,
+              title: `Challenge Completed: ${c.title} ${c.icon}`,
+              body: `${c.description} — Claim your reward: +${c.rewardXp} XP & ₹${c.rewardBonus} bonus!`,
+              isRead: false,
+              createdAt: new Date().toISOString(),
+              actionLabel: "Claim",
+              actionView: "daily-challenges" as ViewKey,
+              priority: "high" as const,
+            })),
+            ...state.notifications,
+          ]
+        : state.notifications,
+    });
+  },
+  claimChallengeReward: (challengeId) => {
+    const state = get();
+    const challenge = state.dailyChallenges.find((c) => c.id === challengeId);
+    if (!challenge || challenge.status !== "completed") return;
+
+    // Credit bonus to wallet
+    const newTransaction: Transaction = {
+      id: genId("tx"),
+      userId: state.user?.id || "u1",
+      walletId: "w1",
+      type: "bonus",
+      walletType: "bonus",
+      amount: challenge.rewardBonus,
+      balanceBefore: state.wallet.bonusBalance,
+      balanceAfter: state.wallet.bonusBalance + challenge.rewardBonus,
+      status: "success",
+      reference: genReference("TXN_CHALLENGE"),
+      note: `Daily challenge reward: ${challenge.title}`,
+      createdAt: new Date().toISOString(),
+    };
+
+    set({
+      dailyChallenges: state.dailyChallenges.map((c) =>
+        c.id === challengeId ? { ...c, status: "claimed" as const } : c,
+      ),
+      wallet: {
+        ...state.wallet,
+        bonusBalance: state.wallet.bonusBalance + challenge.rewardBonus,
+      },
+      transactions: [newTransaction, ...state.transactions],
+      notifications: [
+        {
+          id: genId("n"),
+          userId: state.user?.id || "u1",
+          type: "wallet" as const,
+          title: "Challenge Reward Claimed! 🎁",
+          body: `₹${challenge.rewardBonus} bonus credited for completing "${challenge.title}". +${challenge.rewardXp} XP also earned!`,
+          isRead: false,
+          createdAt: new Date().toISOString(),
+          actionLabel: "View",
+          actionView: "wallet" as ViewKey,
+        },
+        ...state.notifications,
+      ],
+    });
+
+    // Play coin sound
+    if (typeof window !== "undefined") {
+      import("./sounds").then(({ playSound }) => playSound("coin")).catch(() => {});
     }
   },
 }));

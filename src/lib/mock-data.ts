@@ -10,6 +10,8 @@ import type {
   NotificationItem,
   WithdrawRequest,
   Achievement,
+  ProfileCustomization,
+  DailyChallenge,
 } from "./types";
 
 // ============================================================
@@ -1068,3 +1070,152 @@ export function computeUserLevel(achievements: Achievement[]): {
     progressPercent,
   };
 }
+
+// ============================================================
+// PROFILE CUSTOMIZATION
+// ============================================================
+export const DEFAULT_PROFILE_CUSTOMIZATION: ProfileCustomization = {
+  bio: "Competitive gamer from Mumbai. Free Fire MAX specialist. Always grinding for that #1 spot! 🔥",
+  country: "India",
+  favoriteGames: ["free-fire-max", "bgmi", "ludo-king"],
+  avatarEmoji: "🎮",
+  avatarColor: "#7C3AED",
+  bannerColor: "#7C3AED",
+  socialLinks: {
+    youtube: "https://youtube.com/@arjun_gaming",
+    instagram: "https://instagram.com/arjun_gaming",
+    discord: "arjun_gaming#1234",
+  },
+  gamingId: "ARJUN_FF_MAX",
+  gamingPlatform: "mobile",
+  skillLevel: "pro",
+};
+
+export const AVATAR_EMOJIS = ["🎮", "🔥", "🎯", "🏆", "👑", "⚔️", "🛡️", "🎲", "👾", "🤖", "🐺", "🦅", "🐯", "🐉", "💎", "⚡"];
+export const AVATAR_COLORS = ["#7C3AED", "#FF6B35", "#FFD700", "#E74C3C", "#10B981", "#3B82F6", "#9B59B6", "#F97316"];
+export const BANNER_COLORS = ["#7C3AED", "#FF6B35", "#FFD700", "#E74C3C", "#10B981", "#3B82F6", "#9B59B6", "#1E90FF"];
+export const COUNTRIES = ["India", "Bangladesh", "Pakistan", "Nepal", "Sri Lanka", "Indonesia", "Philippines", "Other"];
+export const SKILL_LEVELS = [
+  { value: "beginner", label: "Beginner", icon: "🌱", color: "#10B981" },
+  { value: "intermediate", label: "Intermediate", icon: "⚡", color: "#3B82F6" },
+  { value: "pro", label: "Pro", icon: "🔥", color: "#F59E0B" },
+  { value: "legend", label: "Legend", icon: "👑", color: "#9B59B6" },
+] as const;
+
+// ============================================================
+// DAILY CHALLENGES / QUESTS
+// ============================================================
+export const DAILY_CHALLENGES: DailyChallenge[] = [
+  {
+    id: "dc-1",
+    title: "First Match of the Day",
+    description: "Join 1 match today",
+    type: "join_matches",
+    target: 1,
+    currentProgress: 0,
+    rewardXp: 50,
+    rewardBonus: 5,
+    status: "not_started",
+    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+    icon: "🎮",
+    color: "#7C3AED",
+  },
+  {
+    id: "dc-2",
+    title: "Match Marathon",
+    description: "Join 3 matches today",
+    type: "join_matches",
+    target: 3,
+    currentProgress: 0,
+    rewardXp: 150,
+    rewardBonus: 20,
+    status: "not_started",
+    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+    icon: "🏃",
+    color: "#F97316",
+  },
+  {
+    id: "dc-3",
+    title: "Sharpshooter",
+    description: "Get 10 kills across all matches today",
+    type: "kill",
+    target: 10,
+    currentProgress: 0,
+    rewardXp: 200,
+    rewardBonus: 30,
+    status: "not_started",
+    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+    icon: "🎯",
+    color: "#EF4444",
+  },
+  {
+    id: "dc-4",
+    title: "Champion's Path",
+    description: "Win 1 match today",
+    type: "win_matches",
+    target: 1,
+    currentProgress: 0,
+    rewardXp: 300,
+    rewardBonus: 50,
+    status: "not_started",
+    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+    icon: "🏆",
+    color: "#F59E0B",
+  },
+  {
+    id: "dc-5",
+    title: "High Roller",
+    description: "Deposit ₹500 or more today",
+    type: "deposit",
+    target: 500,
+    currentProgress: 0,
+    rewardXp: 100,
+    rewardBonus: 15,
+    status: "not_started",
+    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+    icon: "💰",
+    color: "#10B981",
+  },
+  {
+    id: "dc-6",
+    title: "Big Spender",
+    description: "Spend ₹200 on entry fees today",
+    type: "spend",
+    target: 200,
+    currentProgress: 0,
+    rewardXp: 100,
+    rewardBonus: 15,
+    status: "not_started",
+    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+    icon: "💸",
+    color: "#3B82F6",
+  },
+  {
+    id: "dc-7",
+    title: "Social Butterfly",
+    description: "Refer 1 friend today",
+    type: "refer",
+    target: 1,
+    currentProgress: 0,
+    rewardXp: 200,
+    rewardBonus: 50,
+    status: "not_started",
+    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+    icon: "🤝",
+    color: "#9B59B6",
+  },
+  {
+    id: "dc-8",
+    title: "Daily Devotion",
+    description: "Log in 3 days in a row",
+    type: "login_streak",
+    target: 3,
+    currentProgress: 2,
+    rewardXp: 150,
+    rewardBonus: 25,
+    status: "in_progress",
+    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+    icon: "📅",
+    color: "#1E90FF",
+  },
+];

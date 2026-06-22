@@ -366,7 +366,9 @@ export type ViewKey =
   | "achievements"
   | "gaming-adda"
   | "my-matches"
-  | "match-results";
+  | "match-results"
+  | "profile-customize"
+  | "daily-challenges";
 
 export interface NavParams {
   gameSlug?: string;
@@ -419,4 +421,56 @@ export interface GameMatchCard {
   bannerText: string;
   totalMatches: number;
   matches: GameMatch[];
+}
+
+// ============================================================
+// PROFILE CUSTOMIZATION
+// ============================================================
+
+export interface ProfileCustomization {
+  bio: string;
+  country: string;
+  favoriteGames: string[];
+  avatarEmoji: string;
+  avatarColor: string;
+  bannerColor: string;
+  socialLinks: {
+    youtube?: string;
+    instagram?: string;
+    discord?: string;
+    twitter?: string;
+  };
+  gamingId: string;
+  gamingPlatform: "mobile" | "pc" | "both";
+  skillLevel: "beginner" | "intermediate" | "pro" | "legend";
+}
+
+// ============================================================
+// DAILY CHALLENGES / QUESTS
+// ============================================================
+
+export type ChallengeType =
+  | "join_matches"
+  | "win_matches"
+  | "deposit"
+  | "spend"
+  | "kill"
+  | "refer"
+  | "login_streak";
+
+export type ChallengeStatus = "not_started" | "in_progress" | "completed" | "claimed";
+
+export interface DailyChallenge {
+  id: string;
+  title: string;
+  description: string;
+  type: ChallengeType;
+  target: number;
+  currentProgress: number;
+  rewardXp: number;
+  rewardBonus: number; // ₹ bonus credited on claim
+  status: ChallengeStatus;
+  expiresAt: string;
+  icon: string;
+  color: string;
 }

@@ -17,6 +17,7 @@ import {
   Edit3,
   Award,
   TrendingUp,
+  Palette,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { formatCurrency, initials, cn } from "@/lib/utils";
@@ -58,6 +59,13 @@ export function ProfileView() {
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-token bg-overlay text-text-2 transition-colors hover:text-text-1"
           >
             <Edit3 className="h-4 w-4" />
+          </button>
+          <button
+            onClick={() => navigate("profile-customize")}
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-brand/40 bg-brand/10 text-brand transition-colors hover:bg-brand/20"
+            title="Customize Profile"
+          >
+            <Palette className="h-4 w-4" />
           </button>
         </div>
 
@@ -112,6 +120,8 @@ export function ProfileView() {
       {/* Menu */}
       <div className="overflow-hidden rounded-2xl border border-token bg-raised">
         <MenuItem icon={Trophy} label="Achievements & Badges" onClick={() => navigate("achievements")} badge="9/20" />
+        <MenuItem icon={Award} label="Daily Challenges" onClick={() => navigate("daily-challenges")} badge="Quests" />
+        <MenuItem icon={Palette} label="Customize Profile" onClick={() => navigate("profile-customize")} />
         <MenuItem icon={Gamepad2} label="My Matches" onClick={() => navigate("my-matches")} />
         <MenuItem icon={Gift} label="Referrals & Earnings" onClick={() => navigate("referral")} badge="₹50/refer" />
         <MenuItem icon={Bell} label="Notifications" onClick={() => navigate("notifications")} />

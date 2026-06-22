@@ -32,6 +32,8 @@ import { AchievementsView } from "@/components/views/AchievementsView";
 import { GamingAddaView } from "@/components/views/GamingAddaView";
 import { MyMatchesView } from "@/components/views/MyMatchesView";
 import { MatchResultsView } from "@/components/views/MatchResultsView";
+import { ProfileCustomizeView } from "@/components/views/ProfileCustomizeView";
+import { DailyChallengesView } from "@/components/views/DailyChallengesView";
 
 export default function Page() {
   const { currentView, isAuthenticated, joinedMatchIds, pushToast, pushNotification } = useAppStore();
@@ -194,6 +196,10 @@ function CurrentView() {
       return <MyMatchesView />;
     case "match-results":
       return <MatchResultsView />;
+    case "profile-customize":
+      return <ProfileCustomizeView />;
+    case "daily-challenges":
+      return <DailyChallengesView />;
     default:
       return <HomeView />;
   }
