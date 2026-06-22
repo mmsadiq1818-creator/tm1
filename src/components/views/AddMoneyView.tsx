@@ -5,7 +5,7 @@ import { ChevronLeft, Plus, Minus, Wallet, Zap } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { cn, formatCurrency } from "@/lib/utils";
 
-const QUICK_AMOUNTS = [5, 10, 25, 50, 100, 250];
+const QUICK_AMOUNTS = [10, 25, 50, 100, 250, 500];
 
 export function AddMoneyView() {
   const { navigate, pushToast } = useAppStore();
