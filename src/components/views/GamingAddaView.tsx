@@ -21,7 +21,8 @@ import type { GameMatch, GameMatchCard } from "@/lib/types";
 type TabFilter = "all" | "ongoing" | "upcoming";
 
 export function GamingAddaView() {
-  const { navigate, pushToast, wallet, joinMatch, joinedMatchIds } = useAppStore();
+  const { navigate, pushToast, wallet, joinMatch, joinedMatchIds, editableMatchCards } = useAppStore();
+  const cards = editableMatchCards;
   const [tab, setTab] = useState<TabFilter>("all");
 
   const handleJoin = (match: GameMatch, card: GameMatchCard) => {
@@ -55,7 +56,7 @@ export function GamingAddaView() {
         <div className="flex-1">
           <h1 className="text-xl font-bold text-text-1">Tournament Matches</h1>
           <p className="text-[11px] text-text-3">
-            {GAMING_ADDA_CARDS.length} games · {GAMING_ADDA_CARDS.reduce((s, c) => s + c.matches.length, 0)} live matches
+            {cards.length} games · {cards.reduce((s, c) => s + c.matches.length, 0)} live matches
           </p>
         </div>
       </div>
@@ -80,7 +81,7 @@ export function GamingAddaView() {
 
       {/* 3 game cards with matches inside */}
       <div className="space-y-5">
-        {GAMING_ADDA_CARDS.map((card, cardIdx) => (
+        {cards.map((card, cardIdx) => (
           <GameCard
             key={card.id}
             card={card}

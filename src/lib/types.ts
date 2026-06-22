@@ -368,7 +368,8 @@ export type ViewKey =
   | "my-matches"
   | "match-results"
   | "profile-customize"
-  | "daily-challenges";
+  | "daily-challenges"
+  | "admin-match-pricing";
 
 export interface NavParams {
   gameSlug?: string;

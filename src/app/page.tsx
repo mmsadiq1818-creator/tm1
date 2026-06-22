@@ -34,6 +34,7 @@ import { MyMatchesView } from "@/components/views/MyMatchesView";
 import { MatchResultsView } from "@/components/views/MatchResultsView";
 import { ProfileCustomizeView } from "@/components/views/ProfileCustomizeView";
 import { DailyChallengesView } from "@/components/views/DailyChallengesView";
+import { AdminMatchPricingView } from "@/components/views/AdminMatchPricingView";
 
 export default function Page() {
   const { currentView, isAuthenticated, joinedMatchIds, pushToast, pushNotification } = useAppStore();
@@ -200,6 +201,8 @@ function CurrentView() {
       return <ProfileCustomizeView />;
     case "daily-challenges":
       return <DailyChallengesView />;
+    case "admin-match-pricing":
+      return <AdminMatchPricingView />;
     default:
       return <HomeView />;
   }

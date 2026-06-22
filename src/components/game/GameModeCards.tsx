@@ -44,8 +44,9 @@ const MODE_COLORS: Record<string, string> = {
 };
 
 export function GameModeCards() {
-  const { pushToast, wallet, joinMatch, joinedMatchIds, navigate } = useAppStore();
-  const [expandedGame, setExpandedGame] = useState<string | null>(GAMING_ADDA_CARDS[0]?.id || null);
+  const { pushToast, wallet, joinMatch, joinedMatchIds, navigate, editableMatchCards } = useAppStore();
+  const cards = editableMatchCards;
+  const [expandedGame, setExpandedGame] = useState<string | null>(cards[0]?.id || null);
 
   const handleJoin = (match: GameMatch, card: GameMatchCard) => {
     const totalBalance = wallet.mainBalance + wallet.bonusBalance;
@@ -73,7 +74,7 @@ export function GameModeCards() {
         <Gamepad2 className="h-4 w-4 text-brand" />
         <h2 className="text-lg font-bold text-text-1">Tournament Matches</h2>
         <span className="text-[11px] text-text-3 hidden sm:block">
-          {GAMING_ADDA_CARDS.length} games · {GAMING_ADDA_CARDS.reduce((s, c) => s + c.matches.length, 0)} matches
+          {cards.length} games · {cards.reduce((s, c) => s + c.matches.length, 0)} matches
         </span>
         <div className="ml-auto flex items-center gap-2">
           <button
@@ -98,7 +99,7 @@ export function GameModeCards() {
         </div>
       </div>
 
-      {GAMING_ADDA_CARDS.map((card, cardIdx) => (
+      {cards.map((card, cardIdx) => (
         <GameCardWithModes
           key={card.id}
           card={card}

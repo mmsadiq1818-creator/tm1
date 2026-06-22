@@ -67,6 +67,13 @@ export function AdminDashboardView() {
           Webhook Sim
         </button>
         <button
+          onClick={() => navigate("admin-match-pricing")}
+          className="flex items-center gap-1.5 rounded-lg border border-green-500/40 bg-green-500/10 px-3 py-1.5 text-xs font-bold text-green-400 transition-colors hover:bg-green-500/20"
+        >
+          <IndianRupee className="h-3.5 w-3.5" />
+          Match Pricing
+        </button>
+        <button
           onClick={() => navigate("admin-super")}
           className="flex items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/10 px-3 py-1.5 text-xs font-bold text-gold transition-colors hover:bg-gold/20"
         >

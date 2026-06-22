@@ -16,7 +16,6 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { GAMING_ADDA_CARDS } from "@/lib/gaming-adda-data";
 import { cn, formatCurrency } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { RoomCredentials } from "@/components/game/RoomCredentials";
@@ -25,13 +24,13 @@ import { MatchLeaderboard } from "@/components/game/MatchLeaderboard";
 type TabFilter = "all" | "ongoing" | "upcoming";
 
 export function MyMatchesView() {
-  const { navigate, joinedMatchIds, leaveMatch, pushToast } = useAppStore();
+  const { navigate, joinedMatchIds, leaveMatch, pushToast, editableMatchCards } = useAppStore();
   const [tab, setTab] = useState<TabFilter>("all");
 
   // Find all joined matches across all game cards
   const joinedMatches = useMemo(() => {
     const result: { match: GameMatch; card: GameMatchCard }[] = [];
-    GAMING_ADDA_CARDS.forEach((card) => {
+    editableMatchCards.forEach((card) => {
       card.matches.forEach((match) => {
         if (joinedMatchIds.includes(match.id)) {
           result.push({ match, card });
@@ -39,7 +38,7 @@ export function MyMatchesView() {
       });
     });
     return result;
-  }, [joinedMatchIds]);
+  }, [joinedMatchIds, editableMatchCards]);
 
   const filtered = joinedMatches.filter(({ match }) => {
     if (tab === "all") return true;

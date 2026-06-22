@@ -198,8 +198,9 @@ export function getRoomCredentials(match: GameMatch): { roomId: string; roomPass
 }
 
 /** Find a match by ID across all game cards */
-export function findMatchById(matchId: string): { match: GameMatch; card: GameMatchCard } | null {
-  for (const card of GAMING_ADDA_CARDS) {
+export function findMatchById(matchId: string, cards?: GameMatchCard[]): { match: GameMatch; card: GameMatchCard } | null {
+  const searchCards = cards || GAMING_ADDA_CARDS;
+  for (const card of searchCards) {
     const match = card.matches.find((m) => m.id === matchId);
     if (match) return { match, card };
   }

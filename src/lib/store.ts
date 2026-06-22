@@ -46,7 +46,7 @@ import {
   DAILY_CHALLENGES,
 } from "./mock-data";
 import { genId, genReference } from "./utils";
-import { findMatchById } from "./gaming-adda-data";
+import { findMatchById, GAMING_ADDA_CARDS } from "./gaming-adda-data";
 
 interface Toast {
   id: string;
@@ -161,6 +161,10 @@ interface AppState {
   dailyChallenges: DailyChallenge[];
   updateChallengeProgress: (type: string, value: number) => void;
   claimChallengeReward: (challengeId: string) => void;
+
+  // ============ EDITABLE MATCH PRICING (admin) ============
+  editableMatchCards: typeof GAMING_ADDA_CARDS;
+  updateMatchPricing: (matchId: string, entryFee: number, perKill: number, prizePool?: number) => void;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -956,7 +960,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Update daily challenges: join_matches + spend (entry fee)
     get().updateChallengeProgress("join_matches", 1);
     // Also update spend challenge with entry fee
-    const match = findMatchById(matchId);
+    const match = findMatchById(matchId, get().editableMatchCards);
     if (match) {
       get().updateChallengeProgress("spend", match.match.entryFee);
     }
@@ -1174,4 +1178,19 @@ export const useAppStore = create<AppState>((set, get) => ({
       import("./sounds").then(({ playSound }) => playSound("coin")).catch(() => {});
     }
   },
+
+  // ============ EDITABLE MATCH PRICING (admin) ============
+  editableMatchCards: JSON.parse(JSON.stringify(GAMING_ADDA_CARDS)) as typeof GAMING_ADDA_CARDS,
+  updateMatchPricing: (matchId, entryFee, perKill, prizePool) =>
+    set((state) => ({
+      editableMatchCards: state.editableMatchCards.map((card) => ({
+        ...card,
+        matches: card.matches.map((m) => {
+          if (m.id !== matchId) return m;
+          // Auto-calculate prize pool if not provided: entryFee × slots × 0.9
+          const calculatedPrize = prizePool ?? Math.round(entryFee * m.slotsTotal * 0.9);
+          return { ...m, entryFee, perKill, prizePool: calculatedPrize };
+        }),
+      })),
+    })),
 }));

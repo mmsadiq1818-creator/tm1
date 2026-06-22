@@ -21,19 +21,19 @@ import { cn, formatCurrency, initials, relativeTime } from "@/lib/utils";
 import type { MatchLeaderboardEntry, GameMatch, GameMatchCard } from "@/lib/types";
 
 export function MatchResultsView() {
-  const { navigate, navParams, pushToast, joinedMatchIds } = useAppStore();
+  const { navigate, navParams, pushToast, joinedMatchIds, editableMatchCards } = useAppStore();
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(navParams.matchId || null);
 
   // Find the selected match
   const selectedMatch = useMemo(() => {
     if (!selectedMatchId) return null;
-    return findMatchById(selectedMatchId);
-  }, [selectedMatchId]);
+    return findMatchById(selectedMatchId, editableMatchCards);
+  }, [selectedMatchId, editableMatchCards]);
 
   // Find all completed/ongoing matches across all cards
   const completedMatches = useMemo(() => {
     const result: { match: GameMatch; card: GameMatchCard }[] = [];
-    GAMING_ADDA_CARDS.forEach((card) => {
+    editableMatchCards.forEach((card) => {
       card.matches.forEach((match) => {
         if (match.status === "ongoing" || match.status === "completed") {
           result.push({ match, card });
@@ -41,7 +41,7 @@ export function MatchResultsView() {
       });
     });
     return result;
-  }, []);
+  }, [editableMatchCards]);
 
   // If a specific match is selected, show its results
   if (selectedMatch && selectedMatch.match) {
