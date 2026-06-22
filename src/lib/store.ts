@@ -8,6 +8,7 @@ import type {
   Transaction,
   User,
   Wallet,
+  WalletType,
   ViewKey,
   NavParams,
   WithdrawRequest,
@@ -120,6 +121,13 @@ interface AppState {
   unbanUser: (userId: string) => void;
   freezeUserWallet: (userId: string) => void;
   unfreezeUserWallet: (userId: string) => void;
+  adminAdjustWallet: (params: {
+    userId: string;
+    walletType: WalletType;
+    action: "credit" | "debit";
+    amount: number;
+    note?: string;
+  }) => { success: boolean; error?: string; newBalance?: number };
   createTournament: (data: Partial<Tournament>) => void;
   cancelTournament: (tournamentId: string, reason: string) => void;
   declareTournamentResults: (tournamentId: string, rankings: { userId: string; userName: string; rank: number; prizeWon: number }[]) => { success: boolean; error?: string; creditedCount?: number };
@@ -657,6 +665,80 @@ export const useAppStore = create<AppState>((set, get) => ({
         u.id === userId ? { ...u, isFrozen: false } : u,
       ),
     })),
+  adminAdjustWallet: ({ userId, walletType, action, amount, note }) => {
+    const state = get();
+    const user = state.adminUsers.find((u) => u.id === userId);
+    if (!user) return { success: false, error: "User not found" };
+    if (user.isFrozen && action === "credit") {
+      return { success: false, error: "Cannot credit to a frozen wallet" };
+    }
+    if (amount <= 0) return { success: false, error: "Amount must be greater than 0" };
+
+    const currentBalance =
+      walletType === "main" ? user.mainBalance
+      : walletType === "bonus" ? (user.bonusBalance || 0)
+      : user.winningBalance;
+
+    let newBalance: number;
+    if (action === "credit") {
+      newBalance = currentBalance + amount;
+    } else {
+      // debit
+      if (currentBalance < amount) {
+        return { success: false, error: `Insufficient balance (current: ₹${currentBalance})` };
+      }
+      newBalance = currentBalance - amount;
+    }
+
+    const txId = genId("tx");
+    const ref = genReference(action === "credit" ? "AC" : "AD");
+    const now = new Date().toISOString();
+    const adminName = "Super Admin";
+
+    const newTx: Transaction = {
+      id: txId,
+      userId,
+      walletId: `w-${userId}-${walletType}`,
+      type: action === "credit" ? "admin_credit" : "admin_debit",
+      walletType,
+      amount: action === "credit" ? amount : -amount,
+      balanceBefore: currentBalance,
+      balanceAfter: newBalance,
+      status: "success",
+      reference: ref,
+      note: note || (action === "credit" ? "Admin credit" : "Admin debit"),
+      createdAt: now,
+    };
+
+    const auditLog: AuditLogEntry = {
+      id: genId("audit"),
+      adminId: "admin-1",
+      adminName,
+      action: action === "credit" ? "WALLET_CREDIT" : "WALLET_DEBIT",
+      entity: "UserWallet",
+      entityId: userId,
+      summary: `${action === "credit" ? "Credited" : "Debited"} ₹${amount} ${action === "credit" ? "to" : "from"} ${user.name}'s ${walletType} wallet (₹${currentBalance} → ₹${newBalance})${note ? ` — ${note}` : ""}`,
+      ip: "192.168.1.1",
+      createdAt: now,
+    };
+
+    set((s) => ({
+      adminUsers: s.adminUsers.map((u) =>
+        u.id === userId
+          ? {
+              ...u,
+              mainBalance: walletType === "main" ? newBalance : u.mainBalance,
+              bonusBalance: walletType === "bonus" ? newBalance : (u.bonusBalance || 0),
+              winningBalance: walletType === "winning" ? newBalance : u.winningBalance,
+            }
+          : u,
+      ),
+      transactions: [newTx, ...s.transactions],
+      auditLogs: [auditLog, ...s.auditLogs],
+    }));
+
+    return { success: true, newBalance };
+  },
   createTournament: (data) =>
     set((state) => {
       const game = state.games.find((g) => g.slug === data.gameSlug) || state.games[0];

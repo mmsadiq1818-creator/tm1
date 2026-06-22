@@ -957,7 +957,7 @@ function UsersTab() {
 // WALLETS TAB — Credit/Debit user wallets
 // ============================================================
 function WalletsTab() {
-  const { adminUsers, pushToast, freezeUserWallet, unfreezeUserWallet, transactions } = useAppStore();
+  const { adminUsers, pushToast, freezeUserWallet, unfreezeUserWallet, transactions, adminAdjustWallet } = useAppStore();
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
   const [walletType, setWalletType] = useState<"main" | "bonus" | "winning">("winning");
@@ -976,15 +976,35 @@ function WalletsTab() {
       pushToast({ title: "Select a user first", variant: "destructive" });
       return;
     }
-    const sign = action === "credit" ? "+" : "-";
+    if (!selectedUser) {
+      pushToast({ title: "User not found", variant: "destructive" });
+      return;
+    }
+    if (selectedUser.isFrozen && action === "credit") {
+      pushToast({ title: "Cannot credit frozen wallet", description: "Unfreeze the wallet first", variant: "destructive" });
+      return;
+    }
+
+    const result = adminAdjustWallet({
+      userId: selectedUserId,
+      walletType,
+      action,
+      amount: amt,
+      note: note.trim() || undefined,
+    });
+
+    if (!result.success) {
+      pushToast({ title: `${action === "credit" ? "Credit" : "Debit"} failed`, description: result.error, variant: "destructive" });
+      return;
+    }
+
     pushToast({
       title: `Wallet ${action === "credit" ? "Credited" : "Debited"} ✓`,
-      description: `${sign}₹${amt} to ${selectedUser?.name}'s ${walletType} wallet${note ? ` — ${note}` : ""}`,
+      description: `${action === "credit" ? "+" : "-"}₹${amt} ${action === "credit" ? "→" : "←"} ${selectedUser.name}'s ${walletType} · New balance: ₹${result.newBalance}${note ? ` — ${note}` : ""}`,
       variant: action === "credit" ? "success" : "warning",
     });
     setAmount("");
     setNote("");
-    setSelectedUserId(null);
   };
 
   const totalMain = adminUsers.reduce((s, u) => s + u.mainBalance, 0);
