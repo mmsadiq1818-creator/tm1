@@ -21,7 +21,7 @@ import type { GameMatch, GameMatchCard } from "@/lib/types";
 type TabFilter = "all" | "ongoing" | "upcoming";
 
 export function GamingAddaView() {
-  const { navigate, pushToast, wallet, joinTournament, joinedTournamentIds } = useAppStore();
+  const { navigate, pushToast, wallet, joinMatch, joinedMatchIds } = useAppStore();
   const [tab, setTab] = useState<TabFilter>("all");
 
   const handleJoin = (match: GameMatch, card: GameMatchCard) => {
@@ -34,6 +34,7 @@ export function GamingAddaView() {
       });
       return;
     }
+    joinMatch(match.id);
     pushToast({
       title: `Joined ${match.title} ✓`,
       description: `${card.gameName} · ${match.mode} · ${match.map} · Entry ₹${match.entryFee} · Prize pool ₹${match.prizePool}`,
@@ -196,8 +197,8 @@ function MatchRow({
   onJoin: () => void;
   delay: number;
 }) {
-  const { joinedTournamentIds } = useAppStore();
-  const isJoined = joinedTournamentIds.includes(match.id);
+  const { joinedMatchIds } = useAppStore();
+  const isJoined = joinedMatchIds.includes(match.id);
   const fillPercent = (match.slotsFilled / match.slotsTotal) * 100;
   const schedule = new Date(match.startTime);
   const dateStr = schedule.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });

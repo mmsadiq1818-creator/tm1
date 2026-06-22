@@ -29,6 +29,7 @@ import { SuperAdminView } from "@/components/views/SuperAdminView";
 import { WebhookSimulatorView } from "@/components/views/WebhookSimulatorView";
 import { AchievementsView } from "@/components/views/AchievementsView";
 import { GamingAddaView } from "@/components/views/GamingAddaView";
+import { MyMatchesView } from "@/components/views/MyMatchesView";
 
 export default function Page() {
   const { currentView, isAuthenticated } = useAppStore();
@@ -147,6 +148,8 @@ function CurrentView() {
       return <AchievementsView />;
     case "gaming-adda":
       return <GamingAddaView />;
+    case "my-matches":
+      return <MyMatchesView />;
     default:
       return <HomeView />;
   }

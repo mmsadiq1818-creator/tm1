@@ -133,6 +133,11 @@ interface AppState {
   recordSlotUpdate: (tournamentId: string, current: number, max: number) => void;
   simulateSlotJoin: () => void;
 
+  // ============ GAMING ADDA MATCHES ============
+  joinedMatchIds: string[];
+  joinMatch: (matchId: string) => void;
+  leaveMatch: (matchId: string) => void;
+
   // ============ ACHIEVEMENTS ============
   achievements: Achievement[];
   unlockedAchievementToast: Achievement | null;
@@ -903,6 +908,19 @@ export const useAppStore = create<AppState>((set, get) => ({
       },
     });
   },
+
+  // ============ GAMING ADDA MATCHES ============
+  joinedMatchIds: [],
+  joinMatch: (matchId) =>
+    set((state) => ({
+      joinedMatchIds: state.joinedMatchIds.includes(matchId)
+        ? state.joinedMatchIds
+        : [...state.joinedMatchIds, matchId],
+    })),
+  leaveMatch: (matchId) =>
+    set((state) => ({
+      joinedMatchIds: state.joinedMatchIds.filter((id) => id !== matchId),
+    })),
 
   // ============ ACHIEVEMENTS ============
   achievements: ACHIEVEMENTS,

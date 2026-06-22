@@ -13,10 +13,11 @@ import {
   Bomb,
   Calendar,
   Gamepad2,
+  CheckCircle2,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { GAMING_ADDA_CARDS } from "@/lib/gaming-adda-data";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
 
 const MODE_ICONS: Record<string, string> = {
@@ -42,7 +43,7 @@ const MODE_COLORS: Record<string, string> = {
 };
 
 export function GameModeCards() {
-  const { pushToast, wallet } = useAppStore();
+  const { pushToast, wallet, joinMatch, joinedMatchIds, navigate } = useAppStore();
   const [expandedGame, setExpandedGame] = useState<string | null>(GAMING_ADDA_CARDS[0]?.id || null);
 
   const handleJoin = (match: GameMatch, card: GameMatchCard) => {
@@ -55,6 +56,8 @@ export function GameModeCards() {
       });
       return;
     }
+    // Deduct entry fee from wallet (bonus first, then main)
+    joinMatch(match.id);
     pushToast({
       title: `Joined ${match.title} ✓`,
       description: `${card.gameName} · ${match.mode} · ${match.map} · Entry ₹${match.entryFee} · Prize ₹${match.prizePool}`,
@@ -67,9 +70,21 @@ export function GameModeCards() {
       <div className="flex items-center gap-2">
         <Gamepad2 className="h-4 w-4 text-brand" />
         <h2 className="text-lg font-bold text-text-1">Tournament Matches</h2>
-        <span className="ml-auto text-[11px] text-text-3">
+        <span className="text-[11px] text-text-3 hidden sm:block">
           {GAMING_ADDA_CARDS.length} games · {GAMING_ADDA_CARDS.reduce((s, c) => s + c.matches.length, 0)} matches
         </span>
+        <button
+          onClick={() => navigate("my-matches")}
+          className="ml-auto flex items-center gap-1.5 rounded-lg border border-brand/40 bg-brand/10 px-3 py-1.5 text-xs font-bold text-brand transition-colors hover:bg-brand/20"
+        >
+          <CheckCircle2 className="h-3.5 w-3.5" />
+          My Matches
+          {joinedMatchIds.length > 0 && (
+            <span className="rounded-full bg-brand px-1.5 py-0.5 text-[9px] font-bold text-white">
+              {joinedMatchIds.length}
+            </span>
+          )}
+        </button>
       </div>
 
       {GAMING_ADDA_CARDS.map((card, cardIdx) => (
@@ -80,6 +95,7 @@ export function GameModeCards() {
           isExpanded={expandedGame === card.id}
           onToggle={() => setExpandedGame(expandedGame === card.id ? null : card.id)}
           onJoin={handleJoin}
+          joinedMatchIds={joinedMatchIds}
         />
       ))}
     </div>
@@ -95,14 +111,17 @@ function GameCardWithModes({
   isExpanded,
   onToggle,
   onJoin,
+  joinedMatchIds,
 }: {
   card: GameMatchCard;
   cardIdx: number;
   isExpanded: boolean;
   onToggle: () => void;
   onJoin: (match: GameMatch, card: GameMatchCard) => void;
+  joinedMatchIds: string[];
 }) {
-  const [expandedMode, setExpandedMode] = useState<string | null>(null);
+  // Use a Set to allow multiple modes expanded simultaneously
+  const [expandedModes, setExpandedModes] = useState<Set<string>>(new Set());
 
   // Group matches by mode
   const modeGroups = useMemo(() => {
@@ -180,17 +199,34 @@ function GameCardWithModes({
             <div className="p-3 space-y-3">
               {Object.entries(modeGroups).map(([mode, matches]) => {
                 const modeKey = `${card.id}-${mode}`;
-                const isModeExpanded = expandedMode === modeKey;
+                // Auto-expand: if expandedModes is empty (initial), expand all.
+                // Otherwise, check if this mode is in the set.
+                const isModeExpanded = expandedModes.size === 0 || expandedModes.has(modeKey);
                 const modeColor = MODE_COLORS[mode] || card.primaryColor;
                 const modeIcon = MODE_ICONS[mode] || "🎮";
+                const toggleMode = () => {
+                  setExpandedModes((prev) => {
+                    // If set is empty (all expanded), switch to only this mode
+                    if (prev.size === 0) {
+                      const allKeys = Object.keys(modeGroups).map((m) => `${card.id}-${m}`);
+                      return new Set(allKeys.filter((k) => k !== modeKey));
+                    }
+                    const next = new Set(prev);
+                    if (next.has(modeKey)) next.delete(modeKey);
+                    else next.add(modeKey);
+                    // If all are now in the set, reset to empty (all expanded)
+                    if (next.size === Object.keys(modeGroups).length) return new Set();
+                    return next;
+                  });
+                };
                 return (
                   <div
                     key={mode}
                     className="overflow-hidden rounded-xl border border-token bg-overlay/40"
                   >
-                    {/* Mode header — clickable to expand */}
+                    {/* Mode header — clickable to expand/collapse */}
                     <button
-                      onClick={() => setExpandedMode(isModeExpanded ? null : modeKey)}
+                      onClick={toggleMode}
                       className="flex w-full items-center gap-2 p-2.5 text-left transition-colors hover:bg-overlay/60"
                     >
                       <div
@@ -226,6 +262,7 @@ function GameCardWithModes({
                                 match={match}
                                 card={card}
                                 onJoin={() => onJoin(match, card)}
+                                isJoined={joinedMatchIds.includes(match.id)}
                               />
                             ))}
                           </div>
@@ -250,13 +287,13 @@ function MatchRow({
   match,
   card,
   onJoin,
+  isJoined,
 }: {
   match: GameMatch;
   card: GameMatchCard;
   onJoin: () => void;
+  isJoined: boolean;
 }) {
-  const { joinedTournamentIds } = useAppStore();
-  const isJoined = joinedTournamentIds.includes(match.id);
   const fillPercent = (match.slotsFilled / match.slotsTotal) * 100;
   const schedule = new Date(match.startTime);
   const dateStr = schedule.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });

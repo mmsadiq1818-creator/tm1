@@ -364,7 +364,8 @@ export type ViewKey =
   | "admin-super"
   | "admin-webhook"
   | "achievements"
-  | "gaming-adda";
+  | "gaming-adda"
+  | "my-matches";
 
 export interface NavParams {
   gameSlug?: string;

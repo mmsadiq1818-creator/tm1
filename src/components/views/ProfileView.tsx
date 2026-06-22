@@ -13,6 +13,7 @@ import {
   Bell,
   HelpCircle,
   LogOut,
+  Gamepad2,
   Edit3,
   Award,
   TrendingUp,
@@ -111,6 +112,7 @@ export function ProfileView() {
       {/* Menu */}
       <div className="overflow-hidden rounded-2xl border border-token bg-raised">
         <MenuItem icon={Trophy} label="Achievements & Badges" onClick={() => navigate("achievements")} badge="9/20" />
+        <MenuItem icon={Gamepad2} label="My Matches" onClick={() => navigate("my-matches")} />
         <MenuItem icon={Gift} label="Referrals & Earnings" onClick={() => navigate("referral")} badge="₹50/refer" />
         <MenuItem icon={Bell} label="Notifications" onClick={() => navigate("notifications")} />
         <MenuItem icon={Shield} label="KYC Verification" onClick={() => pushToast({ title: "KYC already approved ✓", variant: "success" })} badge={user.kycStatus} />
