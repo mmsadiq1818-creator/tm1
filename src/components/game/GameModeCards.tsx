@@ -20,6 +20,7 @@ import { GAMING_ADDA_CARDS } from "@/lib/gaming-adda-data";
 import { cn } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { playSound } from "@/lib/sounds";
+import { SubmitKillsButton } from "./SubmitKillsButton";
 
 const MODE_ICONS: Record<string, string> = {
   Solo: "🎯",
@@ -423,6 +424,9 @@ function MatchRow({
           )}
         </button>
       </div>
+
+      {/* Submit Kills button — only visible to joined users on ongoing/completed matches with perKill > 0 */}
+      <SubmitKillsButton match={match} card={card} variant="compact" />
     </motion.div>
   );
 }
