@@ -165,6 +165,8 @@ interface AppState {
   // ============ EDITABLE MATCH PRICING (admin) ============
   editableMatchCards: typeof GAMING_ADDA_CARDS;
   updateMatchPricing: (matchId: string, entryFee: number, perKill: number, prizePool?: number) => void;
+  createNewMatch: (cardId: string, data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string }) => void;
+  deleteMatch: (matchId: string) => void;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -1187,10 +1189,47 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...card,
         matches: card.matches.map((m) => {
           if (m.id !== matchId) return m;
-          // Auto-calculate prize pool if not provided: entryFee × slots × 0.9
           const calculatedPrize = prizePool ?? Math.round(entryFee * m.slotsTotal * 0.9);
           return { ...m, entryFee, perKill, prizePool: calculatedPrize };
         }),
       })),
     })),
+  createNewMatch: (cardId, data) => {
+    const state = get();
+    const matchNumber = Math.floor(Math.random() * 9000 + 1000);
+    const newMatchId = `admin-${Date.now().toString(36)}`;
+    const prizePool = Math.round(data.entryFee * data.slotsTotal * 0.9);
+    const newMatch = {
+      id: newMatchId,
+      matchNumber,
+      title: `Match #${matchNumber}`,
+      mode: data.mode as any,
+      map: data.map,
+      entryFee: data.entryFee,
+      prizePool,
+      perKill: data.perKill,
+      slotsFilled: 0,
+      slotsTotal: data.slotsTotal,
+      startTime: data.startTime,
+      status: "upcoming" as const,
+    };
+    set({
+      editableMatchCards: state.editableMatchCards.map((card) =>
+        card.id === cardId
+          ? { ...card, matches: [...card.matches, newMatch], totalMatches: card.matches.length + 1 }
+          : card,
+      ),
+    });
+  },
+  deleteMatch: (matchId) => {
+    const state = get();
+    set({
+      editableMatchCards: state.editableMatchCards.map((card) => ({
+        ...card,
+        matches: card.matches.filter((m) => m.id !== matchId),
+        totalMatches: card.matches.filter((m) => m.id !== matchId).length,
+      })),
+      joinedMatchIds: state.joinedMatchIds.filter((id) => id !== matchId),
+    });
+  },
 }));

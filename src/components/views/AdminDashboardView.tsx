@@ -473,6 +473,7 @@ function TournamentsTab() {
     name: "",
     gameSlug: "free-fire-max",
     entryFee: 50,
+    perKill: 2,
     maxParticipants: 50,
     type: "single_elimination" as const,
   });
@@ -534,6 +535,17 @@ function TournamentsTab() {
                 type="number"
                 value={newT.entryFee}
                 onChange={(e) => setNewT({ ...newT, entryFee: parseInt(e.target.value) || 0 })}
+                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] uppercase tracking-wide text-text-3">Per Kill ₹</label>
+              <input
+                type="number"
+                value={newT.perKill}
+                onChange={(e) => setNewT({ ...newT, perKill: parseFloat(e.target.value) || 0 })}
+                step="0.25"
+                min="0"
                 className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
               />
             </div>
