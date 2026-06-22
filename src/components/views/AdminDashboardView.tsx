@@ -21,6 +21,7 @@ import {
   Activity,
   IndianRupee,
   Crown,
+  Lock,
 } from "lucide-react";
 import {
   LineChart,
@@ -37,6 +38,7 @@ import { useAppStore } from "@/lib/store";
 import { Header } from "./AddMoneyView";
 import { formatCurrency, formatCurrencyCompact, relativeTime, bannerTypeMeta, cn } from "@/lib/utils";
 import type { BannerType, TargetScreen } from "@/lib/types";
+import { ResultsDeclarationModal } from "@/components/tournament/ResultsDeclarationModal";
 
 type AdminTab = "dashboard" | "banners" | "tournaments" | "users" | "withdrawals";
 
@@ -57,6 +59,13 @@ export function AdminDashboardView() {
           <h1 className="text-xl font-bold text-text-1">Admin Dashboard</h1>
           <p className="text-[11px] text-text-3">Manage platform operations</p>
         </div>
+        <button
+          onClick={() => navigate("admin-webhook")}
+          className="flex items-center gap-1.5 rounded-lg border border-orange-500/40 bg-orange-500/10 px-3 py-1.5 text-xs font-bold text-orange-400 transition-colors hover:bg-orange-500/20"
+        >
+          <Lock className="h-3.5 w-3.5" />
+          Webhook Sim
+        </button>
         <button
           onClick={() => navigate("admin-super")}
           className="flex items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/10 px-3 py-1.5 text-xs font-bold text-gold transition-colors hover:bg-gold/20"
@@ -452,6 +461,7 @@ function BannersTab() {
 function TournamentsTab() {
   const { tournaments, navigate, cancelTournament, pushToast, createTournament } = useAppStore();
   const [showCreate, setShowCreate] = useState(false);
+  const [declareTournamentId, setDeclareTournamentId] = useState<string | null>(null);
   const [newT, setNewT] = useState({
     name: "",
     gameSlug: "pubg-mobile",
@@ -589,6 +599,15 @@ function TournamentsTab() {
               >
                 View
               </button>
+              {(t.status === "live" || t.status === "registration_closed") && (
+                <button
+                  onClick={() => setDeclareTournamentId(t.id)}
+                  className="flex items-center gap-1 rounded-md bg-gold/15 px-3 py-1 text-[11px] font-semibold text-gold hover:bg-gold/25"
+                >
+                  <Trophy className="h-3 w-3" />
+                  Declare Results
+                </button>
+              )}
               {t.status === "registration_open" && (
                 <button
                   onClick={() => {
@@ -607,6 +626,14 @@ function TournamentsTab() {
           </div>
         ))}
       </div>
+
+      {/* Results declaration modal */}
+      {declareTournamentId && (
+        <ResultsDeclarationModal
+          tournamentId={declareTournamentId}
+          onClose={() => setDeclareTournamentId(null)}
+        />
+      )}
     </div>
   );
 }

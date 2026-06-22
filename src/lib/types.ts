@@ -324,7 +324,8 @@ export type ViewKey =
   | "admin-tournaments"
   | "admin-users"
   | "admin-withdrawals"
-  | "admin-super";
+  | "admin-super"
+  | "admin-webhook";
 
 export interface NavParams {
   gameSlug?: string;

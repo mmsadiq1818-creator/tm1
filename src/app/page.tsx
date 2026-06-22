@@ -25,6 +25,7 @@ import { SettingsView, ProfileEditView } from "@/components/views/SettingsView";
 import { AdminDashboardView } from "@/components/views/AdminDashboardView";
 import { BracketView } from "@/components/tournament/BracketView";
 import { SuperAdminView } from "@/components/views/SuperAdminView";
+import { WebhookSimulatorView } from "@/components/views/WebhookSimulatorView";
 
 export default function Page() {
   const { currentView, isAuthenticated } = useAppStore();
@@ -136,6 +137,8 @@ function CurrentView() {
       return <AdminDashboardView />;
     case "admin-super":
       return <SuperAdminView />;
+    case "admin-webhook":
+      return <WebhookSimulatorView />;
     default:
       return <HomeView />;
   }

@@ -6,6 +6,7 @@ import { Send, MessageCircle, Users, Radio } from "lucide-react";
 import { useTournamentChat, useSocket } from "@/lib/useSocket";
 import { useAppStore } from "@/lib/store";
 import { relativeTime, cn, initials } from "@/lib/utils";
+import { EmojiPicker } from "./EmojiPicker";
 
 export function TournamentChat({ tournamentId }: { tournamentId: string }) {
   const { user } = useAppStore();
@@ -15,6 +16,7 @@ export function TournamentChat({ tournamentId }: { tournamentId: string }) {
   const [collapsed, setCollapsed] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   // Auto-scroll to bottom when new messages arrive (only if user is near bottom)
   useEffect(() => {
@@ -25,6 +27,14 @@ export function TournamentChat({ tournamentId }: { tournamentId: string }) {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
   }, [messages.length]);
+
+  // Auto-resize textarea
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 120) + "px";
+  }, [input]);
 
   const handleSend = () => {
     if (!input.trim() || !user) return;
@@ -41,6 +51,24 @@ export function TournamentChat({ tournamentId }: { tournamentId: string }) {
       e.preventDefault();
       handleSend();
     }
+  };
+
+  const handleEmojiPick = (emoji: string) => {
+    const el = inputRef.current;
+    if (!el) {
+      setInput((prev) => prev + emoji);
+      return;
+    }
+    // Insert at cursor position
+    const start = el.selectionStart ?? input.length;
+    const end = el.selectionEnd ?? input.length;
+    const newText = input.slice(0, start) + emoji + input.slice(end);
+    setInput(newText);
+    // Move cursor after emoji (in next tick)
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
   };
 
   return (
@@ -108,15 +136,19 @@ export function TournamentChat({ tournamentId }: { tournamentId: string }) {
 
             {/* Composer */}
             <div className="border-t border-token p-2">
-              <div className="flex items-center gap-2">
-                <input
+              <div className="flex items-end gap-2">
+                <EmojiPicker onPick={handleEmojiPick} />
+                <textarea
+                  ref={inputRef}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={isConnected ? "Type a message..." : "Connecting..."}
                   disabled={!isConnected}
                   maxLength={500}
-                  className="flex-1 rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none disabled:opacity-50"
+                  rows={1}
+                  className="flex-1 resize-none rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none disabled:opacity-50"
+                  style={{ minHeight: 36, maxHeight: 120 }}
                 />
                 <button
                   onClick={handleSend}
@@ -128,7 +160,7 @@ export function TournamentChat({ tournamentId }: { tournamentId: string }) {
                 </button>
               </div>
               <p className="mt-1.5 px-1 text-[10px] text-text-3">
-                Be respectful · No spam · Press Enter to send
+                Be respectful · No spam · Enter to send · Shift+Enter for newline · {input.length}/500
               </p>
             </div>
           </motion.div>

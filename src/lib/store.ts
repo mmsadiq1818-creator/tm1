@@ -112,6 +112,7 @@ interface AppState {
   unbanUser: (userId: string) => void;
   createTournament: (data: Partial<Tournament>) => void;
   cancelTournament: (tournamentId: string, reason: string) => void;
+  declareTournamentResults: (tournamentId: string, rankings: { userId: string; userName: string; rank: number; prizeWon: number }[]) => { success: boolean; error?: string; creditedCount?: number };
 
   // ============ SUPER ADMIN ============
   fraudAlerts: FraudAlert[];
@@ -614,6 +615,114 @@ export const useAppStore = create<AppState>((set, get) => ({
         activeTournaments: Math.max(0, state.adminMetrics.activeTournaments - 1),
       },
     })),
+  declareTournamentResults: (tournamentId, rankings) => {
+    const state = get();
+    const tournament = state.tournaments.find((t) => t.id === tournamentId);
+    if (!tournament) return { success: false, error: "Tournament not found" };
+    if (tournament.status === "completed")
+      return { success: false, error: "Results already declared" };
+    if (tournament.status === "cancelled")
+      return { success: false, error: "Cannot declare results for cancelled tournament" };
+    if (rankings.length === 0)
+      return { success: false, error: "Select at least one winner" };
+
+    // Validate rankings: ranks should be 1, 2, 3, ... no duplicates
+    const ranks = rankings.map((r) => r.rank);
+    const uniqueRanks = new Set(ranks);
+    if (uniqueRanks.size !== ranks.length)
+      return { success: false, error: "Duplicate ranks detected" };
+
+    // Validate prize amounts against tournament prize distribution
+    for (const r of rankings) {
+      const tier = tournament.prizeDistribution.find((p) => p.rank === r.rank);
+      if (!tier) return { success: false, error: `No prize tier for rank ${r.rank}` };
+      if (r.prizeWon !== tier.amount)
+        return { success: false, error: `Prize for rank ${r.rank} should be ${tier.amount}` };
+    }
+
+    // Simulate atomic MongoDB session: credit all winners
+    // If any one fails, the whole transaction would roll back.
+    // Here we just apply all credits + create transactions + audit log in one set() call.
+    const newTransactions = rankings.map((r) => {
+      // Find wallet balance for this user (mock — for current user we use real state, others use mock balances)
+      const isCurrentUser = r.userId === state.user?.id;
+      const balanceBefore = isCurrentUser ? state.wallet.winningBalance : Math.floor(Math.random() * 5000);
+      return {
+        id: genId("tx"),
+        userId: r.userId,
+        walletId: `w-${r.userId}`,
+        type: "prize" as const,
+        walletType: "winning" as const,
+        amount: r.prizeWon,
+        balanceBefore,
+        balanceAfter: balanceBefore + r.prizeWon,
+        status: "success" as const,
+        reference: genReference("TXN_PRIZE"),
+        tournamentId,
+        tournamentName: tournament.name,
+        note: `Won Rank #${r.rank} in ${tournament.name}`,
+        createdAt: new Date().toISOString(),
+      };
+    });
+
+    // Update wallet if current user is among winners
+    const currentUserWinning = rankings.find((r) => r.userId === state.user?.id);
+    const newWinningBalance = currentUserWinning
+      ? state.wallet.winningBalance + currentUserWinning.prizeWon
+      : state.wallet.winningBalance;
+    const newTotalWon = currentUserWinning
+      ? state.wallet.totalWon + currentUserWinning.prizeWon
+      : state.wallet.totalWon;
+
+    set({
+      tournaments: state.tournaments.map((t) =>
+        t.id === tournamentId ? { ...t, status: "completed" as const } : t,
+      ),
+      transactions: [...newTransactions, ...state.transactions],
+      wallet: currentUserWinning
+        ? {
+            ...state.wallet,
+            winningBalance: newWinningBalance,
+            totalWon: newTotalWon,
+          }
+        : state.wallet,
+      adminMetrics: {
+        ...state.adminMetrics,
+        activeTournaments: Math.max(0, state.adminMetrics.activeTournaments - 1),
+        completedTournaments: state.adminMetrics.completedTournaments + 1,
+      },
+      auditLogs: [
+        {
+          id: genId("al"),
+          adminId: "a1",
+          adminName: "TournamentHub Admin",
+          action: "DECLARE_RESULTS",
+          entity: "Tournament",
+          entityId: tournamentId,
+          summary: `Declared results for ${tournament.name}: ${rankings.length} winners credited · Total prizes: ₹${rankings.reduce((s, r) => s + r.prizeWon, 0)}`,
+          ip: "13.232.45.12",
+          createdAt: new Date().toISOString(),
+        },
+        ...state.auditLogs,
+      ],
+      notifications: currentUserWinning
+        ? [
+            {
+              id: genId("n"),
+              userId: state.user!.id,
+              type: "wallet" as const,
+              title: "Prize Credited! 🏆",
+              body: `₹${currentUserWinning.prizeWon} added to your Winning Wallet for Rank #${currentUserWinning.rank} in ${tournament.name}.`,
+              isRead: false,
+              createdAt: new Date().toISOString(),
+            },
+            ...state.notifications,
+          ]
+        : state.notifications,
+    });
+
+    return { success: true, creditedCount: rankings.length };
+  },
 
   // ============ SUPER ADMIN ============
   fraudAlerts: FRAUD_ALERTS,
