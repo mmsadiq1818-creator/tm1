@@ -19,6 +19,7 @@ import type {
   Achievement,
   ProfileCustomization,
   DailyChallenge,
+  KillSubmission,
 } from "./types";
 import {
   ADMIN_METRICS,
@@ -131,6 +132,22 @@ interface AppState {
   createTournament: (data: Partial<Tournament>) => void;
   cancelTournament: (tournamentId: string, reason: string) => void;
   declareTournamentResults: (tournamentId: string, rankings: { userId: string; userName: string; rank: number; prizeWon: number }[]) => { success: boolean; error?: string; creditedCount?: number };
+
+  // ============ PER-KILL REWARD SUBMISSIONS ============
+  killSubmissions: KillSubmission[];
+  /** User submits their kill count + screenshot for a joined match */
+  submitKillSubmission: (params: {
+    matchId: string;
+    kills: number;
+    imagePreview: string;
+    imageName?: string;
+  }) => { success: boolean; error?: string; submissionId?: string };
+  /** Admin approves — auto-credits kills × perKillRate to user's winning wallet */
+  approveKillSubmission: (submissionId: string, adminNote?: string) => { success: boolean; error?: string; newBalance?: number };
+  /** Admin rejects — no credit issued, marked with note */
+  rejectKillSubmission: (submissionId: string, adminNote?: string) => { success: boolean; error?: string };
+  /** Bulk approve all pending submissions for a match */
+  bulkApproveByMatch: (matchId: string) => { success: boolean; approvedCount?: number; totalCredited?: number; error?: string };
 
   // ============ SUPER ADMIN ============
   fraudAlerts: FraudAlert[];
@@ -609,6 +626,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   leaderboard: GLOBAL_LEADERBOARD,
   completedWinners: COMPLETED_WINNERS,
   quickAlertPresets: QUICK_ALERT_PRESETS,
+  killSubmissions: [] as KillSubmission[],
 
   // ============ ADMIN ACTIONS ============
   approveWithdrawal: (id) =>
@@ -934,6 +952,140 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     return { success: true, creditedCount: rankings.length };
+  },
+
+  // ============ PER-KILL REWARD SUBMISSIONS ============
+  submitKillSubmission: ({ matchId, kills, imagePreview, imageName }) => {
+    const state = get();
+    if (!state.user) return { success: false, error: "Not logged in" };
+    if (kills < 0) return { success: false, error: "Kills must be 0 or more" };
+    if (!imagePreview) return { success: false, error: "Screenshot required" };
+    if (!state.joinedMatchIds.includes(matchId)) {
+      return { success: false, error: "You haven't joined this match" };
+    }
+    // Find the match + card across all editable match cards
+    let matchInfo: { match: any; card: any } | null = null;
+    for (const card of state.editableMatchCards) {
+      const m = card.matches.find((mm: any) => mm.id === matchId);
+      if (m) { matchInfo = { match: m, card }; break; }
+    }
+    if (!matchInfo) return { success: false, error: "Match not found" };
+    // Prevent duplicate pending submissions for the same match
+    const existing = state.killSubmissions.find(
+      (s) => s.matchId === matchId && s.userId === state.user!.id && s.status === "pending",
+    );
+    if (existing) {
+      return { success: false, error: "You already have a pending submission for this match" };
+    }
+
+    const { match, card } = matchInfo;
+    const perKillRate = match.perKill ?? 0;
+    const rewardAmount = kills * perKillRate;
+    const submission: KillSubmission = {
+      id: genId("ks"),
+      matchId,
+      matchName: card.gameName,
+      matchTitle: match.title,
+      gameName: card.gameName,
+      gameSlug: card.gameSlug,
+      mode: match.mode,
+      map: match.map,
+      userId: state.user.id,
+      userName: state.user.name,
+      userAvatar: state.profileCustomization?.avatarEmoji,
+      kills,
+      perKillRate,
+      rewardAmount,
+      imagePreview,
+      imageName,
+      status: "pending",
+      submittedAt: new Date().toISOString(),
+    };
+    set((s) => ({ killSubmissions: [submission, ...s.killSubmissions] }));
+    return { success: true, submissionId: submission.id };
+  },
+
+  approveKillSubmission: (submissionId, adminNote) => {
+    const state = get();
+    const sub = state.killSubmissions.find((s) => s.id === submissionId);
+    if (!sub) return { success: false, error: "Submission not found" };
+    if (sub.status !== "pending") return { success: false, error: `Already ${sub.status}` };
+
+    // Credit reward to user's winning wallet via existing adminAdjustWallet
+    const credit = get().adminAdjustWallet({
+      userId: sub.userId,
+      walletType: "winning",
+      action: "credit",
+      amount: sub.rewardAmount,
+      note: `Per-kill reward — ${sub.matchTitle} (${sub.kills} kills × ₹${sub.perKillRate})`,
+    });
+    if (!credit.success) {
+      return { success: false, error: credit.error };
+    }
+
+    // Find the linked transaction (most recent for this user)
+    const linkedTx = get().transactions.find(
+      (t) => t.userId === sub.userId && t.type === "admin_credit" && t.amount === sub.rewardAmount,
+    );
+
+    set((s) => ({
+      killSubmissions: s.killSubmissions.map((x) =>
+        x.id === submissionId
+          ? {
+              ...x,
+              status: "approved",
+              reviewedAt: new Date().toISOString(),
+              reviewedBy: "Super Admin",
+              adminNote,
+              creditedWallet: "winning",
+              transactionId: linkedTx?.id,
+            }
+          : x,
+      ),
+    }));
+    return { success: true, newBalance: credit.newBalance };
+  },
+
+  rejectKillSubmission: (submissionId, adminNote) => {
+    const state = get();
+    const sub = state.killSubmissions.find((s) => s.id === submissionId);
+    if (!sub) return { success: false, error: "Submission not found" };
+    if (sub.status !== "pending") return { success: false, error: `Already ${sub.status}` };
+
+    set((s) => ({
+      killSubmissions: s.killSubmissions.map((x) =>
+        x.id === submissionId
+          ? {
+              ...x,
+              status: "rejected",
+              reviewedAt: new Date().toISOString(),
+              reviewedBy: "Super Admin",
+              adminNote,
+            }
+          : x,
+      ),
+    }));
+    return { success: true };
+  },
+
+  bulkApproveByMatch: (matchId) => {
+    const state = get();
+    const pending = state.killSubmissions.filter(
+      (s) => s.matchId === matchId && s.status === "pending",
+    );
+    if (pending.length === 0) {
+      return { success: false, error: "No pending submissions for this match" };
+    }
+    let approvedCount = 0;
+    let totalCredited = 0;
+    for (const sub of pending) {
+      const r = get().approveKillSubmission(sub.id);
+      if (r.success) {
+        approvedCount++;
+        totalCredited += sub.rewardAmount;
+      }
+    }
+    return { success: true, approvedCount, totalCredited };
   },
 
   // ============ SUPER ADMIN ============

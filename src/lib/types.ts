@@ -520,3 +520,41 @@ export interface SupportTicket {
   resolvedAt?: string;
   adminResponse?: string;
 }
+
+// ============================================================
+// PER-KILL REWARD SUBMISSIONS
+// Users submit kill count + screenshot after a match.
+// Admin reviews and approves — on approve, system auto-credits
+// kills × perKillRate to the user's winning wallet.
+// ============================================================
+
+export type KillSubmissionStatus = "pending" | "approved" | "rejected";
+
+export interface KillSubmission {
+  id: string;
+  matchId: string;
+  matchName: string;
+  matchTitle: string;
+  gameName: string;
+  gameSlug: string;
+  mode: string;
+  map: string;
+  userId: string;
+  userName: string;
+  userAvatar?: string;
+  kills: number;
+  perKillRate: number; // snapshot of match.perKill at submission time
+  rewardAmount: number; // kills × perKillRate
+  /** Base64 data URL of in-game stats screenshot */
+  imagePreview: string;
+  imageName?: string;
+  status: KillSubmissionStatus;
+  submittedAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  adminNote?: string;
+  /** Wallet the reward was credited to on approval */
+  creditedWallet?: WalletType;
+  /** Linked transaction ID after approval credit */
+  transactionId?: string;
+}

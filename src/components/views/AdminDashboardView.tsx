@@ -25,6 +25,13 @@ import {
   Download,
   Filter,
   BarChart3,
+  Crosshair,
+  Camera,
+  Image as ImageIcon,
+  Check,
+  X,
+  Hourglass,
+  Zap,
 } from "lucide-react";
 import {
   LineChart,
@@ -47,11 +54,12 @@ import { formatCurrency, formatCurrencyCompact, relativeTime, bannerTypeMeta, cn
 import type { BannerType, TargetScreen } from "@/lib/types";
 import { ResultsDeclarationModal } from "@/components/tournament/ResultsDeclarationModal";
 
-type AdminTab = "dashboard" | "banners" | "tournaments" | "users" | "withdrawals" | "wallets";
+type AdminTab = "dashboard" | "banners" | "tournaments" | "users" | "withdrawals" | "wallets" | "kills";
 
 export function AdminDashboardView() {
   const [tab, setTab] = useState<AdminTab>("dashboard");
   const { navigate } = useAppStore();
+  const pendingKillCount = useAppStore((s) => s.killSubmissions.filter((sub) => sub.status === "pending").length);
 
   return (
     <div className="space-y-5 fade-in">
@@ -97,13 +105,14 @@ export function AdminDashboardView() {
           { key: "tournaments", label: "Tournaments", icon: Trophy },
           { key: "users", label: "Users", icon: Users },
           { key: "wallets", label: "Wallets", icon: IndianRupee },
+          { key: "kills", label: "Kill Rewards", icon: Crosshair },
           { key: "withdrawals", label: "Withdrawals", icon: Wallet },
         ] as { key: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[]).map((t) => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
             className={cn(
-              "flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors",
+              "relative flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors",
               tab === t.key
                 ? "bg-brand text-white"
                 : "border border-token bg-overlay text-text-2 hover:border-brand/40",
@@ -111,6 +120,11 @@ export function AdminDashboardView() {
           >
             <t.icon className="h-3.5 w-3.5" />
             {t.label}
+            {t.key === "kills" && pendingKillCount > 0 && (
+              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+                {pendingKillCount}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -120,6 +134,7 @@ export function AdminDashboardView() {
       {tab === "tournaments" && <TournamentsTab />}
       {tab === "users" && <UsersTab />}
       {tab === "wallets" && <WalletsTab />}
+      {tab === "kills" && <KillRewardsTab />}
       {tab === "withdrawals" && <WithdrawalsTab />}
     </div>
   );
@@ -1716,6 +1731,449 @@ function WithdrawalsTab() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+// ============================================================
+// KILL REWARDS TAB — Per-kill submission review & approval
+// ============================================================
+function KillRewardsTab() {
+  const {
+    killSubmissions,
+    approveKillSubmission,
+    rejectKillSubmission,
+    bulkApproveByMatch,
+    pushToast,
+    adminUsers,
+  } = useAppStore();
+  const [filter, setFilter] = useState<"pending" | "approved" | "rejected" | "all">("pending");
+  const [search, setSearch] = useState("");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectNote, setRejectNote] = useState("");
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+
+  const filtered = useMemo(() => {
+    return killSubmissions
+      .filter((s) => (filter === "all" ? true : s.status === filter))
+      .filter((s) => {
+        if (!search) return true;
+        const q = search.toLowerCase();
+        return (
+          s.userName.toLowerCase().includes(q) ||
+          s.matchTitle.toLowerCase().includes(q) ||
+          s.gameName.toLowerCase().includes(q) ||
+          s.mode.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
+  }, [killSubmissions, filter, search]);
+
+  const stats = useMemo(() => {
+    const pending = killSubmissions.filter((s) => s.status === "pending");
+    const approved = killSubmissions.filter((s) => s.status === "approved");
+    const rejected = killSubmissions.filter((s) => s.status === "rejected");
+    return {
+      pending: pending.length,
+      approved: approved.length,
+      rejected: rejected.length,
+      pendingValue: pending.reduce((s, x) => s + x.rewardAmount, 0),
+      approvedValue: approved.reduce((s, x) => s + x.rewardAmount, 0),
+      totalKills: approved.reduce((s, x) => s + x.kills, 0),
+    };
+  }, [killSubmissions]);
+
+  // Group pending submissions by matchId for bulk-approve
+  const pendingByMatch = useMemo(() => {
+    const map: Record<string, { matchId: string; matchTitle: string; gameName: string; mode: string; count: number; total: number }> = {};
+    killSubmissions
+      .filter((s) => s.status === "pending")
+      .forEach((s) => {
+        if (!map[s.matchId]) {
+          map[s.matchId] = { matchId: s.matchId, matchTitle: s.matchTitle, gameName: s.gameName, mode: s.mode, count: 0, total: 0 };
+        }
+        map[s.matchId].count++;
+        map[s.matchId].total += s.rewardAmount;
+      });
+    return Object.values(map);
+  }, [killSubmissions]);
+
+  const handleApprove = (submissionId: string, userName: string, reward: number) => {
+    const r = approveKillSubmission(submissionId);
+    if (r.success) {
+      pushToast({
+        title: "Approved ✓",
+        description: `${userName} credited ₹${reward} to winning wallet (new bal ₹${r.newBalance})`,
+        variant: "success",
+      });
+    } else {
+      pushToast({ title: "Approve failed", description: r.error, variant: "destructive" });
+    }
+  };
+
+  const handleReject = (submissionId: string, userName: string) => {
+    const r = rejectKillSubmission(submissionId, rejectNote.trim() || undefined);
+    if (r.success) {
+      pushToast({
+        title: "Rejected",
+        description: `${userName}'s submission rejected${rejectNote ? ` — ${rejectNote}` : ""}`,
+        variant: "warning",
+      });
+      setRejectingId(null);
+      setRejectNote("");
+    } else {
+      pushToast({ title: "Reject failed", description: r.error, variant: "destructive" });
+    }
+  };
+
+  const handleBulkApprove = (matchId: string, matchTitle: string) => {
+    const r = bulkApproveByMatch(matchId);
+    if (r.success) {
+      pushToast({
+        title: `Bulk Approved ✓`,
+        description: `${r.approvedCount} submissions for ${matchTitle} — ₹${r.totalCredited} credited total`,
+        variant: "success",
+      });
+    } else {
+      pushToast({ title: "Bulk approve failed", description: r.error, variant: "destructive" });
+    }
+  };
+
+  const getWalletBal = (userId: string) => {
+    const u = adminUsers.find((x) => x.id === userId);
+    return u ? { winning: u.winningBalance, isFrozen: u.isFrozen } : null;
+  };
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h3 className="text-sm font-bold text-text-1">Kill Reward Submissions</h3>
+        <p className="text-[11px] text-text-3">Review user-submitted kill counts + screenshots and credit per-kill rewards</p>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <SummaryStat icon={Hourglass} label="Pending" value={stats.pending.toString()} color="#F59E0B" />
+        <SummaryStat icon={CheckCircle2} label="Approved" value={stats.approved.toString()} color="#10B981" />
+        <SummaryStat icon={XCircle} label="Rejected" value={stats.rejected.toString()} color="#EF4444" />
+        <SummaryStat icon={Crosshair} label="Total Kills Paid" value={stats.totalKills.toString()} color="#7C3AED" />
+      </div>
+
+      {/* Pending value callout */}
+      {stats.pendingValue > 0 && (
+        <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-3 flex items-center justify-between">
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-text-3">Pending reward liability</p>
+            <p className="font-mono text-lg font-bold text-yellow-400">₹{stats.pendingValue.toLocaleString("en-IN")}</p>
+          </div>
+          <p className="text-[10px] text-text-3">Approve to credit users</p>
+        </div>
+      )}
+
+      {/* Bulk approve by match */}
+      {pendingByMatch.length > 0 && (
+        <div className="rounded-2xl border border-brand/30 bg-brand/5 p-3 space-y-2">
+          <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-brand">
+            <Zap className="h-3.5 w-3.5" /> Bulk Approve by Match
+          </p>
+          <div className="space-y-1.5">
+            {pendingByMatch.map((m) => (
+              <div key={m.matchId} className="flex items-center justify-between rounded-lg bg-overlay/60 p-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-semibold text-text-1">
+                    {m.gameName} · {m.mode} · {m.matchTitle}
+                  </p>
+                  <p className="text-[10px] text-text-3">{m.count} pending · ₹{m.total} total</p>
+                </div>
+                <button
+                  onClick={() => handleBulkApprove(m.matchId, m.matchTitle)}
+                  className="ml-2 flex shrink-0 items-center gap-1 rounded-md bg-brand px-2 py-1 text-[10px] font-bold text-white hover:bg-brand/90"
+                >
+                  <Check className="h-3 w-3" /> Approve All
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Filters + search */}
+      <div className="flex flex-wrap items-center gap-2">
+        {([
+          { key: "pending", label: `Pending (${stats.pending})` },
+          { key: "approved", label: `Approved (${stats.approved})` },
+          { key: "rejected", label: `Rejected (${stats.rejected})` },
+          { key: "all", label: `All (${killSubmissions.length})` },
+        ] as const).map((f) => (
+          <button
+            key={f.key}
+            onClick={() => setFilter(f.key)}
+            className={cn(
+              "rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+              filter === f.key
+                ? "border-brand bg-brand/15 text-brand"
+                : "border-token bg-overlay text-text-2 hover:text-text-1",
+            )}
+          >
+            {f.label}
+          </button>
+        ))}
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search user / match..."
+          className="ml-auto w-full sm:w-48 rounded-md border border-token bg-overlay px-2 py-1 text-[11px] text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+        />
+      </div>
+
+      {/* Submission list */}
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-token bg-overlay/30 p-8 text-center">
+          <Camera className="mx-auto h-8 w-8 text-text-3" />
+          <p className="mt-2 text-sm font-semibold text-text-2">No {filter !== "all" ? filter : ""} submissions</p>
+          <p className="text-[11px] text-text-3">
+            {filter === "pending"
+              ? "When users submit kill counts + screenshots, they'll appear here for review"
+              : "Try a different filter"}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {filtered.slice(0, 50).map((sub) => {
+            const wallet = getWalletBal(sub.userId);
+            const isExpanded = expandedId === sub.id;
+            const isRejecting = rejectingId === sub.id;
+            return (
+              <div
+                key={sub.id}
+                className={cn(
+                  "rounded-xl border bg-raised overflow-hidden transition-colors",
+                  sub.status === "pending" ? "border-yellow-500/30" : sub.status === "approved" ? "border-green-500/20" : "border-red-500/20",
+                )}
+              >
+                {/* Top row: user + kills + actions */}
+                <div className="flex items-center gap-2 p-2.5">
+                  {/* Avatar */}
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/15 text-sm">
+                    {sub.userAvatar || sub.userName.charAt(0)}
+                  </div>
+                  {/* Main info */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-xs font-bold text-text-1">{sub.userName}</p>
+                      <StatusBadge status={sub.status} />
+                    </div>
+                    <p className="truncate text-[10px] text-text-3">
+                      {sub.gameName} · {sub.mode} · {sub.matchTitle}
+                    </p>
+                  </div>
+                  {/* Kill count */}
+                  <div className="text-center shrink-0">
+                    <p className="font-mono text-lg font-bold text-text-1">{sub.kills}</p>
+                    <p className="text-[8px] uppercase text-text-3">kills</p>
+                  </div>
+                  {/* Reward */}
+                  <div className="text-right shrink-0 min-w-[60px]">
+                    <p className="font-mono text-sm font-bold text-green-400">₹{sub.rewardAmount}</p>
+                    <p className="text-[8px] text-text-3">₹{sub.perKillRate}/kill</p>
+                  </div>
+                </div>
+
+                {/* Action row */}
+                {sub.status === "pending" && (
+                  <div className="flex items-center gap-1.5 border-t border-token bg-overlay/30 px-2.5 py-1.5">
+                    <button
+                      onClick={() => handleApprove(sub.id, sub.userName, sub.rewardAmount)}
+                      disabled={wallet?.isFrozen}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-md bg-green-500/15 py-1.5 text-[11px] font-bold text-green-400 hover:bg-green-500/25 disabled:opacity-40"
+                    >
+                      <Check className="h-3 w-3" /> Approve &amp; Credit
+                    </button>
+                    <button
+                      onClick={() => { setRejectingId(sub.id); setExpandedId(sub.id); setRejectNote(""); }}
+                      className="flex items-center justify-center gap-1 rounded-md bg-red-500/15 px-2.5 py-1.5 text-[11px] font-bold text-red-400 hover:bg-red-500/25"
+                    >
+                      <X className="h-3 w-3" /> Reject
+                    </button>
+                    <button
+                      onClick={() => setExpandedId(isExpanded ? null : sub.id)}
+                      className="flex items-center justify-center gap-1 rounded-md border border-token px-2 py-1.5 text-[11px] font-semibold text-text-2 hover:text-text-1"
+                    >
+                      <ImageIcon className="h-3 w-3" /> {isExpanded ? "Hide" : "View"}
+                    </button>
+                    {wallet?.isFrozen && (
+                      <span className="text-[9px] font-bold text-red-400">⚠ FROZEN</span>
+                    )}
+                  </div>
+                )}
+
+                {sub.status !== "pending" && (
+                  <div className="flex items-center gap-1.5 border-t border-token bg-overlay/30 px-2.5 py-1.5">
+                    <button
+                      onClick={() => setExpandedId(isExpanded ? null : sub.id)}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-md border border-token px-2 py-1.5 text-[11px] font-semibold text-text-2 hover:text-text-1"
+                    >
+                      <ImageIcon className="h-3 w-3" /> {isExpanded ? "Hide" : "View"} Submission
+                    </button>
+                    {sub.status === "approved" && sub.transactionId && (
+                      <span className="font-mono text-[9px] text-text-3">tx: {sub.transactionId.slice(0, 14)}…</span>
+                    )}
+                  </div>
+                )}
+
+                {/* Expanded: image preview + details */}
+                {isExpanded && (
+                  <div className="border-t border-token p-2.5 space-y-2 bg-overlay/20">
+                    {/* Image */}
+                    <div className="relative rounded-lg overflow-hidden border border-token bg-black">
+                      <img
+                        src={sub.imagePreview}
+                        alt={`${sub.userName} kill proof`}
+                        className="w-full max-h-72 object-contain cursor-zoom-in"
+                        onClick={() => setLightboxImage(sub.imagePreview)}
+                      />
+                      {sub.imageName && (
+                        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-2">
+                          <p className="truncate text-[10px] text-white/90">{sub.imageName}</p>
+                        </div>
+                      )}
+                    </div>
+                    {/* Details grid */}
+                    <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                      <DetailRow label="Match" value={sub.matchTitle} />
+                      <DetailRow label="Game" value={`${sub.gameName} · ${sub.mode}`} />
+                      <DetailRow label="Map" value={sub.map} />
+                      <DetailRow label="Per-kill rate" value={`₹${sub.perKillRate}`} />
+                      <DetailRow label="Kills" value={`${sub.kills}`} />
+                      <DetailRow label="Reward" value={`₹${sub.rewardAmount}`} highlight="green" />
+                      <DetailRow label="Submitted" value={new Date(sub.submittedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} />
+                      <DetailRow
+                        label="User wallet"
+                        value={wallet ? `₹${wallet.winning} winning${wallet.isFrozen ? " · FROZEN" : ""}` : "unknown"}
+                        highlight={wallet?.isFrozen ? "red" : undefined}
+                      />
+                      {sub.reviewedAt && (
+                        <DetailRow label="Reviewed" value={new Date(sub.reviewedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} />
+                      )}
+                      {sub.reviewedBy && (
+                        <DetailRow label="Reviewed by" value={sub.reviewedBy} />
+                      )}
+                      {sub.transactionId && (
+                        <DetailRow label="Transaction" value={sub.transactionId} mono />
+                      )}
+                      {sub.creditedWallet && (
+                        <DetailRow label="Credited to" value={sub.creditedWallet} />
+                      )}
+                    </div>
+
+                    {/* Reject form */}
+                    {isRejecting && sub.status === "pending" && (
+                      <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-2 space-y-1.5">
+                        <label className="text-[10px] uppercase tracking-wide text-red-400">Rejection reason (optional)</label>
+                        <input
+                          value={rejectNote}
+                          onChange={(e) => setRejectNote(e.target.value)}
+                          placeholder="e.g. Screenshot unclear, kills don't match"
+                          className="w-full rounded-md border border-token bg-overlay px-2 py-1 text-[11px] text-text-1 placeholder:text-text-3 focus:border-red-500 focus:outline-none"
+                        />
+                        <div className="flex gap-1.5">
+                          <button
+                            onClick={() => handleReject(sub.id, sub.userName)}
+                            className="flex-1 rounded-md bg-red-500/80 py-1.5 text-[11px] font-bold text-white hover:bg-red-500"
+                          >
+                            Confirm Reject
+                          </button>
+                          <button
+                            onClick={() => { setRejectingId(null); setRejectNote(""); }}
+                            className="rounded-md border border-token px-3 py-1.5 text-[11px] font-semibold text-text-2 hover:text-text-1"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Admin note display for already-reviewed */}
+                    {sub.status !== "pending" && sub.adminNote && (
+                      <div className="rounded-lg border border-token bg-overlay/50 p-2">
+                        <p className="text-[9px] uppercase tracking-wide text-text-3">Admin note</p>
+                        <p className="text-[11px] text-text-2">{sub.adminNote}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {filtered.length > 50 && (
+            <p className="pt-1 text-center text-[10px] text-text-3">
+              Showing 50 of {filtered.length} — refine search to narrow further
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Image lightbox */}
+      {lightboxImage && (
+        <div
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4"
+        >
+          <button
+            onClick={() => setLightboxImage(null)}
+            className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={lightboxImage}
+            alt="Kill proof full size"
+            className="max-w-full max-h-full object-contain rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: "pending" | "approved" | "rejected" }) {
+  if (status === "pending") {
+    return (
+      <span className="flex items-center gap-0.5 rounded bg-yellow-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-yellow-400">
+        <Hourglass className="h-2.5 w-2.5" /> Pending
+      </span>
+    );
+  }
+  if (status === "approved") {
+    return (
+      <span className="flex items-center gap-0.5 rounded bg-green-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-green-400">
+        <Check className="h-2.5 w-2.5" /> Approved
+      </span>
+    );
+  }
+  return (
+    <span className="flex items-center gap-0.5 rounded bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-red-400">
+      <X className="h-2.5 w-2.5" /> Rejected
+    </span>
+  );
+}
+
+function DetailRow({ label, value, mono, highlight }: { label: string; value: string; mono?: boolean; highlight?: "green" | "red" }) {
+  return (
+    <div className="flex items-center justify-between rounded bg-overlay/40 px-1.5 py-1">
+      <span className="text-text-3">{label}</span>
+      <span
+        className={cn(
+          "truncate font-semibold text-text-1 ml-2",
+          mono && "font-mono",
+          highlight === "green" && "text-green-400",
+          highlight === "red" && "text-red-400",
+        )}
+      >
+        {value}
+      </span>
     </div>
   );
 }
