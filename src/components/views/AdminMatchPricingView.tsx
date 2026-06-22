@@ -14,6 +14,9 @@ import {
   Trash2,
   X,
   Gamepad2,
+  Key,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { cn, formatCurrency } from "@/lib/utils";
@@ -22,7 +25,7 @@ import type { GameMatch, GameMatchCard } from "@/lib/types";
 const MODE_OPTIONS = ["Solo", "Duo", "Squad", "CS 1V1", "CS 2V2", "Lone Wolf", "1V1", "4P"];
 
 export function AdminMatchPricingView() {
-  const { editableMatchCards, updateMatchPricing, createNewMatch, deleteMatch, navigate, pushToast } = useAppStore();
+  const { editableMatchCards, updateMatchPricing, updateRoomCredentials, createNewMatch, deleteMatch, navigate, pushToast } = useAppStore();
   const [creatingForCard, setCreatingForCard] = useState<string | null>(null);
 
   const handleSave = (matchId: string, entryFee: number, perKill: number, prizePool: number, matchTitle: string) => {
@@ -34,6 +37,15 @@ export function AdminMatchPricingView() {
     pushToast({
       title: "Match Pricing Updated ✓",
       description: `${matchTitle} — Entry ₹${entryFee} · Per Kill ₹${perKill} · Prize ₹${prizePool}`,
+      variant: "success",
+    });
+  };
+
+  const handleSaveRoom = (matchId: string, roomId: string, roomPassword: string, matchTitle: string) => {
+    updateRoomCredentials(matchId, roomId, roomPassword);
+    pushToast({
+      title: "Room Credentials Saved ✓",
+      description: `${matchTitle} — Room ID: ${roomId} · Password: ${roomPassword}`,
       variant: "success",
     });
   };
@@ -91,6 +103,7 @@ export function AdminMatchPricingView() {
             card={card}
             cardIdx={cardIdx}
             onSave={handleSave}
+            onSaveRoom={handleSaveRoom}
             onDelete={handleDelete}
             onCreateClick={() => setCreatingForCard(creatingForCard === card.id ? null : card.id)}
             isCreating={creatingForCard === card.id}
@@ -117,6 +130,7 @@ function GamePricingSection({
   card,
   cardIdx,
   onSave,
+  onSaveRoom,
   onDelete,
   onCreateClick,
   isCreating,
@@ -125,6 +139,7 @@ function GamePricingSection({
   card: GameMatchCard;
   cardIdx: number;
   onSave: (matchId: string, entryFee: number, perKill: number, prizePool: number, matchTitle: string) => void;
+  onSaveRoom: (matchId: string, roomId: string, roomPassword: string, matchTitle: string) => void;
   onDelete: (matchId: string, matchTitle: string) => void;
   onCreateClick: () => void;
   isCreating: boolean;
@@ -170,6 +185,7 @@ function GamePricingSection({
             match={match}
             cardColor={card.primaryColor}
             onSave={onSave}
+            onSaveRoom={onSaveRoom}
             onDelete={onDelete}
           />
         ))}
@@ -188,11 +204,13 @@ function MatchPricingRow({
   match,
   cardColor,
   onSave,
+  onSaveRoom,
   onDelete,
 }: {
   match: GameMatch;
   cardColor: string;
   onSave: (matchId: string, entryFee: number, perKill: number, prizePool: number, matchTitle: string) => void;
+  onSaveRoom: (matchId: string, roomId: string, roomPassword: string, matchTitle: string) => void;
   onDelete: (matchId: string, matchTitle: string) => void;
 }) {
   const [entryFee, setEntryFee] = useState(match.entryFee.toString());
@@ -201,10 +219,19 @@ function MatchPricingRow({
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  // Room credentials state
+  const [roomId, setRoomId] = useState(match.roomId || "");
+  const [roomPassword, setRoomPassword] = useState(match.roomPassword || "");
+  const [editingRoom, setEditingRoom] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+
   const hasChanges =
     parseFloat(entryFee) !== match.entryFee ||
     parseFloat(perKill) !== match.perKill ||
     parseInt(prizePool) !== match.prizePool;
+
+  const hasRoomChanges =
+    roomId !== (match.roomId || "") || roomPassword !== (match.roomPassword || "");
 
   const handleSave = () => {
     onSave(
@@ -222,6 +249,11 @@ function MatchPricingRow({
     const auto = Math.round(ef * match.slotsTotal * 0.9);
     setPrizePool(auto.toString());
     setEditing(true);
+  };
+
+  const handleSaveRoom = () => {
+    onSaveRoom(match.id, roomId, roomPassword, `${match.mode} ${match.title}`);
+    setEditingRoom(false);
   };
 
   return (
@@ -271,7 +303,7 @@ function MatchPricingRow({
         </div>
       </div>
 
-      {/* Editable fields */}
+      {/* Editable pricing fields */}
       <div className="grid grid-cols-3 gap-2">
         {/* Entry Fee */}
         <div>
@@ -330,7 +362,7 @@ function MatchPricingRow({
         </div>
       </div>
 
-      {/* Save button */}
+      {/* Save pricing button */}
       {editing && hasChanges && (
         <motion.button
           initial={{ opacity: 0, height: 0 }}
@@ -342,6 +374,96 @@ function MatchPricingRow({
           Save Pricing for {match.title}
         </motion.button>
       )}
+
+      {/* Room Credentials Section */}
+      <div className="mt-3 rounded-xl border border-orange-500/20 bg-orange-500/5 p-2.5">
+        <div className="flex items-center gap-1.5 mb-2">
+          <Key className="h-3 w-3 text-orange-400" />
+          <span className="text-[10px] font-bold uppercase tracking-wide text-orange-300">Room Credentials</span>
+          {match.roomId && !editingRoom && (
+            <span className="ml-auto flex items-center gap-1 rounded-md bg-green-500/15 px-1.5 py-0.5 text-[9px] font-bold text-green-400">
+              <span className="h-1 w-1 rounded-full bg-green-400" />
+              SET
+            </span>
+          )}
+          {!match.roomId && !editingRoom && (
+            <span className="ml-auto flex items-center gap-1 rounded-md bg-overlay px-1.5 py-0.5 text-[9px] font-bold text-text-3">
+              NOT SET
+            </span>
+          )}
+        </div>
+
+        {!editingRoom ? (
+          /* Display mode */
+          <div className="flex items-center gap-2">
+            <div className="flex-1 grid grid-cols-2 gap-2">
+              <div className="rounded-lg bg-base/60 p-1.5">
+                <p className="text-[8px] uppercase text-text-3">Room ID</p>
+                <p className="font-mono text-xs font-bold text-text-1">{match.roomId || "—"}</p>
+              </div>
+              <div className="rounded-lg bg-base/60 p-1.5">
+                <p className="text-[8px] uppercase text-text-3">Password</p>
+                <p className="font-mono text-xs font-bold text-text-1">
+                  {match.roomPassword ? (showPassword ? match.roomPassword : "••••••") : "—"}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setShowPassword(!showPassword)}
+              className="rounded-md p-1.5 text-text-3 hover:text-text-1"
+              disabled={!match.roomPassword}
+            >
+              {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            </button>
+            <button
+              onClick={() => { setEditingRoom(true); setRoomId(match.roomId || ""); setRoomPassword(match.roomPassword || ""); }}
+              className="rounded-md border border-orange-500/30 bg-orange-500/10 px-2.5 py-1.5 text-[10px] font-bold text-orange-400 hover:bg-orange-500/20"
+            >
+              {match.roomId ? "Edit" : "Set"}
+            </button>
+          </div>
+        ) : (
+          /* Edit mode */
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[9px] uppercase tracking-wide text-text-3">Room ID</label>
+                <input
+                  value={roomId}
+                  onChange={(e) => setRoomId(e.target.value)}
+                  placeholder="e.g. 538149"
+                  className="mt-1 w-full rounded-lg border border-token bg-overlay px-2 py-1.5 text-sm font-mono font-bold text-text-1 placeholder:text-text-3 focus:border-orange-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[9px] uppercase tracking-wide text-text-3">Password</label>
+                <input
+                  value={roomPassword}
+                  onChange={(e) => setRoomPassword(e.target.value)}
+                  placeholder="e.g. P9FQZ2"
+                  className="mt-1 w-full rounded-lg border border-token bg-overlay px-2 py-1.5 text-sm font-mono font-bold text-text-1 placeholder:text-text-3 focus:border-orange-500 focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={handleSaveRoom}
+                disabled={!roomId.trim() || !roomPassword.trim()}
+                className="flex-1 flex items-center justify-center gap-1.5 rounded-lg gradient-brand py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
+              >
+                <Save className="h-3 w-3" />
+                Save Room Credentials
+              </button>
+              <button
+                onClick={() => { setEditingRoom(false); setRoomId(match.roomId || ""); setRoomPassword(match.roomPassword || ""); }}
+                className="rounded-lg border border-token bg-overlay px-3 py-1.5 text-[11px] font-semibold text-text-2"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

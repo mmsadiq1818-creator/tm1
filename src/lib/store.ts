@@ -165,6 +165,7 @@ interface AppState {
   // ============ EDITABLE MATCH PRICING (admin) ============
   editableMatchCards: typeof GAMING_ADDA_CARDS;
   updateMatchPricing: (matchId: string, entryFee: number, perKill: number, prizePool?: number) => void;
+  updateRoomCredentials: (matchId: string, roomId: string, roomPassword: string) => void;
   createNewMatch: (cardId: string, data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string }) => void;
   deleteMatch: (matchId: string) => void;
 }
@@ -1192,6 +1193,15 @@ export const useAppStore = create<AppState>((set, get) => ({
           const calculatedPrize = prizePool ?? Math.round(entryFee * m.slotsTotal * 0.9);
           return { ...m, entryFee, perKill, prizePool: calculatedPrize };
         }),
+      })),
+    })),
+  updateRoomCredentials: (matchId, roomId, roomPassword) =>
+    set((state) => ({
+      editableMatchCards: state.editableMatchCards.map((card) => ({
+        ...card,
+        matches: card.matches.map((m) =>
+          m.id === matchId ? { ...m, roomId, roomPassword } : m,
+        ),
       })),
     })),
   createNewMatch: (cardId, data) => {
