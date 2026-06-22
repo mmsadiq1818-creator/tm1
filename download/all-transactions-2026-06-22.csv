@@ -1,0 +1,12 @@
+ID,User ID,Wallet Type,Type,Amount,Balance Before,Balance After,Status,Reference,Note,Tournament,Created At
+"tx_3e9jaoz83mqpqbus6","u2","main","admin_credit","100","450","550","success","AC_MQPQBUS66UCYUQ","Admin credit","","2026-06-22T21:30:28.374Z"
+"tx_gkyb4qclxmqpq9311","u2","winning","admin_credit","75","9925","10000","success","AC_MQPQ9311LHZJN7","Rank 2 winner reward","","2026-06-22T21:28:19.093Z"
+"tx_jjm3ckyj8mqpq8uwc","u2","winning","admin_credit","125","9800","9925","success","AC_MQPQ8UWCSXRAI4","Rank 1 winner reward","","2026-06-22T21:28:08.556Z"
+"tx1","u1","winning","prize","1500","2780","4280","success","TXN_PRIZE_T20","Won Rank #1 in Free Fire MAX — Season 3 Final","Free Fire MAX — Season 3 Final","2026-06-20T21:27:06.781Z"
+"tx2","u1","main","entry_fee","-99","1349","1250","success","TXN_ENTRY_T20","Entry fee for Free Fire MAX — Season 3 Final","Free Fire MAX — Season 3 Final","2026-06-20T19:27:06.781Z"
+"tx3","u1","main","deposit","1000","349","1349","success","TXN_DEP_001","SpacePay UPI deposit · UTR: 7823419","","2026-06-20T17:27:06.781Z"
+"tx4","u1","winning","withdrawal","-3000","5780","2780","success","TXN_WD_001","Withdrawal to arjun@okhdfcbank · UPI","","2026-06-19T21:27:06.781Z"
+"tx5","u1","winning","prize","800","4980","5780","success","TXN_PRIZE_T23","Won Rank #3 in BGMI Predator Cup","BGMI Predator Cup","2026-06-18T21:27:06.781Z"
+"tx6","u1","bonus","bonus","50","0","50","success","TXN_BONUS_001","Welcome bonus credited","","2026-03-24T21:27:06.781Z"
+"tx7","u1","bonus","referral","50","50","100","success","TXN_REF_001","Referral bonus · Friend made first deposit","","2026-05-23T21:27:06.781Z"
+"tx8","u1","bonus","entry_fee","-50","100","50","success","TXN_ENTRY_T18","Entry fee for Free Fire MAX Late Night Lobby (paid from bonus wallet)","Free Fire MAX Late Night Lobby","2026-06-22T16:27:06.781Z"

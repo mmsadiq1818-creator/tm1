@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard,
@@ -22,6 +22,9 @@ import {
   IndianRupee,
   Crown,
   Lock,
+  Download,
+  Filter,
+  BarChart3,
 } from "lucide-react";
 import {
   LineChart,
@@ -33,6 +36,10 @@ import {
   ResponsiveContainer,
   Area,
   AreaChart,
+  BarChart,
+  Bar,
+  Cell,
+  ReferenceLine,
 } from "recharts";
 import { useAppStore } from "@/lib/store";
 import { Header } from "./AddMoneyView";
@@ -957,14 +964,32 @@ function UsersTab() {
 // WALLETS TAB — Credit/Debit user wallets
 // ============================================================
 function WalletsTab() {
-  const { adminUsers, pushToast, freezeUserWallet, unfreezeUserWallet, transactions, adminAdjustWallet } = useAppStore();
+  const { adminUsers, pushToast, freezeUserWallet, unfreezeUserWallet, transactions, adminAdjustWallet, platformSettings } = useAppStore();
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
   const [walletType, setWalletType] = useState<"main" | "bonus" | "winning">("winning");
   const [action, setAction] = useState<"credit" | "debit">("credit");
   const [note, setNote] = useState("");
 
+  // Filters for per-user transaction panel
+  const [filterWallet, setFilterWallet] = useState<"all" | "main" | "bonus" | "winning">("all");
+  const [filterFrom, setFilterFrom] = useState("");
+  const [filterTo, setFilterTo] = useState("");
+
   const selectedUser = adminUsers.find((u) => u.id === selectedUserId);
+
+  // ============ DEPOSIT LIMIT ENFORCEMENT ============
+  // When crediting the "main" wallet (admin-triggered deposit equivalent),
+  // enforce platformSettings.minDeposit / maxDeposit bounds.
+  const isMainCredit = action === "credit" && walletType === "main";
+  const amtNum = parseFloat(amount) || 0;
+  const depositViolation = isMainCredit
+    ? amtNum < platformSettings.minDeposit
+      ? `Below min deposit (₹${platformSettings.minDeposit})`
+      : amtNum > platformSettings.maxDeposit
+      ? `Above max deposit (₹${platformSettings.maxDeposit.toLocaleString("en-IN")})`
+      : null
+    : null;
 
   const handleAction = () => {
     const amt = parseFloat(amount) || 0;
@@ -982,6 +1007,14 @@ function WalletsTab() {
     }
     if (selectedUser.isFrozen && action === "credit") {
       pushToast({ title: "Cannot credit frozen wallet", description: "Unfreeze the wallet first", variant: "destructive" });
+      return;
+    }
+    if (depositViolation) {
+      pushToast({
+        title: "Deposit limit violation",
+        description: `${depositViolation}. Adjust in Super Admin → Platform Settings.`,
+        variant: "destructive",
+      });
       return;
     }
 
@@ -1011,7 +1044,121 @@ function WalletsTab() {
   const totalWinning = adminUsers.reduce((s, u) => s + u.winningBalance, 0);
   const totalBonus = adminUsers.reduce((s, u) => s + (u.bonusBalance || 0), 0);
   const frozenCount = adminUsers.filter((u) => u.isFrozen).length;
-  const userTransactions = selectedUserId ? transactions.filter((t) => t.userId === selectedUserId).slice(0, 5) : [];
+
+  // ============ FILTERED TRANSACTIONS FOR SELECTED USER ============
+  const userTransactions = useMemo(() => {
+    if (!selectedUserId) return [];
+    return transactions
+      .filter((t) => t.userId === selectedUserId)
+      .filter((t) => (filterWallet === "all" ? true : t.walletType === filterWallet))
+      .filter((t) => {
+        if (!filterFrom && !filterTo) return true;
+        const ts = new Date(t.createdAt).getTime();
+        if (filterFrom && ts < new Date(filterFrom).getTime()) return false;
+        // filterTo inclusive of the day (end of day)
+        if (filterTo && ts > new Date(filterTo).getTime() + 24 * 3600 * 1000 - 1) return false;
+        return true;
+      })
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [transactions, selectedUserId, filterWallet, filterFrom, filterTo]);
+
+  // ============ CHART DATA — running balance over time ============
+  const chartData = useMemo(() => {
+    if (!selectedUserId || userTransactions.length === 0) return [];
+    // Build running balance from oldest to newest, then reverse for chart
+    const sorted = [...userTransactions].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    );
+    return sorted.map((t, i) => {
+      const prev = i === 0 ? 0 : sorted.slice(0, i).reduce((s, x) => s + x.amount, 0);
+      return {
+        time: new Date(t.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }),
+        timestamp: t.createdAt,
+        balance: prev + t.amount,
+        amount: t.amount,
+        walletType: t.walletType,
+        type: t.type,
+      };
+    });
+  }, [userTransactions, selectedUserId]);
+
+  // Aggregate by wallet type for bar chart
+  const walletBreakdown = useMemo(() => {
+    if (!selectedUserId) return [];
+    const map: Record<string, { credit: number; debit: number }> = {
+      main: { credit: 0, debit: 0 },
+      bonus: { credit: 0, debit: 0 },
+      winning: { credit: 0, debit: 0 },
+    };
+    userTransactions.forEach((t) => {
+      if (!map[t.walletType]) return;
+      if (t.amount > 0) map[t.walletType].credit += t.amount;
+      else map[t.walletType].debit += Math.abs(t.amount);
+    });
+    return (["main", "bonus", "winning"] as const).map((w) => ({
+      wallet: w.charAt(0).toUpperCase() + w.slice(1),
+      Credit: map[w].credit,
+      Debit: map[w].debit,
+    }));
+  }, [userTransactions, selectedUserId]);
+
+  // ============ CSV EXPORT ============
+  const exportCSV = (scope: "user" | "all") => {
+    let rows: typeof transactions;
+    let filename: string;
+    if (scope === "user") {
+      if (!selectedUserId) {
+        pushToast({ title: "Select a user first", variant: "destructive" });
+        return;
+      }
+      rows = userTransactions;
+      filename = `transactions-${selectedUser?.name?.replace(/\s+/g, "_") || selectedUserId}-${new Date().toISOString().split("T")[0]}.csv`;
+    } else {
+      rows = transactions;
+      filename = `all-transactions-${new Date().toISOString().split("T")[0]}.csv`;
+    }
+    if (rows.length === 0) {
+      pushToast({ title: "No transactions to export", variant: "destructive" });
+      return;
+    }
+    const header = ["ID", "User ID", "Wallet Type", "Type", "Amount", "Balance Before", "Balance After", "Status", "Reference", "Note", "Tournament", "Created At"];
+    const escape = (s: string | undefined) => {
+      const v = (s ?? "").toString().replace(/"/g, '""');
+      return `"${v}"`;
+    };
+    const csvLines = [header.join(",")];
+    rows.forEach((t) => {
+      csvLines.push([
+        t.id,
+        t.userId,
+        t.walletType,
+        t.type,
+        t.amount.toString(),
+        t.balanceBefore.toString(),
+        t.balanceAfter.toString(),
+        t.status,
+        t.reference,
+        t.note || "",
+        t.tournamentName || "",
+        t.createdAt,
+      ].map(escape).join(","));
+    });
+    const csv = csvLines.join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    pushToast({
+      title: "CSV Exported ✓",
+      description: `${rows.length} transactions → ${filename}`,
+      variant: "success",
+    });
+  };
 
   return (
     <div className="space-y-4">
@@ -1158,8 +1305,21 @@ function WalletsTab() {
             placeholder="e.g. 500"
             step="0.25"
             min="0"
-            className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm font-mono font-bold text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+            className={cn(
+              "mt-1.5 w-full rounded-lg border bg-overlay px-3 py-2 text-sm font-mono font-bold text-text-1 placeholder:text-text-3 focus:outline-none",
+              depositViolation ? "border-red-500/60 focus:border-red-500" : "border-token focus:border-brand",
+            )}
           />
+          {isMainCredit && (
+            <p className="mt-1 text-[10px] text-text-3">
+              Deposit limits apply — min ₹{platformSettings.minDeposit} · max ₹{platformSettings.maxDeposit.toLocaleString("en-IN")}
+            </p>
+          )}
+          {depositViolation && (
+            <p className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-red-400">
+              <AlertCircle className="h-3 w-3" /> {depositViolation}
+            </p>
+          )}
         </div>
 
         {/* Note */}
@@ -1176,7 +1336,7 @@ function WalletsTab() {
         {/* Submit */}
         <button
           onClick={handleAction}
-          disabled={!selectedUserId || !amount || (selectedUser?.isFrozen && action === "credit")}
+          disabled={!selectedUserId || !amount || (selectedUser?.isFrozen && action === "credit") || !!depositViolation}
           className={cn(
             "flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white transition-transform active:scale-95 disabled:opacity-50",
             action === "credit" ? "gradient-green" : "gradient-red",
@@ -1219,39 +1379,211 @@ function WalletsTab() {
         </div>
       </div>
 
-      {/* Recent transactions for selected user */}
-      {selectedUserId && userTransactions.length > 0 && (
-        <div>
-          <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-2">Recent Transactions — {selectedUser?.name}</h3>
-          <div className="space-y-1.5">
-            {userTransactions.map((tx) => (
-              <div key={tx.id} className="flex items-center gap-2 rounded-lg border border-token bg-raised p-2">
-                <div
-                  className={cn(
-                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[10px] font-bold",
-                    tx.amount > 0 ? "bg-green-500/15 text-green-400" : "bg-red-500/15 text-red-400",
-                  )}
-                >
-                  {tx.amount > 0 ? "↓" : "↑"}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="truncate text-xs font-medium text-text-1">
-                    {tx.tournamentName || tx.note || tx.type}
-                  </p>
-                  <p className="text-[10px] text-text-3">{tx.walletType} · {tx.type}</p>
-                </div>
-                <p className={cn("font-mono text-xs font-bold", tx.amount > 0 ? "text-green-400" : "text-text-1")}>
-                  {tx.amount > 0 ? "+" : ""}₹{Math.abs(tx.amount)}
-                </p>
-              </div>
-            ))}
+      {/* ============ PER-USER: Chart + Filters + Transactions + CSV Export ============ */}
+      {selectedUserId && (
+        <div className="space-y-3 rounded-2xl border border-token bg-raised/50 p-3">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-text-2">
+              <BarChart3 className="h-3.5 w-3.5" />
+              Wallet Activity — {selectedUser?.name}
+            </h3>
+            <div className="flex gap-1">
+              <button
+                onClick={() => exportCSV("user")}
+                disabled={userTransactions.length === 0}
+                className="flex items-center gap-1 rounded-md bg-brand/15 px-2 py-1 text-[10px] font-bold text-brand hover:bg-brand/25 disabled:opacity-40"
+              >
+                <Download className="h-3 w-3" /> Export User CSV
+              </button>
+            </div>
           </div>
+
+          {/* Summary row */}
+          <div className="grid grid-cols-4 gap-2">
+            <div className="rounded-lg border border-token bg-overlay/50 px-2 py-1.5 text-center">
+              <p className="text-[9px] uppercase text-text-3">Total Txns</p>
+              <p className="font-mono text-xs font-bold text-text-1">{userTransactions.length}</p>
+            </div>
+            <div className="rounded-lg border border-green-500/20 bg-green-500/5 px-2 py-1.5 text-center">
+              <p className="text-[9px] uppercase text-text-3">Credited</p>
+              <p className="font-mono text-xs font-bold text-green-400">
+                ₹{userTransactions.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0).toLocaleString("en-IN")}
+              </p>
+            </div>
+            <div className="rounded-lg border border-red-500/20 bg-red-500/5 px-2 py-1.5 text-center">
+              <p className="text-[9px] uppercase text-text-3">Debited</p>
+              <p className="font-mono text-xs font-bold text-red-400">
+                ₹{userTransactions.filter((t) => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0).toLocaleString("en-IN")}
+              </p>
+            </div>
+            <div className="rounded-lg border border-brand/20 bg-brand/5 px-2 py-1.5 text-center">
+              <p className="text-[9px] uppercase text-text-3">Net</p>
+              <p className="font-mono text-xs font-bold text-brand">
+                {(() => {
+                  const net = userTransactions.reduce((s, t) => s + t.amount, 0);
+                  return `${net >= 0 ? "+" : ""}₹${net.toLocaleString("en-IN")}`;
+                })()}
+              </p>
+            </div>
+          </div>
+
+          {/* Running balance chart (only when 2+ txns) */}
+          {chartData.length >= 2 ? (
+            <div className="rounded-lg border border-token bg-overlay/30 p-2">
+              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-text-3">Running Balance Over Time</p>
+              <div style={{ width: "100%", height: 140 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={chartData} margin={{ top: 5, right: 8, bottom: 0, left: -10 }}>
+                    <defs>
+                      <linearGradient id="balanceGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#7C3AED" stopOpacity={0.6} />
+                        <stop offset="95%" stopColor="#7C3AED" stopOpacity={0.05} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                    <XAxis dataKey="time" tick={{ fill: "#94A3B8", fontSize: 9 }} stroke="rgba(255,255,255,0.1)" />
+                    <YAxis tick={{ fill: "#94A3B8", fontSize: 9 }} stroke="rgba(255,255,255,0.1)" width={45} />
+                    <Tooltip
+                      contentStyle={{ background: "#1F2937", border: "1px solid #374151", borderRadius: 8, fontSize: 11, color: "#F1F5F9" }}
+                      formatter={(v: number) => [`₹${v.toLocaleString("en-IN")}`, "Balance"]}
+                    />
+                    <Area type="monotone" dataKey="balance" stroke="#7C3AED" strokeWidth={2} fill="url(#balanceGradient)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-dashed border-token bg-overlay/30 p-3 text-center text-[10px] text-text-3">
+              Need 2+ transactions to render balance trend chart
+            </div>
+          )}
+
+          {/* Credit/Debit breakdown bar chart */}
+          {walletBreakdown.length > 0 && userTransactions.length > 0 && (
+            <div className="rounded-lg border border-token bg-overlay/30 p-2">
+              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-text-3">Credit / Debit by Wallet Type</p>
+              <div style={{ width: "100%", height: 130 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={walletBreakdown} margin={{ top: 5, right: 8, bottom: 0, left: -10 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                    <XAxis dataKey="wallet" tick={{ fill: "#94A3B8", fontSize: 10 }} stroke="rgba(255,255,255,0.1)" />
+                    <YAxis tick={{ fill: "#94A3B8", fontSize: 9 }} stroke="rgba(255,255,255,0.1)" width={45} />
+                    <Tooltip
+                      contentStyle={{ background: "#1F2937", border: "1px solid #374151", borderRadius: 8, fontSize: 11, color: "#F1F5F9" }}
+                      formatter={(v: number, name: string) => [`₹${v.toLocaleString("en-IN")}`, name]}
+                    />
+                    <Bar dataKey="Credit" fill="#10B981" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="Debit" fill="#EF4444" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {/* Filters */}
+          <div className="rounded-lg border border-token bg-overlay/30 p-2">
+            <div className="mb-1.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-text-3">
+              <Filter className="h-3 w-3" /> Filter Transactions
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div>
+                <label className="text-[9px] uppercase text-text-3">Wallet</label>
+                <select
+                  value={filterWallet}
+                  onChange={(e) => setFilterWallet(e.target.value as typeof filterWallet)}
+                  className="mt-0.5 w-full rounded-md border border-token bg-overlay px-1.5 py-1 text-[11px] text-text-1 focus:border-brand focus:outline-none"
+                >
+                  <option value="all">All</option>
+                  <option value="main">Main</option>
+                  <option value="bonus">Bonus</option>
+                  <option value="winning">Winning</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[9px] uppercase text-text-3">From</label>
+                <input
+                  type="date"
+                  value={filterFrom}
+                  onChange={(e) => setFilterFrom(e.target.value)}
+                  className="mt-0.5 w-full rounded-md border border-token bg-overlay px-1.5 py-1 text-[11px] text-text-1 focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[9px] uppercase text-text-3">To</label>
+                <input
+                  type="date"
+                  value={filterTo}
+                  onChange={(e) => setFilterTo(e.target.value)}
+                  className="mt-0.5 w-full rounded-md border border-token bg-overlay px-1.5 py-1 text-[11px] text-text-1 focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div className="flex items-end">
+                <button
+                  onClick={() => { setFilterWallet("all"); setFilterFrom(""); setFilterTo(""); }}
+                  disabled={filterWallet === "all" && !filterFrom && !filterTo}
+                  className="w-full rounded-md border border-token bg-overlay px-1.5 py-1 text-[10px] font-semibold text-text-2 hover:text-text-1 disabled:opacity-40"
+                >
+                  Reset
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Transaction list */}
+          {userTransactions.length > 0 ? (
+            <div className="space-y-1.5">
+              {userTransactions.slice(0, 50).map((tx) => (
+                <div key={tx.id} className="flex items-center gap-2 rounded-lg border border-token bg-raised p-2">
+                  <div
+                    className={cn(
+                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[10px] font-bold",
+                      tx.amount > 0 ? "bg-green-500/15 text-green-400" : "bg-red-500/15 text-red-400",
+                    )}
+                  >
+                    {tx.amount > 0 ? "↓" : "↑"}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="truncate text-xs font-medium text-text-1">
+                      {tx.tournamentName || tx.note || tx.type}
+                    </p>
+                    <p className="text-[10px] text-text-3">
+                      {tx.walletType} · {tx.type} · {new Date(tx.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "2-digit" })}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className={cn("font-mono text-xs font-bold", tx.amount > 0 ? "text-green-400" : "text-text-1")}>
+                      {tx.amount > 0 ? "+" : ""}₹{Math.abs(tx.amount)}
+                    </p>
+                    <p className="font-mono text-[9px] text-text-3">bal ₹{tx.balanceAfter}</p>
+                  </div>
+                </div>
+              ))}
+              {userTransactions.length > 50 && (
+                <p className="pt-1 text-center text-[10px] text-text-3">
+                  Showing 50 of {userTransactions.length} — use Export CSV for full list
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-lg border border-dashed border-token bg-overlay/30 p-4 text-center text-[11px] text-text-3">
+              No transactions match the current filters
+            </div>
+          )}
         </div>
       )}
 
       {/* Users list with wallet balances */}
       <div>
-        <h3 className="mb-2 text-sm font-bold text-text-1">User Wallets ({adminUsers.length})</h3>
+        <div className="mb-2 flex items-center justify-between">
+          <h3 className="text-sm font-bold text-text-1">User Wallets ({adminUsers.length})</h3>
+          <button
+            onClick={() => exportCSV("all")}
+            disabled={transactions.length === 0}
+            className="flex items-center gap-1 rounded-md border border-brand/30 bg-brand/10 px-2 py-1 text-[10px] font-bold text-brand hover:bg-brand/20 disabled:opacity-40"
+          >
+            <Download className="h-3 w-3" /> Export All Transactions ({transactions.length})
+          </button>
+        </div>
         <div className="overflow-hidden rounded-2xl border border-token bg-raised">
           <div className="grid grid-cols-12 gap-2 border-b border-token bg-overlay/50 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-text-3">
             <div className="col-span-3">User</div>
@@ -1315,7 +1647,7 @@ function WalletsTab() {
   );
 }
 
-function SummaryStat({ icon: Icon, label, value, color }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string; color: string }) {
+function SummaryStat({ icon: Icon, label, value, color }: { icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; label: string; value: string; color: string }) {
   return (
     <div className="rounded-xl border border-token bg-raised p-2.5 text-center">
       <Icon className="mx-auto h-3.5 w-3.5" style={{ color }} />
