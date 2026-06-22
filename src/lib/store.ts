@@ -118,6 +118,8 @@ interface AppState {
   rejectWithdrawal: (id: string) => void;
   banUser: (userId: string) => void;
   unbanUser: (userId: string) => void;
+  freezeUserWallet: (userId: string) => void;
+  unfreezeUserWallet: (userId: string) => void;
   createTournament: (data: Partial<Tournament>) => void;
   cancelTournament: (tournamentId: string, reason: string) => void;
   declareTournamentResults: (tournamentId: string, rankings: { userId: string; userName: string; rank: number; prizeWon: number }[]) => { success: boolean; error?: string; creditedCount?: number };
@@ -641,6 +643,18 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => ({
       adminUsers: state.adminUsers.map((u) =>
         u.id === userId ? { ...u, isBanned: false } : u,
+      ),
+    })),
+  freezeUserWallet: (userId) =>
+    set((state) => ({
+      adminUsers: state.adminUsers.map((u) =>
+        u.id === userId ? { ...u, isFrozen: true } : u,
+      ),
+    })),
+  unfreezeUserWallet: (userId) =>
+    set((state) => ({
+      adminUsers: state.adminUsers.map((u) =>
+        u.id === userId ? { ...u, isFrozen: false } : u,
       ),
     })),
   createTournament: (data) =>

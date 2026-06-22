@@ -957,7 +957,7 @@ function UsersTab() {
 // WALLETS TAB — Credit/Debit user wallets
 // ============================================================
 function WalletsTab() {
-  const { adminUsers, pushToast, wallet } = useAppStore();
+  const { adminUsers, pushToast, freezeUserWallet, unfreezeUserWallet, transactions } = useAppStore();
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
   const [walletType, setWalletType] = useState<"main" | "bonus" | "winning">("winning");
@@ -987,11 +987,25 @@ function WalletsTab() {
     setSelectedUserId(null);
   };
 
+  const totalMain = adminUsers.reduce((s, u) => s + u.mainBalance, 0);
+  const totalWinning = adminUsers.reduce((s, u) => s + u.winningBalance, 0);
+  const totalBonus = adminUsers.reduce((s, u) => s + (u.bonusBalance || 0), 0);
+  const frozenCount = adminUsers.filter((u) => u.isFrozen).length;
+  const userTransactions = selectedUserId ? transactions.filter((t) => t.userId === selectedUserId).slice(0, 5) : [];
+
   return (
     <div className="space-y-4">
       <div>
         <h3 className="text-sm font-bold text-text-1">Wallet Management</h3>
-        <p className="text-[11px] text-text-3">Credit winning rewards, bonuses, or debit from any wallet</p>
+        <p className="text-[11px] text-text-3">Credit winning rewards, bonuses, freeze wallets, or debit</p>
+      </div>
+
+      {/* Summary Stats */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <SummaryStat icon={IndianRupee} label="Total Main" value={`₹${totalMain.toLocaleString("en-IN")}`} color="#7C3AED" />
+        <SummaryStat icon={Trophy} label="Total Winning" value={`₹${totalWinning.toLocaleString("en-IN")}`} color="#10B981" />
+        <SummaryStat icon={Shield} label="Total Bonus" value={`₹${totalBonus.toLocaleString("en-IN")}`} color="#3B82F6" />
+        <SummaryStat icon={Lock} label="Frozen Wallets" value={frozenCount.toString()} color="#EF4444" />
       </div>
 
       {/* Credit/Debit Form */}
@@ -1007,13 +1021,62 @@ function WalletsTab() {
             className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
           >
             <option value="">— Select a user —</option>
-            {adminUsers.filter((u) => !u.isBanned).map((u) => (
+            {adminUsers.map((u) => (
               <option key={u.id} value={u.id}>
-                {u.name} ({u.email}) — Main ₹{u.mainBalance} · Winning ₹{u.winningBalance}
+                {u.name} ({u.email}) — Main ₹{u.mainBalance} · Winning ₹{u.winningBalance}{u.isFrozen ? " · FROZEN" : ""}
               </option>
             ))}
           </select>
         </div>
+
+        {/* Selected user info */}
+        {selectedUser && (
+          <div className="rounded-lg border border-token bg-overlay/50 p-2.5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-text-1">{selectedUser.name}</p>
+              {selectedUser.isFrozen ? (
+                <span className="rounded-md bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-red-400">Frozen</span>
+              ) : (
+                <span className="rounded-md bg-green-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-green-400">Active</span>
+              )}
+            </div>
+            <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-[10px]">
+              <div className="rounded bg-base/50 px-1.5 py-1 text-center">
+                <p className="text-text-3">Main</p>
+                <p className="font-mono font-bold text-text-1">₹{selectedUser.mainBalance}</p>
+              </div>
+              <div className="rounded bg-base/50 px-1.5 py-1 text-center">
+                <p className="text-text-3">Bonus</p>
+                <p className="font-mono font-bold text-blue-400">₹{selectedUser.bonusBalance || 0}</p>
+              </div>
+              <div className="rounded bg-base/50 px-1.5 py-1 text-center">
+                <p className="text-text-3">Winning</p>
+                <p className="font-mono font-bold text-green-400">₹{selectedUser.winningBalance}</p>
+              </div>
+            </div>
+            {/* Freeze/Unfreeze button */}
+            <button
+              onClick={() => {
+                if (selectedUser.isFrozen) {
+                  unfreezeUserWallet(selectedUser.id);
+                  pushToast({ title: "Wallet Unfrozen ✓", description: `${selectedUser.name}'s wallet is now active`, variant: "success" });
+                } else {
+                  freezeUserWallet(selectedUser.id);
+                  pushToast({ title: "Wallet Frozen", description: `${selectedUser.name}'s wallet is now frozen — no credits or debits allowed`, variant: "warning" });
+                }
+              }}
+              className={cn(
+                "mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[11px] font-bold transition-colors",
+                selectedUser.isFrozen
+                  ? "border-green-500/30 bg-green-500/5 text-green-400 hover:bg-green-500/10"
+                  : "border-red-500/30 bg-red-500/5 text-red-400 hover:bg-red-500/10",
+              )}
+            >
+              <Lock className="h-3 w-3" />
+              {selectedUser.isFrozen ? "Unfreeze Wallet" : "Freeze Wallet"}
+            </button>
+          </div>
+        )}
 
         {/* Action toggle */}
         <div className="grid grid-cols-2 gap-2">
@@ -1093,7 +1156,7 @@ function WalletsTab() {
         {/* Submit */}
         <button
           onClick={handleAction}
-          disabled={!selectedUserId || !amount}
+          disabled={!selectedUserId || !amount || (selectedUser?.isFrozen && action === "credit")}
           className={cn(
             "flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white transition-transform active:scale-95 disabled:opacity-50",
             action === "credit" ? "gradient-green" : "gradient-red",
@@ -1102,6 +1165,9 @@ function WalletsTab() {
           <IndianRupee className="h-4 w-4" />
           {action === "credit" ? "Credit" : "Debit"} ₹{amount || "0"} to {walletType} wallet
         </button>
+        {selectedUser?.isFrozen && action === "credit" && (
+          <p className="text-center text-[10px] text-red-400">⚠ Cannot credit to a frozen wallet — unfreeze first</p>
+        )}
       </div>
 
       {/* Quick credit presets */}
@@ -1133,29 +1199,64 @@ function WalletsTab() {
         </div>
       </div>
 
+      {/* Recent transactions for selected user */}
+      {selectedUserId && userTransactions.length > 0 && (
+        <div>
+          <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-2">Recent Transactions — {selectedUser?.name}</h3>
+          <div className="space-y-1.5">
+            {userTransactions.map((tx) => (
+              <div key={tx.id} className="flex items-center gap-2 rounded-lg border border-token bg-raised p-2">
+                <div
+                  className={cn(
+                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[10px] font-bold",
+                    tx.amount > 0 ? "bg-green-500/15 text-green-400" : "bg-red-500/15 text-red-400",
+                  )}
+                >
+                  {tx.amount > 0 ? "↓" : "↑"}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="truncate text-xs font-medium text-text-1">
+                    {tx.tournamentName || tx.note || tx.type}
+                  </p>
+                  <p className="text-[10px] text-text-3">{tx.walletType} · {tx.type}</p>
+                </div>
+                <p className={cn("font-mono text-xs font-bold", tx.amount > 0 ? "text-green-400" : "text-text-1")}>
+                  {tx.amount > 0 ? "+" : ""}₹{Math.abs(tx.amount)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Users list with wallet balances */}
       <div>
         <h3 className="mb-2 text-sm font-bold text-text-1">User Wallets ({adminUsers.length})</h3>
         <div className="overflow-hidden rounded-2xl border border-token bg-raised">
           <div className="grid grid-cols-12 gap-2 border-b border-token bg-overlay/50 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-text-3">
             <div className="col-span-3">User</div>
-            <div className="col-span-3 hidden sm:block">Contact</div>
+            <div className="col-span-2 hidden sm:block">Contact</div>
             <div className="col-span-2">Main ₹</div>
+            <div className="col-span-1">Bonus ₹</div>
             <div className="col-span-2">Winning ₹</div>
             <div className="col-span-2 text-right">Action</div>
           </div>
           {adminUsers.map((u) => (
-            <div key={u.id} className="grid grid-cols-12 gap-2 border-b border-token px-3 py-2.5 last:border-b-0">
+            <div key={u.id} className={cn("grid grid-cols-12 gap-2 border-b border-token px-3 py-2.5 last:border-b-0", u.isFrozen && "opacity-60")}>
               <div className="col-span-3">
-                <p className="truncate text-xs font-semibold text-text-1">{u.name}</p>
+                <div className="flex items-center gap-1">
+                  <p className="truncate text-xs font-semibold text-text-1">{u.name}</p>
+                  {u.isFrozen && <Lock className="h-2.5 w-2.5 text-red-400 shrink-0" />}
+                </div>
                 <p className="text-[10px] text-text-3">{u.tournaments} tournaments</p>
               </div>
-              <div className="col-span-3 hidden sm:block">
+              <div className="col-span-2 hidden sm:block">
                 <p className="truncate text-[11px] text-text-2">{u.email}</p>
               </div>
               <div className="col-span-2 font-mono text-xs text-text-1">₹{u.mainBalance}</div>
+              <div className="col-span-1 font-mono text-xs text-blue-400">₹{u.bonusBalance || 0}</div>
               <div className="col-span-2 font-mono text-xs text-green-400">₹{u.winningBalance}</div>
-              <div className="col-span-2 flex justify-end">
+              <div className="col-span-2 flex justify-end gap-1">
                 <button
                   onClick={() => {
                     setSelectedUserId(u.id);
@@ -1168,11 +1269,38 @@ function WalletsTab() {
                 >
                   Manage
                 </button>
+                <button
+                  onClick={() => {
+                    if (u.isFrozen) {
+                      unfreezeUserWallet(u.id);
+                      pushToast({ title: "Wallet Unfrozen ✓", description: `${u.name}'s wallet is now active`, variant: "success" });
+                    } else {
+                      freezeUserWallet(u.id);
+                      pushToast({ title: "Wallet Frozen", description: `${u.name}'s wallet is now frozen`, variant: "warning" });
+                    }
+                  }}
+                  className={cn(
+                    "rounded-md px-2 py-1 text-[10px] font-bold",
+                    u.isFrozen ? "bg-green-500/15 text-green-400" : "bg-red-500/15 text-red-400",
+                  )}
+                >
+                  {u.isFrozen ? "Unfreeze" : "Freeze"}
+                </button>
               </div>
             </div>
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+function SummaryStat({ icon: Icon, label, value, color }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string; color: string }) {
+  return (
+    <div className="rounded-xl border border-token bg-raised p-2.5 text-center">
+      <Icon className="mx-auto h-3.5 w-3.5" style={{ color }} />
+      <p className="mt-1 font-mono text-sm font-bold text-text-1">{value}</p>
+      <p className="text-[9px] uppercase tracking-wide text-text-3">{label}</p>
     </div>
   );
 }
