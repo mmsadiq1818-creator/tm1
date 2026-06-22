@@ -369,7 +369,10 @@ export type ViewKey =
   | "match-results"
   | "profile-customize"
   | "daily-challenges"
-  | "admin-match-pricing";
+  | "admin-match-pricing"
+  | "rules"
+  | "kyc"
+  | "support";
 
 export interface NavParams {
   gameSlug?: string;
@@ -474,4 +477,46 @@ export interface DailyChallenge {
   expiresAt: string;
   icon: string;
   color: string;
+}
+
+// ============================================================
+// KYC VERIFICATION
+// ============================================================
+
+export type KycStatus = "pending" | "approved" | "rejected" | "not_submitted";
+
+export interface KycDetails {
+  status: KycStatus;
+  panNumber: string;
+  aadhaarNumber: string;
+  fullName: string;
+  dateOfBirth: string;
+  bankAccountNumber: string;
+  ifscCode: string;
+  bankName: string;
+  upiId: string;
+  submittedAt?: string;
+  approvedAt?: string;
+  rejectionReason?: string;
+}
+
+// ============================================================
+// SUPPORT TICKETS
+// ============================================================
+
+export type TicketCategory = "payment" | "match" | "cheating" | "withdrawal" | "account" | "other";
+export type TicketStatus = "open" | "in_progress" | "resolved" | "closed";
+
+export interface SupportTicket {
+  id: string;
+  userId: string;
+  userName: string;
+  category: TicketCategory;
+  subject: string;
+  description: string;
+  status: TicketStatus;
+  priority: "low" | "medium" | "high" | "urgent";
+  createdAt: string;
+  resolvedAt?: string;
+  adminResponse?: string;
 }

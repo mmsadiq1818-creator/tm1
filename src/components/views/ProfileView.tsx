@@ -11,13 +11,14 @@ import {
   ChevronRight,
   Gift,
   Bell,
-  HelpCircle,
   LogOut,
   Gamepad2,
   Edit3,
   Award,
   TrendingUp,
   Palette,
+  FileText,
+  HelpCircle,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { formatCurrency, initials, cn } from "@/lib/utils";
@@ -125,9 +126,10 @@ export function ProfileView() {
         <MenuItem icon={Gamepad2} label="My Matches" onClick={() => navigate("my-matches")} />
         <MenuItem icon={Gift} label="Referrals & Earnings" onClick={() => navigate("referral")} badge="₹50/refer" />
         <MenuItem icon={Bell} label="Notifications" onClick={() => navigate("notifications")} />
-        <MenuItem icon={Shield} label="KYC Verification" onClick={() => pushToast({ title: "KYC already approved ✓", variant: "success" })} badge={user.kycStatus} />
+        <MenuItem icon={Shield} label="KYC Verification" onClick={() => navigate("kyc")} badge={user.kycStatus} />
+        <MenuItem icon={FileText} label="Rules & Fair Play" onClick={() => navigate("rules")} />
+        <MenuItem icon={HelpCircle} label="Support & Help" onClick={() => navigate("support")} />
         <MenuItem icon={Settings} label="Settings" onClick={() => navigate("settings")} />
-        <MenuItem icon={HelpCircle} label="Help & Support" onClick={() => pushToast({ title: "Support: help@tournamenthub.com", variant: "info" })} />
       </div>
 
       {/* Admin access */}
