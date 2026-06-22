@@ -9,6 +9,7 @@ import type {
   Participant,
   NotificationItem,
   WithdrawRequest,
+  Achievement,
 } from "./types";
 
 // ============================================================
@@ -895,3 +896,302 @@ export const REVENUE_BY_GAME = GAME_CATEGORIES.map((g, i) => ({
 })).sort((a, b) => b.revenue - a.revenue);
 const totalRev = REVENUE_BY_GAME.reduce((s, g) => s + g.revenue, 0);
 REVENUE_BY_GAME.forEach((g) => (g.share = Math.round((g.revenue / totalRev) * 100)));
+
+// ============================================================
+// ACHIEVEMENTS / BADGES
+// ============================================================
+
+export const ACHIEVEMENTS: Achievement[] = [
+  // Tournament — participation
+  {
+    id: "first_blood",
+    title: "First Blood",
+    description: "Join your first tournament",
+    category: "tournament",
+    rarity: "common",
+    icon: "🎮",
+    color: "#10B981",
+    maxProgress: 1,
+    currentProgress: 1,
+    unlockedAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
+    xpReward: 50,
+  },
+  {
+    id: "veteran",
+    title: "Veteran",
+    description: "Play 25 tournaments",
+    category: "tournament",
+    rarity: "rare",
+    icon: "⚔️",
+    color: "#3B82F6",
+    maxProgress: 25,
+    currentProgress: 22,
+    xpReward: 200,
+  },
+  {
+    id: "grinder",
+    title: "The Grinder",
+    description: "Play 100 tournaments",
+    category: "tournament",
+    rarity: "epic",
+    icon: "🔥",
+    color: "#F97316",
+    maxProgress: 100,
+    currentProgress: 47,
+    xpReward: 500,
+  },
+  {
+    id: "tournament_machine",
+    title: "Tournament Machine",
+    description: "Play 500 tournaments",
+    category: "tournament",
+    rarity: "legendary",
+    icon: "👑",
+    color: "#F59E0B",
+    maxProgress: 500,
+    currentProgress: 47,
+    xpReward: 2000,
+  },
+
+  // Tournament — winning
+  {
+    id: "first_win",
+    title: "Champion",
+    description: "Win your first tournament",
+    category: "tournament",
+    rarity: "common",
+    icon: "🏆",
+    color: "#F59E0B",
+    maxProgress: 1,
+    currentProgress: 1,
+    unlockedAt: new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString(),
+    xpReward: 100,
+  },
+  {
+    id: "hat_trick",
+    title: "Hat Trick Hero",
+    description: "Win 3 tournaments",
+    category: "tournament",
+    rarity: "rare",
+    icon: "🎯",
+    color: "#7C3AED",
+    maxProgress: 3,
+    currentProgress: 3,
+    unlockedAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString(),
+    xpReward: 300,
+  },
+  {
+    id: "win_streak_5",
+    title: "Unstoppable",
+    description: "Win 5 tournaments in a row",
+    category: "streak",
+    rarity: "epic",
+    icon: "⚡",
+    color: "#EF4444",
+    maxProgress: 5,
+    currentProgress: 2,
+    xpReward: 750,
+  },
+  {
+    id: "dominator",
+    title: "The Dominator",
+    description: "Win 25 tournaments total",
+    category: "tournament",
+    rarity: "legendary",
+    icon: "💎",
+    color: "#9B59B6",
+    maxProgress: 25,
+    currentProgress: 9,
+    xpReward: 1500,
+  },
+
+  // Wallet
+  {
+    id: "first_deposit",
+    title: "Loaded",
+    description: "Make your first deposit",
+    category: "wallet",
+    rarity: "common",
+    icon: "💰",
+    color: "#10B981",
+    maxProgress: 1,
+    currentProgress: 1,
+    unlockedAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
+    xpReward: 50,
+  },
+  {
+    id: "high_roller",
+    title: "High Roller",
+    description: "Deposit ₹10,000 cumulative",
+    category: "wallet",
+    rarity: "rare",
+    icon: "💸",
+    color: "#F59E0B",
+    maxProgress: 10000,
+    currentProgress: 8000,
+    xpReward: 250,
+  },
+  {
+    id: "whale",
+    title: "Whale",
+    description: "Deposit ₹1,00,000 cumulative",
+    category: "wallet",
+    rarity: "legendary",
+    icon: "🐋",
+    color: "#3B82F6",
+    maxProgress: 100000,
+    currentProgress: 8000,
+    xpReward: 2000,
+  },
+  {
+    id: "first_withdrawal",
+    title: "Cashing Out",
+    description: "Complete your first withdrawal",
+    category: "wallet",
+    rarity: "common",
+    icon: "🏦",
+    color: "#10B981",
+    maxProgress: 1,
+    currentProgress: 1,
+    unlockedAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString(),
+    xpReward: 75,
+  },
+  {
+    id: "big_winner",
+    title: "Big Winner",
+    description: "Win ₹10,000 in prizes total",
+    category: "wallet",
+    rarity: "rare",
+    icon: "🎊",
+    color: "#F59E0B",
+    maxProgress: 10000,
+    currentProgress: 18450,
+    unlockedAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+    xpReward: 400,
+  },
+
+  // Social / Referral
+  {
+    id: "first_referral",
+    title: "Connector",
+    description: "Refer your first friend",
+    category: "social",
+    rarity: "common",
+    icon: "🤝",
+    color: "#7C3AED",
+    maxProgress: 1,
+    currentProgress: 1,
+    unlockedAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString(),
+    xpReward: 100,
+  },
+  {
+    id: "influencer",
+    title: "Influencer",
+    description: "Refer 10 friends",
+    category: "social",
+    rarity: "rare",
+    icon: "🌟",
+    color: "#F59E0B",
+    maxProgress: 10,
+    currentProgress: 3,
+    xpReward: 500,
+  },
+  {
+    id: "ambassador",
+    title: "Brand Ambassador",
+    description: "Refer 50 friends",
+    category: "social",
+    rarity: "legendary",
+    icon: "👑",
+    color: "#9B59B6",
+    maxProgress: 50,
+    currentProgress: 3,
+    xpReward: 2500,
+  },
+
+  // Streaks
+  {
+    id: "daily_7",
+    title: "Week Warrior",
+    description: "Log in 7 days in a row",
+    category: "streak",
+    rarity: "common",
+    icon: "📅",
+    color: "#10B981",
+    maxProgress: 7,
+    currentProgress: 5,
+    xpReward: 100,
+  },
+  {
+    id: "daily_30",
+    title: "Month Master",
+    description: "Log in 30 days in a row",
+    category: "streak",
+    rarity: "epic",
+    icon: "🗓️",
+    color: "#7C3AED",
+    maxProgress: 30,
+    currentProgress: 12,
+    xpReward: 750,
+  },
+
+  // Special (secret until unlocked)
+  {
+    id: "dark_horse",
+    title: "???",
+    description: "Hidden achievement — keep playing to discover",
+    category: "special",
+    rarity: "legendary",
+    icon: "❓",
+    color: "#64748B",
+    maxProgress: 1,
+    currentProgress: 0,
+    xpReward: 1000,
+    isSecret: true,
+  },
+  {
+    id: "comeback_king",
+    title: "???",
+    description: "Hidden achievement — keep playing to discover",
+    category: "special",
+    rarity: "epic",
+    icon: "❓",
+    color: "#64748B",
+    maxProgress: 1,
+    currentProgress: 0,
+    xpReward: 600,
+    isSecret: true,
+  },
+];
+
+// User XP/Level — derived from unlocked achievements
+export function computeUserLevel(achievements: Achievement[]): {
+  level: number;
+  totalXp: number;
+  currentLevelXp: number;
+  nextLevelXp: number;
+  progressPercent: number;
+} {
+  const totalXp = achievements
+    .filter((a) => a.unlockedAt)
+    .reduce((sum, a) => sum + a.xpReward, 0);
+  // Level curve: each level requires 500 + level*100 XP
+  // Level 1: 500, Level 2: 600, Level 3: 700, ...
+  let level = 1;
+  let remaining = totalXp;
+  let neededForCurrent = 500;
+  while (remaining >= neededForCurrent) {
+    remaining -= neededForCurrent;
+    level++;
+    neededForCurrent = 500 + (level - 1) * 100;
+  }
+  const nextLevelXp = neededForCurrent;
+  const progressPercent = Math.round((remaining / nextLevelXp) * 100);
+  return {
+    level,
+    totalXp,
+    currentLevelXp: remaining,
+    nextLevelXp,
+    progressPercent,
+  };
+}

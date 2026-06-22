@@ -15,6 +15,7 @@ import type {
   FraudAlert,
   AuditLogEntry,
   PlatformSettings,
+  Achievement,
 } from "./types";
 import {
   ADMIN_METRICS,
@@ -37,6 +38,8 @@ import {
   PLATFORM_SETTINGS,
   ADMINS_LIST,
   REVENUE_BY_GAME,
+  ACHIEVEMENTS,
+  computeUserLevel,
 } from "./mock-data";
 import { genId, genReference } from "./utils";
 
@@ -129,6 +132,16 @@ interface AppState {
   lastSlotUpdate: { tournamentId: string; current: number; max: number; timestamp: number } | null;
   recordSlotUpdate: (tournamentId: string, current: number, max: number) => void;
   simulateSlotJoin: () => void;
+
+  // ============ ACHIEVEMENTS ============
+  achievements: Achievement[];
+  unlockedAchievementToast: Achievement | null;
+  dismissAchievementToast: () => void;
+  /** Internal: check & unlock any achievements matching the given event */
+  checkAndUnlockAchievements: (event: {
+    type: "tournament_joined" | "tournament_won" | "deposit" | "withdrawal" | "referral";
+    value?: number;
+  }) => void;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -266,10 +279,19 @@ export const useAppStore = create<AppState>((set, get) => ({
           body: `You've successfully registered for ${tournament.name}. Be online 10 minutes before start.`,
           isRead: false,
           createdAt: new Date().toISOString(),
+          actionLabel: "View",
+          actionView: "tournament-detail",
+          actionParams: { tournamentId },
         },
         ...state.notifications,
       ],
+      user: state.user
+        ? { ...state.user, tournamentsPlayed: state.user.tournamentsPlayed + 1 }
+        : state.user,
     });
+
+    // Check achievements (tournament_joined event)
+    get().checkAndUnlockAchievements({ type: "tournament_joined" });
 
     return { success: true };
   },
@@ -322,10 +344,17 @@ export const useAppStore = create<AppState>((set, get) => ({
           body: `₹${amount.toLocaleString("en-IN")} added to your ${walletType} wallet via UPI.`,
           isRead: false,
           createdAt: new Date().toISOString(),
+          actionLabel: "View",
+          actionView: "wallet",
         },
         ...state.notifications,
       ],
     });
+
+    // Check achievements (deposit event)
+    if (walletType === "main") {
+      get().checkAndUnlockAchievements({ type: "deposit", value: amount });
+    }
   },
   requestWithdrawal: (amount, upiId, accountName, walletType) => {
     const state = get();
@@ -374,10 +403,16 @@ export const useAppStore = create<AppState>((set, get) => ({
           body: `₹${amount.toLocaleString("en-IN")} will be credited to ${upiId} within 6 hours.`,
           isRead: false,
           createdAt: new Date().toISOString(),
+          actionLabel: "View",
+          actionView: "wallet",
         },
         ...state.notifications,
       ],
     });
+
+    // Check achievements (withdrawal event)
+    get().checkAndUnlockAchievements({ type: "withdrawal", value: amount });
+
     return { success: true };
   },
 
@@ -715,11 +750,25 @@ export const useAppStore = create<AppState>((set, get) => ({
               body: `₹${currentUserWinning.prizeWon} added to your Winning Wallet for Rank #${currentUserWinning.rank} in ${tournament.name}.`,
               isRead: false,
               createdAt: new Date().toISOString(),
+              actionLabel: "View",
+              actionView: "wallet",
             },
             ...state.notifications,
           ]
         : state.notifications,
+      // If current user is a winner, increment their tournamentsWon count
+      user: currentUserWinning && state.user
+        ? { ...state.user, tournamentsWon: state.user.tournamentsWon + 1, totalEarnings: state.user.totalEarnings + currentUserWinning.prizeWon }
+        : state.user,
     });
+
+    // Check achievements (tournament_won event) if current user won
+    if (currentUserWinning) {
+      get().checkAndUnlockAchievements({
+        type: "tournament_won",
+        value: currentUserWinning.prizeWon,
+      });
+    }
 
     return { success: true, creditedCount: rankings.length };
   },
@@ -852,6 +901,107 @@ export const useAppStore = create<AppState>((set, get) => ({
         max: target.maxParticipants,
         timestamp: Date.now(),
       },
+    });
+  },
+
+  // ============ ACHIEVEMENTS ============
+  achievements: ACHIEVEMENTS,
+  unlockedAchievementToast: null,
+  dismissAchievementToast: () => set({ unlockedAchievementToast: null }),
+  checkAndUnlockAchievements: (event) => {
+    const state = get();
+    const user = state.user;
+    if (!user) return;
+
+    // Compute current user stats for threshold-based achievements
+    const tournamentsPlayed = user.tournamentsPlayed + (event.type === "tournament_joined" ? 1 : 0);
+    const tournamentsWon = user.tournamentsWon + (event.type === "tournament_won" ? 1 : 0);
+    const totalDeposited = state.wallet.totalDeposited + (event.type === "deposit" ? (event.value || 0) : 0);
+    const totalWon = state.wallet.totalWon + (event.type === "tournament_won" ? (event.value || 0) : 0);
+    // Referrals — derived from referral history count (mock: 3 + new)
+    const referralCount = 3 + (event.type === "referral" ? 1 : 0);
+    // Win streak — mock: increment on win, reset on loss (we don't track losses here, so use mock)
+    const winStreak = 2 + (event.type === "tournament_won" ? 1 : 0);
+
+    const updates: Achievement[] = [];
+    const newNotifications: NotificationItem[] = [];
+    let toastAchievement: Achievement | null = null;
+
+    const checkAchievement = (
+      id: string,
+      currentProgress: number,
+    ) => {
+      const ach = state.achievements.find((a) => a.id === id);
+      if (!ach || ach.unlockedAt) return; // already unlocked or not found
+      const clamped = Math.min(currentProgress, ach.maxProgress);
+      if (clamped > ach.currentProgress) {
+        const unlocked = clamped >= ach.maxProgress;
+        const updated: Achievement = {
+          ...ach,
+          currentProgress: clamped,
+          unlockedAt: unlocked ? new Date().toISOString() : undefined,
+        };
+        // Reveal secret achievements when unlocked
+        if (unlocked && ach.isSecret) {
+          updated.title = id === "dark_horse" ? "Dark Horse" : id === "comeback_king" ? "Comeback King" : ach.title;
+          updated.description = id === "dark_horse"
+            ? "Win a tournament after being in last place"
+            : id === "comeback_king"
+              ? "Recover from a losing streak with 3 wins in a row"
+              : ach.description;
+          updated.icon = id === "dark_horse" ? "🐴" : id === "comeback_king" ? "🦸" : ach.icon;
+          updated.color = id === "dark_horse" ? "#9B59B6" : id === "comeback_king" ? "#7C3AED" : ach.color;
+        }
+        updates.push(updated);
+        if (unlocked) {
+          toastAchievement = updated;
+          newNotifications.push({
+            id: genId("n"),
+            userId: user.id,
+            type: "achievement",
+            title: `Achievement Unlocked: ${updated.title} ${updated.icon}`,
+            body: `${updated.description} · +${updated.xpReward} XP earned`,
+            isRead: false,
+            createdAt: new Date().toISOString(),
+            actionLabel: "View",
+            actionView: "achievements",
+            priority: "high",
+          });
+        }
+      }
+    };
+
+    // Map events to achievement progress checks
+    checkAchievement("first_blood", tournamentsPlayed);
+    checkAchievement("veteran", tournamentsPlayed);
+    checkAchievement("grinder", tournamentsPlayed);
+    checkAchievement("tournament_machine", tournamentsPlayed);
+    checkAchievement("first_win", tournamentsWon);
+    checkAchievement("hat_trick", tournamentsWon);
+    checkAchievement("win_streak_5", winStreak);
+    checkAchievement("dominator", tournamentsWon);
+    checkAchievement("high_roller", totalDeposited);
+    checkAchievement("whale", totalDeposited);
+    checkAchievement("big_winner", totalWon);
+    checkAchievement("influencer", referralCount);
+    checkAchievement("ambassador", referralCount);
+
+    // first_deposit / first_withdrawal / first_referral — already unlocked in seed data
+    // dark_horse / comeback_king — secret, unlock via random chance on tournament_won (10%)
+    if (event.type === "tournament_won" && Math.random() < 0.15) {
+      checkAchievement("dark_horse", 1);
+      checkAchievement("comeback_king", 1);
+    }
+
+    if (updates.length === 0 && !toastAchievement) return;
+
+    set({
+      achievements: state.achievements.map((a) => {
+        const update = updates.find((u) => u.id === a.id);
+        return update || a;
+      }),
+      notifications: [...newNotifications, ...state.notifications],
+      unlockedAchievementToast: toastAchievement || state.unlockedAchievementToast,
     });
   },
 }));

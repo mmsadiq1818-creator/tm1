@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAppStore } from "@/lib/store";
 import { Topbar, BottomNav } from "@/components/layout/Shell";
 import { ToastContainer } from "@/components/layout/ToastContainer";
+import { AchievementToast } from "@/components/layout/AchievementToast";
 
 import { SplashView } from "@/components/views/SplashView";
 import { AuthView } from "@/components/views/AuthView";
@@ -26,6 +27,7 @@ import { AdminDashboardView } from "@/components/views/AdminDashboardView";
 import { BracketView } from "@/components/tournament/BracketView";
 import { SuperAdminView } from "@/components/views/SuperAdminView";
 import { WebhookSimulatorView } from "@/components/views/WebhookSimulatorView";
+import { AchievementsView } from "@/components/views/AchievementsView";
 
 export default function Page() {
   const { currentView, isAuthenticated } = useAppStore();
@@ -89,6 +91,7 @@ export default function Page() {
 
       <BottomNav />
       <ToastContainer />
+      <AchievementToast />
     </div>
   );
 }
@@ -139,6 +142,8 @@ function CurrentView() {
       return <SuperAdminView />;
     case "admin-webhook":
       return <WebhookSimulatorView />;
+    case "achievements":
+      return <AchievementsView />;
     default:
       return <HomeView />;
   }

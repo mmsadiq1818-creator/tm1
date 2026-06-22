@@ -200,11 +200,48 @@ export interface Match {
 export interface NotificationItem {
   id: string;
   userId: string;
-  type: "wallet" | "tournament" | "match" | "system" | "withdrawal" | "banner";
+  type: "wallet" | "tournament" | "match" | "system" | "withdrawal" | "banner" | "achievement" | "referral";
   title: string;
   body: string;
   isRead: boolean;
   createdAt: string;
+  actionLabel?: string;
+  actionView?: ViewKey;
+  actionParams?: NavParams;
+  priority?: "low" | "normal" | "high";
+}
+
+// ============================================================
+// ACHIEVEMENTS / BADGES
+// ============================================================
+
+export type AchievementCategory = "tournament" | "wallet" | "social" | "streak" | "special";
+export type AchievementRarity = "common" | "rare" | "epic" | "legendary";
+
+export interface Achievement {
+  id: string;
+  title: string;
+  description: string;
+  category: AchievementCategory;
+  rarity: AchievementRarity;
+  icon: string; // emoji
+  color: string;
+  /** Progress 0..maxProgress. When progress >= maxProgress, achievement is unlocked. */
+  maxProgress: number;
+  currentProgress: number;
+  unlockedAt?: string;
+  /** XP awarded to user's profile level when unlocked */
+  xpReward: number;
+  /** Optional secret achievement — description hidden until unlocked */
+  isSecret?: boolean;
+}
+
+export interface UserLevel {
+  level: number;
+  totalXp: number;
+  currentLevelXp: number;
+  nextLevelXp: number;
+  progressPercent: number;
 }
 
 export interface WithdrawRequest {
@@ -325,7 +362,8 @@ export type ViewKey =
   | "admin-users"
   | "admin-withdrawals"
   | "admin-super"
-  | "admin-webhook";
+  | "admin-webhook"
+  | "achievements";
 
 export interface NavParams {
   gameSlug?: string;
