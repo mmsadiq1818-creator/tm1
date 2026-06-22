@@ -476,6 +476,8 @@ function TournamentsTab() {
     perKill: 2,
     maxParticipants: 50,
     type: "single_elimination" as const,
+    map: "",
+    startTime: "",
   });
 
   return (
@@ -558,6 +560,24 @@ function TournamentsTab() {
                 className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
               />
             </div>
+            <div className="col-span-2">
+              <label className="text-[11px] uppercase tracking-wide text-text-3">Map</label>
+              <input
+                value={newT.map}
+                onChange={(e) => setNewT({ ...newT, map: e.target.value })}
+                placeholder="e.g. Bermuda, Erangel, Classic, Purgatory"
+                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="text-[11px] uppercase tracking-wide text-text-3">Start Date & Time</label>
+              <input
+                type="datetime-local"
+                value={newT.startTime}
+                onChange={(e) => setNewT({ ...newT, startTime: e.target.value })}
+                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+              />
+            </div>
           </div>
           <div className="mt-4 flex gap-2">
             <button
@@ -566,10 +586,13 @@ function TournamentsTab() {
                   pushToast({ title: "Name required", variant: "destructive" });
                   return;
                 }
-                createTournament(newT);
+                createTournament({
+                  ...newT,
+                  startTime: newT.startTime ? new Date(newT.startTime).toISOString() : undefined,
+                });
                 pushToast({ title: "Tournament created!", variant: "success" });
                 setShowCreate(false);
-                setNewT({ ...newT, name: "" });
+                setNewT({ ...newT, name: "", map: "", startTime: "" });
               }}
               className="flex-1 rounded-lg gradient-brand py-2 text-sm font-bold text-white"
             >
