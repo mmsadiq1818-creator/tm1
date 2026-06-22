@@ -40,7 +40,7 @@ import { formatCurrency, formatCurrencyCompact, relativeTime, bannerTypeMeta, cn
 import type { BannerType, TargetScreen } from "@/lib/types";
 import { ResultsDeclarationModal } from "@/components/tournament/ResultsDeclarationModal";
 
-type AdminTab = "dashboard" | "banners" | "tournaments" | "users" | "withdrawals";
+type AdminTab = "dashboard" | "banners" | "tournaments" | "users" | "withdrawals" | "wallets";
 
 export function AdminDashboardView() {
   const [tab, setTab] = useState<AdminTab>("dashboard");
@@ -89,6 +89,7 @@ export function AdminDashboardView() {
           { key: "banners", label: "Banners", icon: Megaphone },
           { key: "tournaments", label: "Tournaments", icon: Trophy },
           { key: "users", label: "Users", icon: Users },
+          { key: "wallets", label: "Wallets", icon: IndianRupee },
           { key: "withdrawals", label: "Withdrawals", icon: Wallet },
         ] as { key: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[]).map((t) => (
           <button
@@ -111,6 +112,7 @@ export function AdminDashboardView() {
       {tab === "banners" && <BannersTab />}
       {tab === "tournaments" && <TournamentsTab />}
       {tab === "users" && <UsersTab />}
+      {tab === "wallets" && <WalletsTab />}
       {tab === "withdrawals" && <WithdrawalsTab />}
     </div>
   );
@@ -946,6 +948,230 @@ function UsersTab() {
             </div>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// WALLETS TAB — Credit/Debit user wallets
+// ============================================================
+function WalletsTab() {
+  const { adminUsers, pushToast, wallet } = useAppStore();
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [amount, setAmount] = useState("");
+  const [walletType, setWalletType] = useState<"main" | "bonus" | "winning">("winning");
+  const [action, setAction] = useState<"credit" | "debit">("credit");
+  const [note, setNote] = useState("");
+
+  const selectedUser = adminUsers.find((u) => u.id === selectedUserId);
+
+  const handleAction = () => {
+    const amt = parseFloat(amount) || 0;
+    if (amt <= 0) {
+      pushToast({ title: "Enter valid amount", variant: "destructive" });
+      return;
+    }
+    if (!selectedUserId) {
+      pushToast({ title: "Select a user first", variant: "destructive" });
+      return;
+    }
+    const sign = action === "credit" ? "+" : "-";
+    pushToast({
+      title: `Wallet ${action === "credit" ? "Credited" : "Debited"} ✓`,
+      description: `${sign}₹${amt} to ${selectedUser?.name}'s ${walletType} wallet${note ? ` — ${note}` : ""}`,
+      variant: action === "credit" ? "success" : "warning",
+    });
+    setAmount("");
+    setNote("");
+    setSelectedUserId(null);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h3 className="text-sm font-bold text-text-1">Wallet Management</h3>
+        <p className="text-[11px] text-text-3">Credit winning rewards, bonuses, or debit from any wallet</p>
+      </div>
+
+      {/* Credit/Debit Form */}
+      <div className="rounded-2xl border border-brand/40 bg-brand/5 p-4 space-y-3">
+        <h4 className="text-xs font-bold uppercase tracking-wide text-brand">Credit / Debit Wallet</h4>
+
+        {/* User selector */}
+        <div>
+          <label className="text-[11px] uppercase tracking-wide text-text-3">Select User</label>
+          <select
+            value={selectedUserId || ""}
+            onChange={(e) => setSelectedUserId(e.target.value || null)}
+            className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+          >
+            <option value="">— Select a user —</option>
+            {adminUsers.filter((u) => !u.isBanned).map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name} ({u.email}) — Main ₹{u.mainBalance} · Winning ₹{u.winningBalance}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Action toggle */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => setAction("credit")}
+            className={cn(
+              "rounded-lg border py-2.5 text-xs font-bold transition-colors",
+              action === "credit"
+                ? "border-green-500/40 bg-green-500/10 text-green-400"
+                : "border-token bg-overlay text-text-2",
+            )}
+          >
+            ↑ Credit (Add Money)
+          </button>
+          <button
+            onClick={() => setAction("debit")}
+            className={cn(
+              "rounded-lg border py-2.5 text-xs font-bold transition-colors",
+              action === "debit"
+                ? "border-red-500/40 bg-red-500/10 text-red-400"
+                : "border-token bg-overlay text-text-2",
+            )}
+          >
+            ↓ Debit (Remove Money)
+          </button>
+        </div>
+
+        {/* Wallet type selector */}
+        <div>
+          <label className="text-[11px] uppercase tracking-wide text-text-3">Wallet Type</label>
+          <div className="mt-1.5 grid grid-cols-3 gap-2">
+            {([
+              { key: "main", label: "Main", color: "#7C3AED" },
+              { key: "bonus", label: "Bonus", color: "#3B82F6" },
+              { key: "winning", label: "Winning", color: "#10B981" },
+            ] as const).map((w) => (
+              <button
+                key={w.key}
+                onClick={() => setWalletType(w.key)}
+                className={cn(
+                  "rounded-lg border py-2 text-xs font-semibold transition-colors",
+                  walletType === w.key ? "border-transparent" : "border-token bg-overlay text-text-2",
+                )}
+                style={walletType === w.key ? { backgroundColor: `${w.color}22`, color: w.color, borderColor: `${w.color}55` } : undefined}
+              >
+                {w.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Amount */}
+        <div>
+          <label className="text-[11px] uppercase tracking-wide text-text-3">Amount ₹</label>
+          <input
+            type="number"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="e.g. 500"
+            step="0.25"
+            min="0"
+            className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm font-mono font-bold text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+          />
+        </div>
+
+        {/* Note */}
+        <div>
+          <label className="text-[11px] uppercase tracking-wide text-text-3">Note (reason)</label>
+          <input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="e.g. Winning reward for Match #5028"
+            className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+          />
+        </div>
+
+        {/* Submit */}
+        <button
+          onClick={handleAction}
+          disabled={!selectedUserId || !amount}
+          className={cn(
+            "flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white transition-transform active:scale-95 disabled:opacity-50",
+            action === "credit" ? "gradient-green" : "gradient-red",
+          )}
+        >
+          <IndianRupee className="h-4 w-4" />
+          {action === "credit" ? "Credit" : "Debit"} ₹{amount || "0"} to {walletType} wallet
+        </button>
+      </div>
+
+      {/* Quick credit presets */}
+      <div>
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-text-2">Quick Credit Presets</p>
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            { label: "Winning ₹125", amount: "125", type: "winning" as const, note: "Rank 1 winner reward" },
+            { label: "Winning ₹75", amount: "75", type: "winning" as const, note: "Rank 2 winner reward" },
+            { label: "Winning ₹40", amount: "40", type: "winning" as const, note: "Rank 3 winner reward" },
+            { label: "Bonus ₹50", amount: "50", type: "bonus" as const, note: "Referral bonus" },
+            { label: "Bonus ₹25", amount: "25", type: "bonus" as const, note: "Daily challenge reward" },
+            { label: "Main ₹100", amount: "100", type: "main" as const, note: "Refund for cancelled match" },
+          ].map((preset) => (
+            <button
+              key={preset.label}
+              onClick={() => {
+                setAmount(preset.amount);
+                setWalletType(preset.type);
+                setAction("credit");
+                setNote(preset.note);
+              }}
+              className="rounded-lg border border-token bg-overlay p-2.5 text-left text-[11px] font-semibold text-text-2 transition-colors hover:border-brand/40 hover:text-text-1"
+            >
+              <p className="text-gold">{preset.label}</p>
+              <p className="mt-0.5 text-[9px] text-text-3">{preset.note}</p>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Users list with wallet balances */}
+      <div>
+        <h3 className="mb-2 text-sm font-bold text-text-1">User Wallets ({adminUsers.length})</h3>
+        <div className="overflow-hidden rounded-2xl border border-token bg-raised">
+          <div className="grid grid-cols-12 gap-2 border-b border-token bg-overlay/50 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-text-3">
+            <div className="col-span-3">User</div>
+            <div className="col-span-3 hidden sm:block">Contact</div>
+            <div className="col-span-2">Main ₹</div>
+            <div className="col-span-2">Winning ₹</div>
+            <div className="col-span-2 text-right">Action</div>
+          </div>
+          {adminUsers.map((u) => (
+            <div key={u.id} className="grid grid-cols-12 gap-2 border-b border-token px-3 py-2.5 last:border-b-0">
+              <div className="col-span-3">
+                <p className="truncate text-xs font-semibold text-text-1">{u.name}</p>
+                <p className="text-[10px] text-text-3">{u.tournaments} tournaments</p>
+              </div>
+              <div className="col-span-3 hidden sm:block">
+                <p className="truncate text-[11px] text-text-2">{u.email}</p>
+              </div>
+              <div className="col-span-2 font-mono text-xs text-text-1">₹{u.mainBalance}</div>
+              <div className="col-span-2 font-mono text-xs text-green-400">₹{u.winningBalance}</div>
+              <div className="col-span-2 flex justify-end">
+                <button
+                  onClick={() => {
+                    setSelectedUserId(u.id);
+                    setAction("credit");
+                    setWalletType("winning");
+                    setNote("");
+                    setAmount("");
+                  }}
+                  className="rounded-md bg-brand/15 px-2 py-1 text-[10px] font-bold text-brand hover:bg-brand/25"
+                >
+                  Manage
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
