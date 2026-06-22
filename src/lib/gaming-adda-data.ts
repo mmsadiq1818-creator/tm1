@@ -1,4 +1,4 @@
-import type { GameMatch, GameMatchCard } from "./types";
+import type { GameMatch, GameMatchCard, MatchLeaderboardEntry } from "./types";
 
 // ============================================================
 // GAMING ADDA — Match data for the 3 game cards
@@ -16,6 +16,53 @@ const now = Date.now();
 const inHours = (h: number) => new Date(now + h * 3600 * 1000).toISOString();
 const inMinutes = (m: number) => new Date(now + m * 60 * 1000).toISOString();
 
+// Generate deterministic room credentials from match ID
+export function genRoomId(matchId: string): string {
+  let hash = 0;
+  for (let i = 0; i < matchId.length; i++) hash = (hash * 31 + matchId.charCodeAt(i)) & 0x7fffffff;
+  return `${(hash % 900000 + 100000).toString()}`;
+}
+export function genRoomPassword(matchId: string): string {
+  let hash = 0;
+  for (let i = 0; i < matchId.length; i++) hash = (hash * 37 + matchId.charCodeAt(i) * 7) & 0x7fffffff;
+  const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  let pw = "";
+  let h = hash;
+  for (let i = 0; i < 6; i++) {
+    pw += chars[h % chars.length];
+    h = Math.floor(h / chars.length) + hash;
+  }
+  return pw;
+}
+
+// Generate a per-kill leaderboard for a match
+function genLeaderboard(matchId: string, perKill: number, maxSlots: number): MatchLeaderboardEntry[] {
+  if (perKill === 0) return []; // No per-kill leaderboard for Ludo/CS matches
+  const playerNames = [
+    "Phoenix_AK", "GhostSniper", "VenomX", "ShadowQueen", "DragonSlayer",
+    "NoobMaster69", "AcePilot", "IronWolf", "CrimsonArrow", "NightOwl",
+    "ThunderBolt", "FrostBlade", "MysticRider", "SilverFox", "BlazeRunner",
+    "StormBringer", "EmeraldTiger", "RapidFire", "MidnightStar", "VoidWalker",
+  ];
+  let hash = 0;
+  for (let i = 0; i < matchId.length; i++) hash = (hash * 31 + matchId.charCodeAt(i)) & 0x7fffffff;
+  const count = Math.min(maxSlots, 10); // Show top 10
+  const entries: MatchLeaderboardEntry[] = [];
+  for (let i = 0; i < count; i++) {
+    hash = (hash * 1103515245 + 12345) & 0x7fffffff;
+    const kills = Math.floor((hash % 12) + (i < 3 ? 5 : 0)); // Top 3 have more kills
+    const prizeWon = kills * perKill + (i === 0 ? 500 : i === 1 ? 300 : i === 2 ? 150 : 0);
+    entries.push({
+      rank: i + 1,
+      playerName: i === 3 ? "Arjun Sharma" : playerNames[i % playerNames.length],
+      kills,
+      prizeWon,
+      isCurrentUser: i === 3,
+    });
+  }
+  return entries.sort((a, b) => b.kills - a.kills).map((e, i) => ({ ...e, rank: i + 1 }));
+}
+
 function makeMatch(
   id: string,
   number: number,
@@ -29,7 +76,7 @@ function makeMatch(
   startTime: string,
   status: "ongoing" | "upcoming" | "completed" = "upcoming",
 ): GameMatch {
-  return {
+  const match: GameMatch = {
     id,
     matchNumber: number,
     title: `Match #${number}`,
@@ -43,11 +90,22 @@ function makeMatch(
     startTime,
     status,
   };
+
+  // Ongoing matches have room credentials visible
+  if (status === "ongoing") {
+    match.roomId = genRoomId(id);
+    match.roomPassword = genRoomPassword(id);
+    match.leaderboard = genLeaderboard(id, perKill, max);
+  }
+  // Completed matches have final leaderboard
+  if (status === "completed") {
+    match.leaderboard = genLeaderboard(id, perKill, max);
+  }
+
+  return match;
 }
 
 export const GAMING_ADDA_CARDS: GameMatchCard[] = [
-  // ============================================================
-  // FREE FIRE MAX
   // ============================================================
   {
     id: "card-ff-max",
@@ -60,7 +118,7 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
     totalMatches: 6,
     matches: [
       makeMatch("ff-1", 5028, "Solo", "Bermuda", 10, 1000, 8, 3, 20, inMinutes(15), "ongoing"),
-      makeMatch("ff-2", 5030, "Solo", "Purgatory", 10, 1000, 8, 5, 20, inHours(1), "upcoming"),
+      makeMatch("ff-2", 5030, "Solo", "Purgatory", 10, 1000, 8, 5, 20, inMinutes(3), "upcoming"),
       makeMatch("ff-3", 5031, "Duo", "Kalahari", 20, 2000, 10, 8, 24, inHours(2), "upcoming"),
       makeMatch("ff-4", 5032, "Squad", "Bermuda", 40, 4000, 12, 12, 24, inHours(3), "upcoming"),
       makeMatch("ff-5", 5033, "CS 1V1", "Bermuda", 25, 500, 0, 1, 2, inMinutes(30), "upcoming"),
@@ -111,3 +169,37 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
     ],
   },
 ];
+
+// ============================================================
+// HELPERS — room credentials + match timing
+// ============================================================
+
+/** Check if room credentials should be visible (5 min before start time) */
+export function shouldShowRoomCredentials(match: GameMatch): boolean {
+  if (match.status === "ongoing") return true;
+  if (match.status === "upcoming") {
+    const startMs = new Date(match.startTime).getTime();
+    const fiveMinBefore = startMs - 5 * 60 * 1000;
+    return Date.now() >= fiveMinBefore;
+  }
+  return false;
+}
+
+/** Get room credentials for a match — generates on the fly if within 5 min window */
+export function getRoomCredentials(match: GameMatch): { roomId: string; roomPassword: string } | null {
+  if (!shouldShowRoomCredentials(match)) return null;
+  // Use stored credentials if available, otherwise generate
+  return {
+    roomId: match.roomId || genRoomId(match.id),
+    roomPassword: match.roomPassword || genRoomPassword(match.id),
+  };
+}
+
+/** Find a match by ID across all game cards */
+export function findMatchById(matchId: string): { match: GameMatch; card: GameMatchCard } | null {
+  for (const card of GAMING_ADDA_CARDS) {
+    const match = card.matches.find((m) => m.id === matchId);
+    if (match) return { match, card };
+  }
+  return null;
+}

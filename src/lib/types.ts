@@ -392,6 +392,19 @@ export interface GameMatch {
   slotsTotal: number;
   startTime: string;
   status: "ongoing" | "upcoming" | "completed";
+  /** Room credentials — generated 5 min before start */
+  roomId?: string;
+  roomPassword?: string;
+  /** Per-kill leaderboard for completed/ongoing matches */
+  leaderboard?: MatchLeaderboardEntry[];
+}
+
+export interface MatchLeaderboardEntry {
+  rank: number;
+  playerName: string;
+  kills: number;
+  prizeWon: number;
+  isCurrentUser?: boolean;
 }
 
 export interface GameMatchCard {

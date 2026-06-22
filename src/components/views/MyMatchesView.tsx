@@ -19,6 +19,8 @@ import { useAppStore } from "@/lib/store";
 import { GAMING_ADDA_CARDS } from "@/lib/gaming-adda-data";
 import { cn, formatCurrency } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
+import { RoomCredentials } from "@/components/game/RoomCredentials";
+import { MatchLeaderboard } from "@/components/game/MatchLeaderboard";
 
 type TabFilter = "all" | "ongoing" | "upcoming";
 
@@ -296,6 +298,14 @@ function MyMatchCard({
             </div>
           </div>
         </div>
+
+        {/* Room credentials — shown for ongoing or 5min before start */}
+        <RoomCredentials match={match} />
+
+        {/* Per-kill leaderboard — shown for ongoing/completed matches with perKill > 0 */}
+        {match.leaderboard && match.leaderboard.length > 0 && (
+          <MatchLeaderboard entries={match.leaderboard} />
+        )}
 
         {/* Leave button */}
         {!isOngoing && (

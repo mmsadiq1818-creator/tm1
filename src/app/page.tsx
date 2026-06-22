@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAppStore } from "@/lib/store";
+import { GAMING_ADDA_CARDS } from "@/lib/gaming-adda-data";
 import { Topbar, BottomNav } from "@/components/layout/Shell";
 import { ToastContainer } from "@/components/layout/ToastContainer";
 import { AchievementToast } from "@/components/layout/AchievementToast";
@@ -32,7 +33,8 @@ import { GamingAddaView } from "@/components/views/GamingAddaView";
 import { MyMatchesView } from "@/components/views/MyMatchesView";
 
 export default function Page() {
-  const { currentView, isAuthenticated } = useAppStore();
+  const { currentView, isAuthenticated, joinedMatchIds, pushToast, pushNotification } = useAppStore();
+  const remindedMatchIds = useRef<Set<string>>(new Set());
 
   // Scroll to top on view change
   useEffect(() => {
@@ -40,6 +42,45 @@ export default function Page() {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }, [currentView]);
+
+  // Match start reminder — checks every 30s for joined matches starting within 5 min
+  useEffect(() => {
+    if (!isAuthenticated || joinedMatchIds.length === 0) return;
+
+    const checkReminders = () => {
+      GAMING_ADDA_CARDS.forEach((card) => {
+        card.matches.forEach((match) => {
+          if (!joinedMatchIds.includes(match.id)) return;
+          if (remindedMatchIds.current.has(match.id)) return;
+
+          const startMs = new Date(match.startTime).getTime();
+          const fiveMinBefore = startMs - 5 * 60 * 1000;
+          const now = Date.now();
+
+          // If we're within the 5-min window (and match hasn't started yet)
+          if (now >= fiveMinBefore && now < startMs) {
+            const minsLeft = Math.ceil((startMs - now) / 60000);
+            remindedMatchIds.current.add(match.id);
+
+            pushToast({
+              title: "⏰ Match Starting Soon!",
+              description: `${card.gameName} ${match.title} (${match.mode}) starts in ${minsLeft} min. Room credentials now available!`,
+              variant: "warning",
+            });
+            pushNotification({
+              type: "match",
+              title: "Match Starting Soon",
+              body: `${card.gameName} ${match.title} (${match.mode}) starts in ${minsLeft} min. Room ID & Password are now available in My Matches.`,
+            });
+          }
+        });
+      });
+    };
+
+    checkReminders();
+    const interval = setInterval(checkReminders, 30000);
+    return () => clearInterval(interval);
+  }, [isAuthenticated, joinedMatchIds, pushToast, pushNotification]);
 
   // Splash view (full-screen, no chrome)
   if (currentView === "splash") {
