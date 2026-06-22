@@ -225,6 +225,60 @@ export interface WithdrawRequest {
   requestedAt: string;
 }
 
+export interface BracketMatch {
+  id: string;
+  round: number;
+  matchNumber: number;
+  player1?: { id: string; name: string; isWinner?: boolean };
+  player2?: { id: string; name: string; isWinner?: boolean };
+  status: "scheduled" | "live" | "completed" | "bye";
+  score?: string;
+}
+
+export interface Bracket {
+  rounds: {
+    round: number;
+    label: string;
+    matches: BracketMatch[];
+  }[];
+  champion?: { id: string; name: string };
+}
+
+export interface FraudAlert {
+  id: string;
+  userId: string;
+  userName: string;
+  type: "multiple_accounts" | "unusual_deposit" | "withdrawal_pattern" | "match_fixing" | "bot_activity";
+  description: string;
+  severity: "low" | "medium" | "high" | "critical";
+  amount?: number;
+  detectedAt: string;
+  status: "open" | "investigating" | "resolved" | "dismissed";
+}
+
+export interface AuditLogEntry {
+  id: string;
+  adminId: string;
+  adminName: string;
+  action: string;
+  entity: string;
+  entityId: string;
+  summary: string;
+  ip: string;
+  createdAt: string;
+}
+
+export interface PlatformSettings {
+  defaultCommissionRate: number;
+  minDeposit: number;
+  maxDeposit: number;
+  minWithdrawal: number;
+  maxWithdrawalDaily: number;
+  referralBonusAmount: number;
+  autoApproveWithdrawalLimit: number;
+  payoutMock: boolean;
+}
+
 export type ViewKey =
   | "splash"
   | "auth-login"
@@ -234,6 +288,7 @@ export type ViewKey =
   | "games"
   | "game-detail"
   | "tournament-detail"
+  | "tournament-bracket"
   | "wallet"
   | "wallet-add"
   | "wallet-qr"
@@ -249,7 +304,8 @@ export type ViewKey =
   | "admin-banners"
   | "admin-tournaments"
   | "admin-users"
-  | "admin-withdrawals";
+  | "admin-withdrawals"
+  | "admin-super";
 
 export interface NavParams {
   gameSlug?: string;

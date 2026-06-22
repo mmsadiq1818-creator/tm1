@@ -12,6 +12,9 @@ import type {
   NavParams,
   WithdrawRequest,
   GameCategory,
+  FraudAlert,
+  AuditLogEntry,
+  PlatformSettings,
 } from "./types";
 import {
   ADMIN_METRICS,
@@ -29,6 +32,11 @@ import {
   REVENUE_CHART_DATA,
   GLOBAL_LEADERBOARD,
   QUICK_ALERT_PRESETS,
+  FRAUD_ALERTS,
+  AUDIT_LOGS,
+  PLATFORM_SETTINGS,
+  ADMINS_LIST,
+  REVENUE_BY_GAME,
 } from "./mock-data";
 import { genId, genReference } from "./utils";
 
@@ -104,6 +112,21 @@ interface AppState {
   unbanUser: (userId: string) => void;
   createTournament: (data: Partial<Tournament>) => void;
   cancelTournament: (tournamentId: string, reason: string) => void;
+
+  // ============ SUPER ADMIN ============
+  fraudAlerts: FraudAlert[];
+  auditLogs: AuditLogEntry[];
+  platformSettings: PlatformSettings;
+  adminsList: typeof ADMINS_LIST;
+  revenueByGame: typeof REVENUE_BY_GAME;
+  resolveFraudAlert: (id: string, status: "resolved" | "dismissed") => void;
+  updatePlatformSettings: (settings: Partial<PlatformSettings>) => void;
+  toggleAdminStatus: (adminId: string) => void;
+
+  // ============ REAL-TIME (simulated slot updates) ============
+  lastSlotUpdate: { tournamentId: string; current: number; max: number; timestamp: number } | null;
+  recordSlotUpdate: (tournamentId: string, current: number, max: number) => void;
+  simulateSlotJoin: () => void;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -590,4 +613,94 @@ export const useAppStore = create<AppState>((set, get) => ({
         activeTournaments: Math.max(0, state.adminMetrics.activeTournaments - 1),
       },
     })),
+
+  // ============ SUPER ADMIN ============
+  fraudAlerts: FRAUD_ALERTS,
+  auditLogs: AUDIT_LOGS,
+  platformSettings: PLATFORM_SETTINGS,
+  adminsList: ADMINS_LIST,
+  revenueByGame: REVENUE_BY_GAME,
+  resolveFraudAlert: (id, status) =>
+    set((state) => ({
+      fraudAlerts: state.fraudAlerts.map((f) =>
+        f.id === id ? { ...f, status } : f,
+      ),
+      auditLogs: [
+        {
+          id: genId("al"),
+          adminId: "a1",
+          adminName: "TournamentHub Admin",
+          action: "RESOLVE_FRAUD",
+          entity: "FraudAlert",
+          entityId: id,
+          summary: `Marked fraud alert ${id} as ${status}`,
+          ip: "13.232.45.12",
+          createdAt: new Date().toISOString(),
+        },
+        ...state.auditLogs,
+      ],
+    })),
+  updatePlatformSettings: (settings) =>
+    set((state) => ({
+      platformSettings: { ...state.platformSettings, ...settings },
+      auditLogs: [
+        {
+          id: genId("al"),
+          adminId: "a1",
+          adminName: "TournamentHub Admin",
+          action: "UPDATE_SETTINGS",
+          entity: "PlatformSettings",
+          entityId: "global",
+          summary: `Updated platform settings: ${Object.keys(settings).join(", ")}`,
+          ip: "13.232.45.12",
+          createdAt: new Date().toISOString(),
+        },
+        ...state.auditLogs,
+      ],
+    })),
+  toggleAdminStatus: (adminId) =>
+    set((state) => ({
+      adminsList: state.adminsList.map((a) =>
+        a.id === adminId ? { ...a, isActive: !a.isActive } : a,
+      ),
+    })),
+
+  // ============ REAL-TIME ============
+  lastSlotUpdate: null,
+  recordSlotUpdate: (tournamentId, current, max) =>
+    set(() => ({
+      lastSlotUpdate: {
+        tournamentId,
+        current,
+        max,
+        timestamp: Date.now(),
+      },
+    })),
+  simulateSlotJoin: () => {
+    const state = get();
+    // Pick a random open tournament with slots available
+    const candidates = state.tournaments.filter(
+      (t) =>
+        t.status === "registration_open" &&
+        t.currentParticipants < t.maxParticipants,
+    );
+    if (candidates.length === 0) return;
+    const target = candidates[Math.floor(Math.random() * candidates.length)];
+    const newCount = target.currentParticipants + 1;
+    const newStatus =
+      newCount >= target.maxParticipants ? "registration_closed" : target.status;
+    set({
+      tournaments: state.tournaments.map((t) =>
+        t.id === target.id
+          ? { ...t, currentParticipants: newCount, status: newStatus }
+          : t,
+      ),
+      lastSlotUpdate: {
+        tournamentId: target.id,
+        current: newCount,
+        max: target.maxParticipants,
+        timestamp: Date.now(),
+      },
+    });
+  },
 }));

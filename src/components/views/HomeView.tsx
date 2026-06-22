@@ -6,6 +6,7 @@ import { useAppStore } from "@/lib/store";
 import { BannerZone, LiveTicker } from "@/components/banners/BannerZone";
 import { BalanceCard } from "@/components/wallet/BalanceCard";
 import { GameCard, TournamentCard } from "@/components/game/GameCard";
+import { LiveActivityFeed } from "@/components/layout/LiveActivityFeed";
 
 export function HomeView() {
   const { tournaments, games, navigate, user } = useAppStore();
@@ -88,6 +89,9 @@ export function HomeView() {
         <StatCard icon={Users} label="Active Now" value={liveTournaments.length.toString()} sub="live matches" color="#EF4444" />
         <StatCard icon={Gamepad2} label="Games" value={games.length.toString()} sub="available" color="#7C3AED" />
       </div>
+
+      {/* Live activity feed (real-time via Socket.io) */}
+      <LiveActivityFeed />
     </div>
   );
 }

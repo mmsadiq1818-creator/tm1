@@ -23,6 +23,8 @@ import { NotificationsView } from "@/components/views/NotificationsView";
 import { ReferralView } from "@/components/views/ReferralView";
 import { SettingsView, ProfileEditView } from "@/components/views/SettingsView";
 import { AdminDashboardView } from "@/components/views/AdminDashboardView";
+import { BracketView } from "@/components/tournament/BracketView";
+import { SuperAdminView } from "@/components/views/SuperAdminView";
 
 export default function Page() {
   const { currentView, isAuthenticated } = useAppStore();
@@ -102,6 +104,8 @@ function CurrentView() {
       return <GameDetailView />;
     case "tournament-detail":
       return <TournamentDetailView />;
+    case "tournament-bracket":
+      return <BracketView />;
     case "wallet":
       return <WalletView />;
     case "wallet-add":
@@ -130,6 +134,8 @@ function CurrentView() {
     case "admin-users":
     case "admin-withdrawals":
       return <AdminDashboardView />;
+    case "admin-super":
+      return <SuperAdminView />;
     default:
       return <HomeView />;
   }

@@ -670,3 +670,227 @@ export const QUICK_ALERT_PRESETS = [
   { id: "qa7", label: "System Outage Resolved", type: "success" as const, title: "All Systems Operational", subtitle: "Earlier issues have been resolved. Happy gaming!", priority: 5 },
   { id: "qa8", label: "Tournament Cancelled", type: "critical" as const, title: "Tournament Cancelled", subtitle: "Refunds have been processed to all participants.", priority: 10 },
 ];
+
+// ============================================================
+// SUPER ADMIN — Fraud Alerts
+// ============================================================
+export const FRAUD_ALERTS = [
+  {
+    id: "f1",
+    userId: "u5",
+    userName: "Vikram Singh",
+    type: "multiple_accounts" as const,
+    description: "User created 4 accounts from same device IP (103.21.45.12) within 24 hours. Suspected multi-accounting to abuse referral bonus.",
+    severity: "high" as const,
+    amount: 200,
+    detectedAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString(),
+    status: "open" as const,
+  },
+  {
+    id: "f2",
+    userId: "u3",
+    userName: "Rahul Verma",
+    type: "unusual_deposit" as const,
+    description: "User deposited ₹50,000 within 1 hour via 5 separate UPI transactions — exceeds typical user pattern by 12x.",
+    severity: "medium" as const,
+    amount: 50000,
+    detectedAt: new Date(Date.now() - 5 * 3600 * 1000).toISOString(),
+    status: "investigating" as const,
+  },
+  {
+    id: "f3",
+    userId: "u7",
+    userName: "Karan Malhotra",
+    type: "withdrawal_pattern" as const,
+    description: "User attempted 5 withdrawals to 5 different UPI IDs within 24 hours — possible money mule activity.",
+    severity: "critical" as const,
+    amount: 25000,
+    detectedAt: new Date(Date.now() - 8 * 3600 * 1000).toISOString(),
+    status: "open" as const,
+  },
+  {
+    id: "f4",
+    userId: "lu5",
+    userName: "DragonSlayer",
+    type: "match_fixing" as const,
+    description: "Tournament t23 — player intentionally lost Round 4 match after large bets placed on opponent via third-party platform.",
+    severity: "high" as const,
+    detectedAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
+    status: "investigating" as const,
+  },
+  {
+    id: "f5",
+    userId: "lu18",
+    userName: "RapidFire",
+    type: "bot_activity" as const,
+    description: "Player registered for 47 tournaments in 12 minutes — inhuman registration speed suggests automated script.",
+    severity: "medium" as const,
+    detectedAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+    status: "resolved" as const,
+  },
+  {
+    id: "f6",
+    userId: "lu11",
+    userName: "ThunderBolt",
+    type: "multiple_accounts" as const,
+    description: "Account shares same KYC document with 2 other users (SilverFox, FrostBlade). Possible account farming.",
+    severity: "critical" as const,
+    detectedAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString(),
+    status: "open" as const,
+  },
+];
+
+// ============================================================
+// SUPER ADMIN — Audit Logs
+// ============================================================
+export const AUDIT_LOGS = [
+  {
+    id: "al1",
+    adminId: "a1",
+    adminName: "TournamentHub Admin",
+    action: "CREATE_TOURNAMENT",
+    entity: "Tournament",
+    entityId: "t5",
+    summary: "Created tournament 'Weekend Warrior — PUBG Squad' with ₹149 entry fee, 100 max participants",
+    ip: "13.232.45.12",
+    createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+  },
+  {
+    id: "al2",
+    adminId: "a1",
+    adminName: "TournamentHub Admin",
+    action: "BAN_USER",
+    entity: "User",
+    entityId: "u5",
+    summary: "Banned user 'Vikram Singh' — reason: Multiple fake accounts detected",
+    ip: "13.232.45.12",
+    createdAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "al3",
+    adminId: "a1",
+    adminName: "TournamentHub Admin",
+    action: "APPROVE_WITHDRAWAL",
+    entity: "WithdrawRequest",
+    entityId: "wd5",
+    summary: "Approved withdrawal of ₹3,000 for Arjun Sharma (arjun@okhdfcbank)",
+    ip: "13.232.45.12",
+    createdAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "al4",
+    adminId: "a1",
+    adminName: "TournamentHub Admin",
+    action: "CREATE_BANNER",
+    entity: "Banner",
+    entityId: "b1",
+    summary: "Created promo banner 'Diwali Dhamaka — Win ₹5,00,000 Prize Pool' targeting all screens",
+    ip: "13.232.45.12",
+    createdAt: new Date(Date.now() - 6 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "al5",
+    adminId: "a1",
+    adminName: "TournamentHub Admin",
+    action: "WALLET_CREDIT",
+    entity: "Wallet",
+    entityId: "u4",
+    summary: "Credited ₹500 bonus to Sneha Reddy (compensation for tournament delay)",
+    ip: "13.232.45.12",
+    createdAt: new Date(Date.now() - 12 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "al6",
+    adminId: "a1",
+    adminName: "TournamentHub Admin",
+    action: "CANCEL_TOURNAMENT",
+    entity: "Tournament",
+    entityId: "t17",
+    summary: "Cancelled 'Wild Rift Invitational' — reason: Insufficient registrations. Refunds processed to 2 participants.",
+    ip: "13.232.45.12",
+    createdAt: new Date(Date.now() - 26 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "al7",
+    adminId: "a1",
+    adminName: "TournamentHub Admin",
+    action: "UPDATE_SETTINGS",
+    entity: "PlatformSettings",
+    entityId: "global",
+    summary: "Updated default commission rate from 12% to 10%",
+    ip: "13.232.45.12",
+    createdAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+  },
+];
+
+// ============================================================
+// SUPER ADMIN — Platform Settings
+// ============================================================
+export const PLATFORM_SETTINGS = {
+  defaultCommissionRate: 0.10,
+  minDeposit: 10,
+  maxDeposit: 100000,
+  minWithdrawal: 100,
+  maxWithdrawalDaily: 50000,
+  referralBonusAmount: 50,
+  autoApproveWithdrawalLimit: 5000,
+  payoutMock: true,
+};
+
+// ============================================================
+// SUPER ADMIN — Admins List
+// ============================================================
+export const ADMINS_LIST = [
+  {
+    id: "a1",
+    name: "TournamentHub Admin",
+    email: "admin@tournamenthub.com",
+    role: "superadmin" as const,
+    isActive: true,
+    permissions: ["*"],
+    lastLoginAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+    createdAt: new Date(Date.now() - 180 * 24 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "a2",
+    name: "Priya Operations",
+    email: "priya.ops@tournamenthub.com",
+    role: "admin" as const,
+    isActive: true,
+    permissions: ["users", "tournaments", "banners"],
+    lastLoginAt: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
+    createdAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "a3",
+    name: "Rahul Support",
+    email: "rahul.support@tournamenthub.com",
+    role: "admin" as const,
+    isActive: true,
+    permissions: ["users", "withdrawals"],
+    lastLoginAt: new Date(Date.now() - 12 * 3600 * 1000).toISOString(),
+    createdAt: new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: "a4",
+    name: "Sneha Finance",
+    email: "sneha.finance@tournamenthub.com",
+    role: "admin" as const,
+    isActive: false,
+    permissions: ["withdrawals", "transactions"],
+    lastLoginAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString(),
+    createdAt: new Date(Date.now() - 120 * 24 * 3600 * 1000).toISOString(),
+  },
+];
+
+// Revenue split by game (for super admin reports)
+export const REVENUE_BY_GAME = GAME_CATEGORIES.map((g, i) => ({
+  game: g.name,
+  slug: g.slug,
+  color: g.primaryColor,
+  revenue: Math.round(200000 + Math.random() * 800000 + i * 50000),
+  tournaments: g.totalTournaments,
+  share: 0,
+})).sort((a, b) => b.revenue - a.revenue);
+const totalRev = REVENUE_BY_GAME.reduce((s, g) => s + g.revenue, 0);
+REVENUE_BY_GAME.forEach((g) => (g.share = Math.round((g.revenue / totalRev) * 100)));

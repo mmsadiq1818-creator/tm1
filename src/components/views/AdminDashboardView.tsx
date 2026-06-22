@@ -20,6 +20,7 @@ import {
   Shield,
   Activity,
   IndianRupee,
+  Crown,
 } from "lucide-react";
 import {
   LineChart,
@@ -52,10 +53,17 @@ export function AdminDashboardView() {
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
-        <div>
+        <div className="flex-1">
           <h1 className="text-xl font-bold text-text-1">Admin Dashboard</h1>
           <p className="text-[11px] text-text-3">Manage platform operations</p>
         </div>
+        <button
+          onClick={() => navigate("admin-super")}
+          className="flex items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/10 px-3 py-1.5 text-xs font-bold text-gold transition-colors hover:bg-gold/20"
+        >
+          <Crown className="h-3.5 w-3.5" />
+          Super Admin
+        </button>
       </div>
 
       {/* Tabs */}

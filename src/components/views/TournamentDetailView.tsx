@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ChevronLeft,
+  ChevronRight,
   Users,
   Trophy,
   Clock,
@@ -12,16 +13,51 @@ import {
   X,
   AlertTriangle,
   Shield,
+  Radio,
+  Eye,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { PrizeTable } from "@/components/tournament/PrizeTable";
+import { useTournamentSlotUpdates, useSocket } from "@/lib/useSocket";
 import { formatCurrency, formatSchedule, cn } from "@/lib/utils";
 
 export function TournamentDetailView() {
-  const { tournaments, navigate, navParams, joinTournament, joinedTournamentIds, wallet, pushToast } = useAppStore();
+  const { tournaments, navigate, navParams, joinTournament, joinedTournamentIds, wallet, pushToast, simulateSlotJoin, lastSlotUpdate } = useAppStore();
   const tournament = tournaments.find((t) => t.id === navParams.tournamentId);
   const [showConfirm, setShowConfirm] = useState(false);
   const [showRules, setShowRules] = useState(false);
+  const [slotFlash, setSlotFlash] = useState(false);
+
+  // Real-time socket subscription for this tournament
+  const socketUpdate = useTournamentSlotUpdates(navParams.tournamentId);
+  const { onlineCount } = useSocket();
+
+  // Simulate real-time slot updates via Socket.io-like interval
+  // Picks a random open tournament every 8-15s and increments its slot count
+  useEffect(() => {
+    if (!tournament || tournament.status !== "registration_open") return;
+    const interval = setInterval(() => {
+      // 50% chance the update is for THIS tournament (so user sees it)
+      // 50% chance it's for another open tournament (simulates other users joining elsewhere)
+      if (Math.random() < 0.5) {
+        simulateSlotJoin();
+      }
+    }, 8000 + Math.random() * 7000);
+    return () => clearInterval(interval);
+  }, [tournament?.id, tournament?.status, simulateSlotJoin]);
+
+  // Track previous participant count and trigger flash via event handler pattern
+  // (avoids setState-in-effect lint error)
+  const currentCount = tournament?.currentParticipants ?? 0;
+  const [lastSeenCount, setLastSeenCount] = useState(currentCount);
+  if (lastSeenCount !== currentCount) {
+    setLastSeenCount(currentCount);
+    if (lastSeenCount !== 0 && currentCount > lastSeenCount) {
+      // Trigger flash via state update outside of effect
+      setSlotFlash(true);
+      setTimeout(() => setSlotFlash(false), 1000);
+    }
+  }
 
   if (!tournament) {
     return (
@@ -131,9 +167,28 @@ export function TournamentDetailView() {
         </div>
 
         {/* Slot progress */}
-        <div className="mt-4 rounded-xl border border-token bg-raised p-4">
+        <div
+          className={cn(
+            "mt-4 rounded-xl border bg-raised p-4 transition-all",
+            slotFlash ? "border-brand/60 shadow-lg shadow-brand/10" : "border-token",
+          )}
+        >
           <div className="flex items-center justify-between text-sm">
-            <span className="font-semibold text-text-1">Slot Progress</span>
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-text-1">Slot Progress</span>
+              {tournament.status === "registration_open" && (
+                <span className="flex items-center gap-1 rounded-md bg-green-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-green-400">
+                  <Radio className="h-2.5 w-2.5 live-pulse" />
+                  Live
+                </span>
+              )}
+              {onlineCount > 0 && tournament.status === "registration_open" && (
+                <span className="flex items-center gap-1 text-[11px] text-text-3">
+                  <Eye className="h-3 w-3" />
+                  {Math.max(1, Math.floor(onlineCount / 3))} viewing
+                </span>
+              )}
+            </div>
             <span className="font-mono text-text-2">
               {tournament.maxParticipants - tournament.currentParticipants} slots left
             </span>
@@ -149,9 +204,27 @@ export function TournamentDetailView() {
               }}
             />
           </div>
-          <p className="mt-2 text-xs text-text-3">
-            {fillPercent.toFixed(0)}% filled · {tournament.currentParticipants} of {tournament.maxParticipants} players registered
-          </p>
+          <div className="mt-2 flex items-center justify-between">
+            <p className="text-xs text-text-3">
+              {fillPercent.toFixed(0)}% filled · <span className="font-mono font-semibold text-text-2">{tournament.currentParticipants}</span> of {tournament.maxParticipants} players
+            </p>
+            <AnimatePresence>
+              {slotFlash && (
+                <motion.span
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0 }}
+                  className="flex items-center gap-1 text-[11px] font-semibold text-green-400"
+                >
+                  <span className="relative flex h-1.5 w-1.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-75"></span>
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-green-500"></span>
+                  </span>
+                  +1 player joined
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
 
         {/* Description */}
@@ -159,6 +232,29 @@ export function TournamentDetailView() {
           <h3 className="text-sm font-bold text-text-1">About this tournament</h3>
           <p className="mt-2 text-sm leading-relaxed text-text-2">{tournament.description}</p>
         </div>
+
+        {/* Bracket link — show only for live/completed tournaments */}
+        {(isLive || isCompleted) && (
+          <button
+            onClick={() => navigate("tournament-bracket", { tournamentId: tournament.id })}
+            className="mt-4 flex w-full items-center justify-between rounded-xl border border-brand/40 bg-brand/5 p-4 text-left transition-colors hover:bg-brand/10"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg gradient-brand">
+                <Trophy className="h-5 w-5 text-white" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-text-1">View Tournament Bracket</p>
+                <p className="text-[11px] text-text-3">
+                  {isCompleted ? "Final results · " : "Live matches · "}
+                  {isCompleted && "Champion crowned"}
+                  {isLive && "In progress"}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 text-brand" />
+          </button>
+        )}
 
         {/* Prize distribution */}
         <div className="mt-4">

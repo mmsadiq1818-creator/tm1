@@ -234,6 +234,141 @@ export function generateBracket(participants: string[]): {
   return { rounds };
 }
 
+// ============================================================
+// BRACKET GENERATION (proper, returns Bracket type)
+// ============================================================
+const PLAYER_NAMES = [
+  "Phoenix_AK", "GhostSniper", "VenomX", "ShadowQueen", "DragonSlayer",
+  "NoobMaster69", "AcePilot", "IronWolf", "CrimsonArrow", "NightOwl",
+  "ThunderBolt", "FrostBlade", "MysticRider", "SilverFox", "BlazeRunner",
+  "StormBringer", "EmeraldTiger", "RapidFire", "MidnightStar", "VoidWalker",
+  "NeonStrike", "PixelPirate", "QuantumLeap", "RoyalGambit", "SilentEcho",
+  "TitanFall", "UrbanLegend", "VortexQueen", "WildCard", "ZeroHour",
+  "ApexHunter", "BinaryBoss",
+];
+
+const ROUND_LABELS = (round: number, totalRounds: number): string => {
+  const remaining = totalRounds - round + 1;
+  if (remaining === 1) return "Final";
+  if (remaining === 2) return "Semi-Final";
+  if (remaining === 3) return "Quarter-Final";
+  if (remaining === 4) return "Round of 16";
+  if (remaining === 5) return "Round of 32";
+  if (remaining === 6) return "Round of 64";
+  return `Round ${round}`;
+};
+
+/**
+ * Generate a complete single-elimination bracket.
+ * If `live` is true, the first round is marked completed and the second round is live.
+ * If `completed` is true, all matches are completed and a champion is crowned.
+ */
+export function generateTournamentBracket(
+  participantCount: number,
+  options: { live?: boolean; completed?: boolean; seed?: string } = {},
+): import("./types").Bracket {
+  const { live = false, completed = false, seed = "default" } = options;
+  const n = Math.max(2, participantCount);
+  const nextPow2 = Math.pow(2, Math.ceil(Math.log2(n)));
+  // Cycle through PLAYER_NAMES if nextPow2 > available names
+  const players: string[] = [];
+  for (let i = 0; i < nextPow2; i++) {
+    players.push(PLAYER_NAMES[i % PLAYER_NAMES.length] + (i >= PLAYER_NAMES.length ? `_${Math.floor(i / PLAYER_NAMES.length) + 1}` : ""));
+  }
+
+  // Seeded order: 1 vs last, 2 vs second-last
+  const seeded: string[] = new Array(nextPow2);
+  let lo = 0;
+  let hi = nextPow2 - 1;
+  for (let i = 0; i < nextPow2; i++) {
+    if (i % 2 === 0) seeded[i] = players[lo++];
+    else seeded[i] = players[hi--];
+  }
+
+  // Hash for deterministic winner picking
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) & 0x7fffffff;
+  const pickWinner = (a: string, b: string): string => {
+    hash = (hash * 1103515245 + 12345) & 0x7fffffff;
+    return (hash & 1) === 0 ? a : b;
+  };
+
+  const totalRounds = Math.log2(nextPow2);
+  const rounds: import("./types").Bracket["rounds"] = [];
+  let current = seeded.map((name, i) => ({ id: `${i}`, name }));
+  let round = 1;
+
+  while (current.length > 1) {
+    const matches: import("./types").BracketMatch[] = [];
+    const winners: { id: string; name: string }[] = [];
+
+    for (let i = 0; i < current.length; i += 2) {
+      const p1 = current[i];
+      const p2 = current[i + 1];
+      const matchNumber = i / 2 + 1;
+
+      let status: import("./types").BracketMatch["status"] = "scheduled";
+      let winner: { id: string; name: string } | undefined;
+      let score: string | undefined;
+
+      if (completed) {
+        winner = { ...pickWinnerObj(p1, p2) };
+        score = `${Math.floor(Math.random() * 8) + 1}-${Math.floor(Math.random() * 8)}`;
+        status = "completed";
+      } else if (live) {
+        // First round completed, second round live
+        if (round === 1) {
+          winner = { ...pickWinnerObj(p1, p2) };
+          score = `${Math.floor(Math.random() * 8) + 1}-${Math.floor(Math.random() * 8)}`;
+          status = "completed";
+        } else if (round === 2 && current.length <= nextPow2 / 2) {
+          status = "live";
+          score = `${Math.floor(Math.random() * 4)}-${Math.floor(Math.random() * 4)}`;
+        } else {
+          status = "scheduled";
+        }
+      }
+
+      matches.push({
+        id: `m-${round}-${matchNumber}`,
+        round,
+        matchNumber,
+        player1: p1 ? { id: p1.id, name: p1.name, isWinner: winner?.id === p1.id } : undefined,
+        player2: p2 ? { id: p2.id, name: p2.name, isWinner: winner?.id === p2.id } : undefined,
+        status,
+        score,
+      });
+
+      if (winner) winners.push(winner);
+      else if (status === "live") winners.push(p1 || p2); // placeholder
+      else winners.push(p1 || p2); // placeholder for scheduled
+    }
+
+    rounds.push({
+      round,
+      label: ROUND_LABELS(round, totalRounds),
+      matches,
+    });
+
+    current = winners;
+    round++;
+  }
+
+  function pickWinnerObj(
+    a: { id: string; name: string },
+    b: { id: string; name: string },
+  ): { id: string; name: string } {
+    const w = pickWinner(a.name, b.name);
+    return w === a.name ? a : b;
+  }
+
+  const bracket: import("./types").Bracket = { rounds };
+  if (completed && current.length === 1) {
+    bracket.champion = current[0];
+  }
+  return bracket;
+}
+
 /** Validate UPI ID */
 export function isValidUpiId(upi: string): boolean {
   return /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(upi);
