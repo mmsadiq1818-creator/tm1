@@ -1165,9 +1165,9 @@ export const DAILY_CHALLENGES: DailyChallenge[] = [
   {
     id: "dc-5",
     title: "High Roller",
-    description: "Deposit ₹125 or more today",
+    description: "Deposit ₹15 or more today",
     type: "deposit",
-    target: 125,
+    target: 15,
     currentProgress: 0,
     rewardXp: 100,
     rewardBonus: 4,
@@ -1179,9 +1179,9 @@ export const DAILY_CHALLENGES: DailyChallenge[] = [
   {
     id: "dc-6",
     title: "Big Spender",
-    description: "Spend ₹50 on entry fees today",
+    description: "Spend ₹6 on entry fees today",
     type: "spend",
-    target: 50,
+    target: 6,
     currentProgress: 0,
     rewardXp: 100,
     rewardBonus: 4,
