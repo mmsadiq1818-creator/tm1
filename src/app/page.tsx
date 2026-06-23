@@ -13,6 +13,8 @@ import { AuthView } from "@/components/views/AuthView";
 import { HomeView } from "@/components/views/HomeView";
 import { GamesView } from "@/components/views/GamesView";
 import { GameDetailView } from "@/components/views/GameDetailView";
+import { GameModesView } from "@/components/views/GameModesView";
+import { GameMatchesView } from "@/components/views/GameMatchesView";
 import { TournamentDetailView } from "@/components/views/TournamentDetailView";
 import { WalletView } from "@/components/views/WalletView";
 import { AddMoneyView } from "@/components/views/AddMoneyView";
@@ -154,6 +156,10 @@ function CurrentView() {
       return <GamesView />;
     case "game-detail":
       return <GameDetailView />;
+    case "game-modes":
+      return <GameModesView />;
+    case "game-matches":
+      return <GameMatchesView />;
     case "tournament-detail":
       return <TournamentDetailView />;
     case "tournament-bracket":

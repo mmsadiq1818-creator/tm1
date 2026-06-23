@@ -348,6 +348,8 @@ export type ViewKey =
   | "home"
   | "games"
   | "game-detail"
+  | "game-modes"
+  | "game-matches"
   | "tournament-detail"
   | "tournament-bracket"
   | "wallet"
@@ -386,6 +388,7 @@ export interface NavParams {
   paymentId?: string;
   amount?: number;
   filter?: string;
+  mode?: string;
 }
 
 // ============================================================

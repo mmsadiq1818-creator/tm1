@@ -239,7 +239,7 @@ export function GamesView() {
                       key={g.id}
                       game={g}
                       delay={idx * 0.05}
-                      onClick={() => navigate("game-detail", { gameSlug: g.slug })}
+                      onClick={() => navigate("game-modes", { gameSlug: g.slug })}
                     />
                   ))}
                 </div>
