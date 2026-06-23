@@ -1151,8 +1151,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         };
       });
       const startTime = data.startTime || new Date(Date.now() + 3600 * 1000).toISOString();
+      const tournamentId = genId("t");
       const newTournament: Tournament = {
-        id: genId("t"),
+        id: tournamentId,
         name: data.name || "Untitled Tournament",
         game: game.name,
         gameSlug: game.slug,
@@ -1184,8 +1185,35 @@ export const useAppStore = create<AppState>((set, get) => ({
         registrationCloseTime: new Date(new Date(startTime).getTime() - 15 * 60 * 1000).toISOString(),
         createdAt: new Date().toISOString(),
       };
+
+      // ── ALSO create a match in editableMatchCards so the tournament
+      //    appears in game categories (Home → Game → Mode → Matches) ──
+      const matchNumber = Math.floor(Math.random() * 9000 + 1000);
+      const newMatch = {
+        id: `tour-${tournamentId}`,
+        matchNumber,
+        title: data.name || `Match #${matchNumber}`,
+        mode: ((data as any).mode || "Solo") as any,
+        map: (data as any).map || "TBD",
+        entryFee,
+        prizePool,
+        perKill: (data as any).perKill || 0,
+        slotsFilled: 0,
+        slotsTotal: maxP,
+        startTime,
+        status: "upcoming" as const,
+        roomId: (data as any).roomId,
+        roomPassword: (data as any).roomPassword,
+      };
+
       return {
         tournaments: [newTournament, ...state.tournaments],
+        // Also add the match to the correct game card
+        editableMatchCards: state.editableMatchCards.map((card) =>
+          card.gameSlug === game.slug
+            ? { ...card, matches: [...card.matches, newMatch], totalMatches: card.matches.length + 1 }
+            : card,
+        ),
         adminMetrics: {
           ...state.adminMetrics,
           activeTournaments: state.adminMetrics.activeTournaments + 1,
