@@ -107,7 +107,7 @@ export function AdminMatchPricingView() {
             onDelete={handleDelete}
             onCreateClick={() => setCreatingForCard(creatingForCard === card.id ? null : card.id)}
             isCreating={creatingForCard === card.id}
-            onCreate={handleCreate}
+            onCreate={(data) => handleCreate(card.id, data)}
           />
         </div>
       ))}

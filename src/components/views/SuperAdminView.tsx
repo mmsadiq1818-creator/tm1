@@ -54,7 +54,7 @@ export function SuperAdminView() {
   const [tab, setTab] = useState<SuperTab>("fraud");
   const { navigate } = useAppStore();
 
-  const tabs: { key: SuperTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  const tabs: { key: SuperTab; label: string; icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }> }[] = [
     { key: "fraud", label: "Fraud Alerts", icon: AlertTriangle },
     { key: "audit", label: "Audit Logs", icon: ScrollText },
     { key: "settings", label: "Settings", icon: SettingsIcon },
@@ -173,7 +173,7 @@ function FraudTab() {
   );
 }
 
-const FRAUD_TYPE_META: Record<string, { icon: React.ComponentType<{ className?: string }>; label: string; color: string }> = {
+const FRAUD_TYPE_META: Record<string, { icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; label: string; color: string }> = {
   multiple_accounts: { icon: Users, label: "Multiple Accounts", color: "#F59E0B" },
   unusual_deposit: { icon: IndianRupee, label: "Unusual Deposit", color: "#3B82F6" },
   withdrawal_pattern: { icon: DollarSign, label: "Withdrawal Pattern", color: "#EF4444" },

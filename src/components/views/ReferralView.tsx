@@ -133,7 +133,7 @@ export function ReferralView() {
   );
 }
 
-function RefStat({ icon: Icon, label, value, color }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string; color: string }) {
+function RefStat({ icon: Icon, label, value, color }: { icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; label: string; value: string; color: string }) {
   return (
     <div className="rounded-xl border border-token bg-raised p-3 text-center">
       <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-lg" style={{ backgroundColor: `${color}22` }}>

@@ -204,7 +204,7 @@ function SummaryCard({
   label: string;
   value: number;
   color: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
 }) {
   return (
     <div className="rounded-xl border border-token bg-raised p-3">

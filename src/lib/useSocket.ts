@@ -147,7 +147,7 @@ export function useLiveActivity(maxItems: number = 20) {
     const onTournamentFull = (data: { tournamentId: string; name: string; timestamp: number }) => {
       setActivities((prev) => [
         {
-          type: "slot_filled",
+          type: "slot_filled" as const,
           tournamentId: data.tournamentId,
           tournamentName: data.name,
           timestamp: data.timestamp,

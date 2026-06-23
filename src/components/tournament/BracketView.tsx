@@ -165,7 +165,7 @@ export function BracketView() {
       )}
 
       {/* Grand Final special view */}
-      {isDoubleElim && section === "grand-final" && doubleBracket.grandFinal && (
+      {isDoubleElim && section === "grand-final" && doubleBracket?.grandFinal && (
         <GrandFinalView match={doubleBracket.grandFinal} accentColor={tournament.gamePrimaryColor} />
       )}
 

@@ -34,7 +34,7 @@ const TYPE_FILTERS: { key: TypeFilter; label: string }[] = [
   { key: "system", label: "System" },
 ];
 
-const TYPE_META: Record<string, { icon: React.ComponentType<{ className?: string }>; color: string; bg: string }> = {
+const TYPE_META: Record<string, { icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; color: string; bg: string }> = {
   wallet: { icon: Wallet, color: "#10B981", bg: "rgba(16,185,129,0.15)" },
   tournament: { icon: Trophy, color: "#F59E0B", bg: "rgba(245,158,11,0.15)" },
   match: { icon: Trophy, color: "#7C3AED", bg: "rgba(124,58,237,0.15)" },

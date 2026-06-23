@@ -62,7 +62,7 @@ function QuickAction({
   color,
   onClick,
 }: {
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
   label: string;
   color: string;
   onClick: () => void;

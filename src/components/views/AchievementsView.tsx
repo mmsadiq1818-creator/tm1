@@ -26,7 +26,7 @@ const RARITY_META: Record<AchievementRarity, { label: string; color: string; bg:
   legendary: { label: "Legendary", color: "#F59E0B", bg: "rgba(245,158,11,0.1)", border: "rgba(245,158,11,0.5)", glow: "0 0 24px rgba(245,158,11,0.5)" },
 };
 
-const CATEGORY_META: Record<AchievementCategory, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
+const CATEGORY_META: Record<AchievementCategory, { label: string; icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }> }> = {
   tournament: { label: "Tournaments", icon: Trophy },
   wallet: { label: "Wallet", icon: Zap },
   social: { label: "Social", icon: Users },
@@ -208,7 +208,7 @@ function StatBox({
   value: string;
   sub: string;
   color: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
 }) {
   return (
     <div className="rounded-xl border border-token bg-raised p-2.5 text-center">

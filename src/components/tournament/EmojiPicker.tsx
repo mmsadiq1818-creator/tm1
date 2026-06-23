@@ -49,7 +49,7 @@ export function EmojiPicker({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [activeCategory, setActiveCategory] = useState<keyof typeof EMOJI_CATEGORIES>("reactions");
+  const [activeCategory, setActiveCategory] = useState<keyof typeof EMOJI_CATEGORIES | "recents">("reactions");
   // Initialize recents synchronously via useState initializer (avoids setState-in-effect)
   const [recents, setRecents] = useState<string[]>(() => {
     try {
@@ -152,7 +152,7 @@ export function EmojiPicker({
               {recents.length > 0 && (
                 <CatTab
                   active={activeCategory === "recents"}
-                  onClick={() => setActiveCategory("recents" as never)}
+                  onClick={() => setActiveCategory("recents")}
                   icon="🕑"
                   label="Recent"
                 />

@@ -5,12 +5,11 @@ import { ChevronLeft, AlertCircle, CheckCircle2, Shield } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { Header } from "./AddMoneyView";
 import { formatCurrency, isValidUpiId, cn } from "@/lib/utils";
-import type { WalletType } from "@/lib/types";
 
 export function WithdrawView() {
   const { wallet, navigate, requestWithdrawal, pushToast, user } = useAppStore();
   const [amount, setAmount] = useState(500);
-  const [walletType, setWalletType] = useState<WalletType>("winning");
+  const [walletType, setWalletType] = useState<"main" | "winning">("winning");
   const [upiId, setUpiId] = useState("arjun@okhdfcbank");
   const [accountName, setAccountName] = useState(user?.name || "");
 
