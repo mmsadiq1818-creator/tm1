@@ -76,7 +76,7 @@ export function PaymentSuccessView() {
         </div>
         {amount >= 100 && (
           <div className="mt-2 flex items-center justify-between text-sm">
-            <span className="text-text-2">First deposit bonus</span>
+            <span className="text-text-2">Deposit bonus</span>
             <span className="font-mono font-bold text-green-400">+ {formatCurrency(50)}</span>
           </div>
         )}

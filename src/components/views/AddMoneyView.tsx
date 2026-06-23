@@ -82,9 +82,9 @@ export function AddMoneyView() {
         <div className="rounded-xl border border-brand/30 bg-brand/5 p-3">
           <div className="flex items-center gap-2">
             <Zap className="h-4 w-4 text-brand" />
-            <p className="text-xs font-semibold text-text-1">First deposit bonus</p>
+            <p className="text-xs font-semibold text-text-1">Deposit bonus</p>
           </div>
-          <p className="mt-1 text-[11px] text-text-2">Get ₹50 bonus on your first deposit of ₹100 or more.</p>
+          <p className="mt-1 text-[11px] text-text-2">Get ₹50 bonus on every deposit of ₹100 or more.</p>
         </div>
 
         {/* Payment method */}

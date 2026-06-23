@@ -393,6 +393,17 @@ export const useAppStore = create<AppState>((set, get) => ({
             : state.wallet.winningBalance,
         totalDeposited: walletType === "main" ? state.wallet.totalDeposited + amount : state.wallet.totalDeposited,
       },
+      // Also reflect the deposit in adminUsers so admin sees up-to-date balances
+      adminUsers: state.adminUsers.map((u) =>
+        u.id === (state.user?.id || "u1")
+          ? {
+              ...u,
+              mainBalance: walletType === "main" ? u.mainBalance + amount : u.mainBalance,
+              bonusBalance: walletType === "bonus" ? (u.bonusBalance || 0) + amount : (u.bonusBalance || 0),
+              winningBalance: walletType === "winning" ? u.winningBalance + amount : u.winningBalance,
+            }
+          : u,
+      ),
       transactions: [newTransaction, ...state.transactions],
       notifications: [
         {
