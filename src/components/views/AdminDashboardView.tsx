@@ -501,11 +501,53 @@ function TournamentsTab() {
   const { tournaments, navigate, cancelTournament, pushToast, createTournament, games } = useAppStore();
   const [showCreate, setShowCreate] = useState(false);
   const [declareTournamentId, setDeclareTournamentId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<"all" | "registration_open" | "live" | "completed" | "cancelled">("all");
+  const [gameFilter, setGameFilter] = useState<string>("all");
+  const [search, setSearch] = useState("");
+
+  // Stats
+  const stats = useMemo(() => {
+    const open = tournaments.filter((t) => t.status === "registration_open").length;
+    const live = tournaments.filter((t) => t.status === "live").length;
+    const completed = tournaments.filter((t) => t.status === "completed").length;
+    const totalPrize = tournaments.reduce((s, t) => s + t.prizePool, 0);
+    return { open, live, completed, total: tournaments.length, totalPrize };
+  }, [tournaments]);
+
+  // Filtered tournaments
+  const filtered = useMemo(() => {
+    return tournaments
+      .filter((t) => filter === "all" ? true : t.status === filter)
+      .filter((t) => gameFilter === "all" ? true : t.gameSlug === gameFilter)
+      .filter((t) => {
+        if (!search) return true;
+        const q = search.toLowerCase();
+        return t.name.toLowerCase().includes(q) || t.game.toLowerCase().includes(q);
+      })
+      .sort((a, b) => {
+        // Sort: live first, then registration_open, then completed, then cancelled
+        const order: Record<string, number> = { live: 0, registration_open: 1, registration_closed: 2, completed: 3, cancelled: 4, draft: 5 };
+        return (order[a.status] ?? 9) - (order[b.status] ?? 9);
+      });
+  }, [tournaments, filter, gameFilter, search]);
+
+  // Game options for filter
+  const gameOptions = useMemo(() => {
+    const slugs = new Set(tournaments.map((t) => t.gameSlug));
+    return Array.from(slugs).map((slug) => {
+      const game = games.find((g) => g.slug === slug);
+      return { slug, name: game?.name || slug, icon: game?.iconUrl || "🎮" };
+    });
+  }, [tournaments, games]);
 
   return (
     <div className="space-y-4">
+      {/* Header */}
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-bold text-text-1">All Tournaments ({tournaments.length})</h3>
+        <div>
+          <h3 className="text-sm font-bold text-text-1">Tournaments</h3>
+          <p className="text-[11px] text-text-3">Create and manage tournaments · auto-syncs to game categories</p>
+        </div>
         <button
           onClick={() => setShowCreate(true)}
           className="flex items-center gap-1.5 rounded-lg gradient-brand px-3 py-1.5 text-xs font-bold text-white"
@@ -515,6 +557,167 @@ function TournamentsTab() {
         </button>
       </div>
 
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <SummaryStat icon={CheckCircle2} label="Open" value={stats.open.toString()} color="#10B981" />
+        <SummaryStat icon={Activity} label="Live" value={stats.live.toString()} color="#EF4444" />
+        <SummaryStat icon={Trophy} label="Completed" value={stats.completed.toString()} color="#94A3B8" />
+        <SummaryStat icon={IndianRupee} label="Total Prize" value={`₹${stats.totalPrize.toLocaleString("en-IN")}`} color="#F59E0B" />
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-2">
+        {([
+          { key: "all" as const, label: `All (${stats.total})` },
+          { key: "registration_open" as const, label: `Open (${stats.open})` },
+          { key: "live" as const, label: `Live (${stats.live})` },
+          { key: "completed" as const, label: `Done (${stats.completed})` },
+        ]).map((f) => (
+          <button
+            key={f.key}
+            onClick={() => setFilter(f.key)}
+            className={cn(
+              "rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+              filter === f.key
+                ? "border-brand bg-brand/15 text-brand"
+                : "border-token bg-overlay text-text-2 hover:text-text-1",
+            )}
+          >
+            {f.label}
+          </button>
+        ))}
+        <select
+          value={gameFilter}
+          onChange={(e) => setGameFilter(e.target.value)}
+          className="rounded-md border border-token bg-overlay px-2 py-1 text-[11px] font-semibold text-text-2 focus:border-brand focus:outline-none"
+        >
+          <option value="all">All Games</option>
+          {gameOptions.map((g) => (
+            <option key={g.slug} value={g.slug}>{g.icon} {g.name}</option>
+          ))}
+        </select>
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search..."
+          className="ml-auto w-full sm:w-40 rounded-md border border-token bg-overlay px-2 py-1 text-[11px] text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+        />
+      </div>
+
+      {/* Tournament list */}
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-token bg-overlay/30 p-8 text-center">
+          <Trophy className="mx-auto h-8 w-8 text-text-3" />
+          <p className="mt-2 text-sm font-semibold text-text-2">No tournaments found</p>
+          <p className="text-[11px] text-text-3">Try a different filter or create a new tournament</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {filtered.map((t) => {
+            const fillPercent = (t.currentParticipants / t.maxParticipants) * 100;
+            const schedule = new Date(t.startTime);
+            const dateStr = schedule.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+            const timeStr = schedule.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
+            return (
+              <div
+                key={t.id}
+                className={cn(
+                  "overflow-hidden rounded-xl border bg-raised",
+                  t.status === "live" ? "border-red-500/30" :
+                  t.status === "registration_open" ? "border-green-500/20" :
+                  t.status === "completed" ? "border-slate-500/20" :
+                  "border-token",
+                )}
+                style={{ borderLeftWidth: "3px", borderLeftColor: t.gamePrimaryColor }}
+              >
+                {/* Row 1: Icon + Name + Status */}
+                <div className="flex items-center gap-3 p-3">
+                  <div className="text-2xl shrink-0">{t.gameIcon}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate text-sm font-bold text-text-1">{t.name}</p>
+                      {t.status === "live" && (
+                        <span className="flex items-center gap-0.5 rounded bg-red-500/15 px-1 py-0.5 text-[8px] font-bold uppercase text-red-400">
+                          <span className="relative flex h-1.5 w-1.5">
+                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
+                          </span>
+                          LIVE
+                        </span>
+                      )}
+                      {t.status === "registration_open" && (
+                        <span className="rounded bg-green-500/15 px-1 py-0.5 text-[8px] font-bold uppercase text-green-400">OPEN</span>
+                      )}
+                      {t.status === "completed" && (
+                        <span className="rounded bg-slate-500/15 px-1 py-0.5 text-[8px] font-bold uppercase text-slate-400">DONE</span>
+                      )}
+                      {t.status === "cancelled" && (
+                        <span className="rounded bg-red-500/15 px-1 py-0.5 text-[8px] font-bold uppercase text-red-400">CANCELLED</span>
+                      )}
+                    </div>
+                    <p className="truncate text-[11px] text-text-3">
+                      {t.game} · ₹{t.entryFee} entry · ₹{t.prizePool.toLocaleString("en-IN")} pool · {dateStr} {timeStr}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-mono text-xs font-bold text-text-1">{t.currentParticipants}/{t.maxParticipants}</p>
+                    <p className="text-[9px] text-text-3">players</p>
+                  </div>
+                </div>
+
+                {/* Row 2: Slots progress bar */}
+                <div className="px-3 pb-1">
+                  <div className="h-1 overflow-hidden rounded-full bg-overlay">
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{
+                        width: `${fillPercent}%`,
+                        backgroundColor: fillPercent >= 80 ? "#EF4444" : fillPercent >= 50 ? "#F59E0B" : t.gamePrimaryColor,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Row 3: Action buttons */}
+                <div className="flex items-center gap-1.5 border-t border-token bg-overlay/30 px-3 py-2">
+                  <button
+                    onClick={() => navigate("tournament-detail", { tournamentId: t.id })}
+                    className="rounded-md border border-token bg-overlay px-2.5 py-1 text-[10px] font-semibold text-text-2 hover:text-text-1"
+                  >
+                    View Details
+                  </button>
+                  {(t.status === "live" || t.status === "registration_closed") && (
+                    <button
+                      onClick={() => setDeclareTournamentId(t.id)}
+                      className="flex items-center gap-1 rounded-md bg-gold/15 px-2.5 py-1 text-[10px] font-semibold text-gold hover:bg-gold/25"
+                    >
+                      <Trophy className="h-2.5 w-2.5" />
+                      Declare Results
+                    </button>
+                  )}
+                  {t.status === "registration_open" && (
+                    <button
+                      onClick={() => {
+                        cancelTournament(t.id, "Cancelled by admin");
+                        pushToast({ title: "Tournament cancelled + refunds processed", variant: "info" });
+                      }}
+                      className="flex items-center gap-1 rounded-md bg-red-500/15 px-2.5 py-1 text-[10px] font-semibold text-red-400 hover:bg-red-500/25"
+                    >
+                      <XCircle className="h-2.5 w-2.5" />
+                      Cancel
+                    </button>
+                  )}
+                  <span className="ml-auto text-[10px] text-text-3">
+                    {t.type.replace(/_/g, " ")} · {t.winnerCount} winners
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modals */}
       <AnimatePresence>
         {showCreate && (
           <CreateTournamentModal
@@ -523,8 +726,8 @@ function TournamentsTab() {
             onCreate={(data) => {
               createTournament(data as any);
               pushToast({
-                title: "Tournament created! \u2713",
-                description: `${data.name} \u2014 ${data.mode} \u00b7 Entry \u20b9${data.entryFee} \u00b7 Prize \u20b9${(data.prizePool && data.prizePool > 0 ? data.prizePool : Math.round((data.entryFee || 0) * (data.maxParticipants || 0) * (1 - (data.commissionRate || 10) / 100))).toLocaleString("en-IN")}`,
+                title: "Tournament created! ✓",
+                description: `${data.name} — ${data.mode} · Entry ₹${data.entryFee} · Prize ₹${(data.prizePool && data.prizePool > 0 ? data.prizePool : Math.round((data.entryFee || 0) * (data.maxParticipants || 0) * (1 - (data.commissionRate || 10) / 100))).toLocaleString("en-IN")}`,
                 variant: "success",
               });
               setShowCreate(false);
@@ -533,80 +736,6 @@ function TournamentsTab() {
         )}
       </AnimatePresence>
 
-      {declareTournamentId && (
-        <ResultsDeclarationModal
-          tournamentId={declareTournamentId}
-          onClose={() => setDeclareTournamentId(null)}
-        />
-      )}
-      <div className="space-y-2">
-        {tournaments.map((t) => (
-          <div
-            key={t.id}
-            className="rounded-xl border border-token bg-raised p-3"
-            style={{ borderLeftWidth: "3px", borderLeftColor: t.gamePrimaryColor }}
-          >
-            <div className="flex items-center gap-3">
-              <div className="text-2xl">{t.gameIcon}</div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold text-text-1">{t.name}</p>
-                <p className="text-[11px] text-text-3">{t.game} · ₹{t.entryFee} entry · ₹{t.prizePool.toLocaleString("en-IN")} pool</p>
-              </div>
-              <span
-                className={cn(
-                  "rounded-md px-2 py-0.5 text-[10px] font-bold uppercase",
-                  t.status === "live" ? "bg-red-500/15 text-red-400" :
-                  t.status === "registration_open" ? "bg-green-500/15 text-green-400" :
-                  t.status === "completed" ? "bg-slate-500/15 text-slate-400" :
-                  "bg-slate-500/15 text-slate-400",
-                )}
-              >
-                {t.status.replace("_", " ")}
-              </span>
-            </div>
-            <div className="mt-2 flex items-center gap-2 flex-wrap">
-              <button
-                onClick={() => navigate("tournament-detail", { tournamentId: t.id })}
-                className="rounded-md border border-token bg-overlay px-3 py-1 text-[11px] font-semibold text-text-2 hover:text-text-1"
-              >
-                View
-              </button>
-              <button
-                onClick={() => navigate("admin-match-pricing")}
-                className="flex items-center gap-1 rounded-md border border-orange-500/40 bg-orange-500/10 px-3 py-1 text-[11px] font-semibold text-orange-400 hover:bg-orange-500/20"
-              >
-                <Lock className="h-3 w-3" />
-                Room ID & Password
-              </button>
-              {(t.status === "live" || t.status === "registration_closed") && (
-                <button
-                  onClick={() => setDeclareTournamentId(t.id)}
-                  className="flex items-center gap-1 rounded-md bg-gold/15 px-3 py-1 text-[11px] font-semibold text-gold hover:bg-gold/25"
-                >
-                  <Trophy className="h-3 w-3" />
-                  Declare Results
-                </button>
-              )}
-              {t.status === "registration_open" && (
-                <button
-                  onClick={() => {
-                    cancelTournament(t.id, "Cancelled by admin");
-                    pushToast({ title: "Tournament cancelled + refunds processed", variant: "info" });
-                  }}
-                  className="rounded-md bg-red-500/15 px-3 py-1 text-[11px] font-semibold text-red-400"
-                >
-                  Cancel
-                </button>
-              )}
-              <span className="ml-auto text-[11px] text-text-3">
-                {t.currentParticipants}/{t.maxParticipants} players
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Results declaration modal */}
       {declareTournamentId && (
         <ResultsDeclarationModal
           tournamentId={declareTournamentId}
