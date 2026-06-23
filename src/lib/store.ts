@@ -20,6 +20,8 @@ import type {
   ProfileCustomization,
   DailyChallenge,
   KillSubmission,
+  KycDetails,
+  AdminUser,
 } from "./types";
 import {
   ADMIN_METRICS,
@@ -107,7 +109,7 @@ interface AppState {
 
   // Admin data
   adminMetrics: typeof ADMIN_METRICS;
-  adminUsers: typeof ADMIN_USERS_LIST;
+  adminUsers: AdminUser[];
   adminWithdrawals: WithdrawRequest[];
   adminActivity: typeof ADMIN_ACTIVITY_FEED;
   revenueChart: typeof REVENUE_CHART_DATA;
@@ -122,6 +124,10 @@ interface AppState {
   unbanUser: (userId: string) => void;
   freezeUserWallet: (userId: string) => void;
   unfreezeUserWallet: (userId: string) => void;
+  // KYC actions
+  submitKyc: (details: Omit<KycDetails, "status" | "submittedAt" | "approvedAt" | "rejectionReason">) => { success: boolean; error?: string };
+  approveKyc: (userId: string) => void;
+  rejectKyc: (userId: string, rejectionReason: string) => void;
   adminAdjustWallet: (params: {
     userId: string;
     walletType: WalletType;
@@ -865,6 +871,180 @@ export const useAppStore = create<AppState>((set, get) => ({
         u.id === userId ? { ...u, isFrozen: false } : u,
       ),
     })),
+
+  // ============ KYC ACTIONS ============
+  submitKyc: (details) => {
+    const state = get();
+    if (!state.user) return { success: false, error: "Not logged in" };
+    // Validate required fields
+    if (!details.panNumber || !details.aadhaarNumber || !details.fullName || !details.upiId) {
+      return { success: false, error: "PAN, Aadhaar, Full Name, and UPI are required" };
+    }
+    // PAN format: 5 letters + 4 digits + 1 letter
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(details.panNumber)) {
+      return { success: false, error: "Invalid PAN format (e.g. ABCDE1234F)" };
+    }
+    // Aadhaar: 12 digits, optionally formatted as XXXX-XXXX-XXXX
+    const aadhaarDigits = details.aadhaarNumber.replace(/[^0-9]/g, "");
+    if (aadhaarDigits.length !== 12) {
+      return { success: false, error: "Aadhaar must be 12 digits" };
+    }
+    // IFSC: 4 letters + 0 + 6 alphanumeric
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(details.ifscCode)) {
+      return { success: false, error: "Invalid IFSC format (e.g. HDFC0001234)" };
+    }
+    // UPI: name@bank
+    if (!/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(details.upiId)) {
+      return { success: false, error: "Invalid UPI ID (format: name@bank)" };
+    }
+    // Bank account number: at least 9 digits
+    if (details.bankAccountNumber.replace(/[^0-9]/g, "").length < 9) {
+      return { success: false, error: "Bank account number must be at least 9 digits" };
+    }
+
+    const now = new Date().toISOString();
+    const kycRecord: KycDetails = {
+      ...details,
+      status: "pending",
+      submittedAt: now,
+      approvedAt: undefined,
+      rejectionReason: undefined,
+    };
+
+    set((s) => ({
+      // Update current user
+      user: s.user ? { ...s.user, kycStatus: "pending" as const, kycDetails: kycRecord } : s.user,
+      // Mirror to adminUsers so admin sees the submission
+      adminUsers: s.adminUsers.map((u) =>
+        u.id === s.user?.id
+          ? { ...u, kycStatus: "pending" as const, kycDetails: kycRecord }
+          : u,
+      ),
+      notifications: [
+        {
+          id: genId("n"),
+          userId: s.user?.id || "u1",
+          type: "kyc",
+          title: "KYC Submitted",
+          body: `Your KYC verification is under review. PAN: ${details.panNumber}. Approval takes 24-48 hours.`,
+          isRead: false,
+          createdAt: now,
+          actionLabel: "View",
+          actionView: "kyc",
+        },
+        ...s.notifications,
+      ],
+    }));
+    return { success: true };
+  },
+  approveKyc: (userId) => {
+    const state = get();
+    const user = state.adminUsers.find((u) => u.id === userId);
+    if (!user) return;
+    if (user.kycStatus !== "pending") return;
+    const now = new Date().toISOString();
+    const adminName = "Super Admin";
+
+    set((s) => ({
+      adminUsers: s.adminUsers.map((u) =>
+        u.id === userId
+          ? {
+              ...u,
+              kycStatus: "approved" as const,
+              kycDetails: u.kycDetails
+                ? { ...u.kycDetails, status: "approved" as const, approvedAt: now, rejectionReason: undefined }
+                : u.kycDetails,
+            }
+          : u,
+      ),
+      // If this is the current user, update live user state too
+      user: s.user?.id === userId
+        ? { ...s.user, kycStatus: "approved" as const, kycDetails: s.user.kycDetails ? { ...s.user.kycDetails, status: "approved" as const, approvedAt: now, rejectionReason: undefined } : s.user.kycDetails }
+        : s.user,
+      notifications: [
+        {
+          id: genId("n"),
+          userId,
+          type: "kyc",
+          title: "KYC Approved ✓",
+          body: `Your KYC verification has been approved. You can now withdraw from your winning wallet.`,
+          isRead: false,
+          createdAt: now,
+          actionLabel: "View",
+          actionView: "wallet",
+        },
+        ...s.notifications,
+      ],
+      auditLogs: [
+        {
+          id: genId("audit"),
+          adminId: "admin-1",
+          adminName,
+          action: "KYC_APPROVE",
+          entity: "User",
+          entityId: userId,
+          summary: `Approved KYC for ${user.name} (PAN: ${user.kycDetails?.panNumber || "N/A"})`,
+          ip: "192.168.1.1",
+          createdAt: now,
+        },
+        ...s.auditLogs,
+      ],
+    }));
+  },
+  rejectKyc: (userId, rejectionReason) => {
+    const state = get();
+    const user = state.adminUsers.find((u) => u.id === userId);
+    if (!user) return;
+    if (user.kycStatus !== "pending") return;
+    const now = new Date().toISOString();
+    const adminName = "Super Admin";
+
+    set((s) => ({
+      adminUsers: s.adminUsers.map((u) =>
+        u.id === userId
+          ? {
+              ...u,
+              kycStatus: "rejected" as const,
+              kycDetails: u.kycDetails
+                ? { ...u.kycDetails, status: "rejected" as const, rejectionReason, approvedAt: undefined }
+                : u.kycDetails,
+            }
+          : u,
+      ),
+      user: s.user?.id === userId
+        ? { ...s.user, kycStatus: "rejected" as const, kycDetails: s.user.kycDetails ? { ...s.user.kycDetails, status: "rejected" as const, rejectionReason, approvedAt: undefined } : s.user.kycDetails }
+        : s.user,
+      notifications: [
+        {
+          id: genId("n"),
+          userId,
+          type: "kyc",
+          title: "KYC Rejected",
+          body: `Your KYC verification was rejected. Reason: ${rejectionReason}. Please update your details and resubmit.`,
+          isRead: false,
+          createdAt: now,
+          actionLabel: "View",
+          actionView: "kyc",
+        },
+        ...s.notifications,
+      ],
+      auditLogs: [
+        {
+          id: genId("audit"),
+          adminId: "admin-1",
+          adminName,
+          action: "KYC_REJECT",
+          entity: "User",
+          entityId: userId,
+          summary: `Rejected KYC for ${user.name}. Reason: ${rejectionReason}`,
+          ip: "192.168.1.1",
+          createdAt: now,
+        },
+        ...s.auditLogs,
+      ],
+    }));
+  },
+
   adminAdjustWallet: ({ userId, walletType, action, amount, note }) => {
     const state = get();
     const user = state.adminUsers.find((u) => u.id === userId);

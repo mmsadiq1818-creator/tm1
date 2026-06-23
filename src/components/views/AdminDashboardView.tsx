@@ -54,12 +54,13 @@ import { formatCurrency, formatCurrencyCompact, relativeTime, bannerTypeMeta, cn
 import type { BannerType, TargetScreen } from "@/lib/types";
 import { ResultsDeclarationModal } from "@/components/tournament/ResultsDeclarationModal";
 
-type AdminTab = "dashboard" | "banners" | "tournaments" | "users" | "withdrawals" | "wallets" | "kills";
+type AdminTab = "dashboard" | "banners" | "tournaments" | "users" | "withdrawals" | "wallets" | "kills" | "kyc";
 
 export function AdminDashboardView() {
   const [tab, setTab] = useState<AdminTab>("dashboard");
   const { navigate } = useAppStore();
   const pendingKillCount = useAppStore((s) => s.killSubmissions.filter((sub) => sub.status === "pending").length);
+  const pendingKycCount = useAppStore((s) => s.adminUsers.filter((u) => u.kycStatus === "pending").length);
 
   return (
     <div className="space-y-5 fade-in">
@@ -106,6 +107,7 @@ export function AdminDashboardView() {
           { key: "users", label: "Users", icon: Users },
           { key: "wallets", label: "Wallets", icon: IndianRupee },
           { key: "kills", label: "Kill Rewards", icon: Crosshair },
+          { key: "kyc", label: "KYC Review", icon: Shield },
           { key: "withdrawals", label: "Withdrawals", icon: Wallet },
         ] as { key: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[]).map((t) => (
           <button
@@ -125,6 +127,11 @@ export function AdminDashboardView() {
                 {pendingKillCount}
               </span>
             )}
+            {t.key === "kyc" && pendingKycCount > 0 && (
+              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-yellow-500 px-1 text-[9px] font-bold text-black">
+                {pendingKycCount}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -135,6 +142,7 @@ export function AdminDashboardView() {
       {tab === "users" && <UsersTab />}
       {tab === "wallets" && <WalletsTab />}
       {tab === "kills" && <KillRewardsTab />}
+      {tab === "kyc" && <KycReviewTab />}
       {tab === "withdrawals" && <WithdrawalsTab />}
     </div>
   );
@@ -2357,6 +2365,251 @@ function DetailRow({ label, value, mono, highlight }: { label: string; value: st
       >
         {value}
       </span>
+    </div>
+  );
+}
+
+// ============================================================
+// KYC REVIEW TAB — Admin reviews submitted KYC documents
+// ============================================================
+function KycReviewTab() {
+  const { adminUsers, approveKyc, rejectKyc, pushToast } = useAppStore();
+  const [filter, setFilter] = useState<"pending" | "approved" | "rejected" | "all">("pending");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+
+  const stats = useMemo(() => {
+    const pending = adminUsers.filter((u) => u.kycStatus === "pending");
+    const approved = adminUsers.filter((u) => u.kycStatus === "approved");
+    const rejected = adminUsers.filter((u) => u.kycStatus === "rejected");
+    return {
+      pending: pending.length,
+      approved: approved.length,
+      rejected: rejected.length,
+      total: adminUsers.length,
+    };
+  }, [adminUsers]);
+
+  const filtered = useMemo(() => {
+    return adminUsers
+      .filter((u) => (filter === "all" ? true : u.kycStatus === filter))
+      .filter((u) => u.kycDetails) // only show users who actually submitted KYC
+      .sort((a, b) => {
+        // Pending first, then by submission date descending
+        if (a.kycStatus === "pending" && b.kycStatus !== "pending") return -1;
+        if (b.kycStatus === "pending" && a.kycStatus !== "pending") return 1;
+        const aTime = new Date(a.kycDetails?.submittedAt || 0).getTime();
+        const bTime = new Date(b.kycDetails?.submittedAt || 0).getTime();
+        return bTime - aTime;
+      });
+  }, [adminUsers, filter]);
+
+  const handleApprove = (userId: string, userName: string) => {
+    approveKyc(userId);
+    pushToast({
+      title: "KYC Approved ✓",
+      description: `${userName} can now withdraw from winning wallet`,
+      variant: "success",
+    });
+  };
+
+  const handleReject = (userId: string, userName: string) => {
+    if (!rejectReason.trim()) {
+      pushToast({ title: "Reason required", description: "Please provide a rejection reason for the user", variant: "destructive" });
+      return;
+    }
+    rejectKyc(userId, rejectReason.trim());
+    pushToast({
+      title: "KYC Rejected",
+      description: `${userName} notified. Reason: ${rejectReason}`,
+      variant: "warning",
+    });
+    setRejectingId(null);
+    setRejectReason("");
+  };
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h3 className="text-sm font-bold text-text-1">KYC Verification Requests</h3>
+        <p className="text-[11px] text-text-3">Review user-submitted PAN, Aadhaar, bank details — approve to unlock winning wallet withdrawals</p>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <SummaryStat icon={Hourglass} label="Pending" value={stats.pending.toString()} color="#F59E0B" />
+        <SummaryStat icon={CheckCircle2} label="Approved" value={stats.approved.toString()} color="#10B981" />
+        <SummaryStat icon={XCircle} label="Rejected" value={stats.rejected.toString()} color="#EF4444" />
+        <SummaryStat icon={Shield} label="Total Users" value={stats.total.toString()} color="#7C3AED" />
+      </div>
+
+      {/* Filter pills */}
+      <div className="flex flex-wrap gap-2">
+        {([
+          { key: "pending", label: `Pending (${stats.pending})` },
+          { key: "approved", label: `Approved (${stats.approved})` },
+          { key: "rejected", label: `Rejected (${stats.rejected})` },
+          { key: "all", label: `All (${stats.total})` },
+        ] as const).map((f) => (
+          <button
+            key={f.key}
+            onClick={() => setFilter(f.key)}
+            className={cn(
+              "rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+              filter === f.key
+                ? "border-brand bg-brand/15 text-brand"
+                : "border-token bg-overlay text-text-2 hover:text-text-1",
+            )}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {/* KYC list */}
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-token bg-overlay/30 p-8 text-center">
+          <Shield className="mx-auto h-8 w-8 text-text-3" />
+          <p className="mt-2 text-sm font-semibold text-text-2">No {filter !== "all" ? filter : ""} KYC submissions</p>
+          <p className="text-[11px] text-text-3">
+            {filter === "pending"
+              ? "When users submit KYC details, they'll appear here for review"
+              : "Try a different filter"}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {filtered.map((u) => {
+            const kyc = u.kycDetails!;
+            const isExpanded = expandedId === u.id;
+            const isRejecting = rejectingId === u.id;
+            return (
+              <div
+                key={u.id}
+                className={cn(
+                  "rounded-xl border bg-raised overflow-hidden",
+                  u.kycStatus === "pending" ? "border-yellow-500/30" :
+                  u.kycStatus === "approved" ? "border-green-500/20" :
+                  "border-red-500/20",
+                )}
+              >
+                {/* Top row */}
+                <div className="flex items-center gap-3 p-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand/15 text-sm font-bold text-brand">
+                    {u.name.charAt(0)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm font-bold text-text-1">{u.name}</p>
+                      <StatusBadge status={u.kycStatus as "pending" | "approved" | "rejected"} />
+                    </div>
+                    <p className="truncate text-[11px] text-text-3">
+                      {u.email} · PAN: {kyc.panNumber} · UPI: {kyc.upiId}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-text-3">
+                      Submitted {relativeTime(kyc.submittedAt || u.joinedAt)}
+                      {kyc.approvedAt && ` · Approved ${relativeTime(kyc.approvedAt)}`}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setExpandedId(isExpanded ? null : u.id)}
+                    className="shrink-0 rounded-md border border-token px-2 py-1.5 text-[11px] font-semibold text-text-2 hover:text-text-1"
+                  >
+                    {isExpanded ? "Hide" : "View"}
+                  </button>
+                </div>
+
+                {/* Action row for pending */}
+                {u.kycStatus === "pending" && (
+                  <div className="flex items-center gap-2 border-t border-token bg-overlay/30 px-3 py-2">
+                    <button
+                      onClick={() => handleApprove(u.id, u.name)}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-green-500/15 py-1.5 text-xs font-bold text-green-400 hover:bg-green-500/25"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Approve KYC
+                    </button>
+                    <button
+                      onClick={() => { setRejectingId(u.id); setExpandedId(u.id); setRejectReason(""); }}
+                      className="flex items-center justify-center gap-1 rounded-lg bg-red-500/15 px-3 py-1.5 text-xs font-bold text-red-400 hover:bg-red-500/25"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Reject
+                    </button>
+                  </div>
+                )}
+
+                {/* Expanded details */}
+                {isExpanded && (
+                  <div className="border-t border-token p-3 space-y-2 bg-overlay/20">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-text-3">Submitted Details</p>
+                    <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                      <DetailRow label="Full Name" value={kyc.fullName} />
+                      <DetailRow label="Date of Birth" value={kyc.dateOfBirth} />
+                      <DetailRow label="PAN Number" value={kyc.panNumber} mono />
+                      <DetailRow label="Aadhaar" value={`XXXX-XXXX-${kyc.aadhaarNumber.slice(-4)}`} mono />
+                      <DetailRow label="Bank A/C" value={`XXXX${kyc.bankAccountNumber.slice(-4)}`} mono />
+                      <DetailRow label="IFSC" value={kyc.ifscCode} mono />
+                      <DetailRow label="Bank Name" value={kyc.bankName} />
+                      <DetailRow label="UPI ID" value={kyc.upiId} mono />
+                      <DetailRow label="Phone" value={`+91 ${u.phone}`} mono />
+                      <DetailRow label="Email" value={u.email} />
+                    </div>
+
+                    {/* Verification tips */}
+                    <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-2">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-blue-400">Verification Checklist</p>
+                      <ul className="mt-1 space-y-0.5 text-[10px] text-text-2">
+                        <li>✓ PAN format valid: {/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(kyc.panNumber) ? "Yes" : "✗ Invalid"}</li>
+                        <li>✓ Aadhaar 12 digits: {kyc.aadhaarNumber.replace(/[^0-9]/g, "").length === 12 ? "Yes" : "✗ Invalid"}</li>
+                        <li>✓ IFSC format valid: {/^[A-Z]{4}0[A-Z0-9]{6}$/.test(kyc.ifscCode) ? "Yes" : "✗ Invalid"}</li>
+                        <li>✓ UPI format valid: {/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(kyc.upiId) ? "Yes" : "✗ Invalid"}</li>
+                        <li>✓ Name matches PAN holder: Manual check required</li>
+                      </ul>
+                    </div>
+
+                    {/* Rejection reason form */}
+                    {isRejecting && u.kycStatus === "pending" && (
+                      <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-2 space-y-1.5">
+                        <label className="text-[10px] uppercase tracking-wide text-red-400">Rejection reason (required — shown to user)</label>
+                        <input
+                          value={rejectReason}
+                          onChange={(e) => setRejectReason(e.target.value)}
+                          placeholder="e.g. PAN name doesn't match bank account holder"
+                          className="w-full rounded-md border border-token bg-overlay px-2 py-1.5 text-[11px] text-text-1 placeholder:text-text-3 focus:border-red-500 focus:outline-none"
+                        />
+                        <div className="flex gap-1.5">
+                          <button
+                            onClick={() => handleReject(u.id, u.name)}
+                            className="flex-1 rounded-md bg-red-500/80 py-1.5 text-[11px] font-bold text-white hover:bg-red-500"
+                          >
+                            Confirm Reject
+                          </button>
+                          <button
+                            onClick={() => { setRejectingId(null); setRejectReason(""); }}
+                            className="rounded-md border border-token px-3 py-1.5 text-[11px] font-semibold text-text-2 hover:text-text-1"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Show rejection reason for already-rejected */}
+                    {u.kycStatus === "rejected" && kyc.rejectionReason && (
+                      <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-2">
+                        <p className="text-[9px] uppercase tracking-wide text-text-3">Rejection reason</p>
+                        <p className="text-[11px] text-red-400">{kyc.rejectionReason}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

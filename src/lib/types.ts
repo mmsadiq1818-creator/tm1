@@ -152,7 +152,8 @@ export interface User {
   referredBy?: string;
   role: "user" | "admin" | "superadmin";
   isBanned: boolean;
-  kycStatus: "pending" | "approved" | "rejected";
+  kycStatus: KycStatus;
+  kycDetails?: KycDetails;
   tournamentsPlayed: number;
   tournamentsWon: number;
   totalEarnings: number;
@@ -200,7 +201,7 @@ export interface Match {
 export interface NotificationItem {
   id: string;
   userId: string;
-  type: "wallet" | "tournament" | "match" | "system" | "withdrawal" | "banner" | "achievement" | "referral";
+  type: "wallet" | "tournament" | "match" | "system" | "withdrawal" | "banner" | "achievement" | "referral" | "kyc";
   title: string;
   body: string;
   isRead: boolean;
@@ -502,6 +503,24 @@ export interface KycDetails {
   submittedAt?: string;
   approvedAt?: string;
   rejectionReason?: string;
+}
+
+// Admin-side user record — extends User with wallet balances, KYC details,
+// ban/freeze flags, and tournament count (for the admin dashboard user list).
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  kycStatus: KycStatus;
+  kycDetails?: KycDetails;
+  isBanned: boolean;
+  isFrozen: boolean;
+  joinedAt: string;
+  mainBalance: number;
+  bonusBalance: number;
+  winningBalance: number;
+  tournaments: number;
 }
 
 // ============================================================
