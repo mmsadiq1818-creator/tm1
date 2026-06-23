@@ -54,6 +54,7 @@ export function GameModeCards() {
           key={card.id}
           card={card}
           cardIdx={cardIdx}
+          joinedMatchIds={joinedMatchIds}
           onClick={() => navigate("game-modes", { gameSlug: card.gameSlug })}
         />
       ))}
@@ -67,14 +68,19 @@ export function GameModeCards() {
 function GameCardCollapsed({
   card,
   cardIdx,
+  joinedMatchIds,
   onClick,
 }: {
   card: GameMatchCard;
   cardIdx: number;
+  joinedMatchIds: string[];
   onClick: () => void;
 }) {
   const totalPrize = card.matches.reduce((s, m) => s + m.prizePool, 0);
-  const liveCount = card.matches.filter((m) => getLiveMatchStatus(m) === "ongoing").length;
+  // Live matches only visible to joined users — count only those the user joined
+  const liveCount = card.matches.filter(
+    (m) => getLiveMatchStatus(m) === "ongoing" && joinedMatchIds.includes(m.id),
+  ).length;
   const modeCount = new Set(card.matches.map((m) => m.mode)).size;
 
   return (

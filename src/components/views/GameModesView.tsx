@@ -75,7 +75,7 @@ const MODE_META: Record<
 };
 
 export function GameModesView() {
-  const { navigate, navParams, editableMatchCards, games } = useAppStore();
+  const { navigate, navParams, editableMatchCards, games, joinedMatchIds } = useAppStore();
   useNow(30000); // re-render every 30s so live counts stay accurate
   const gameSlug = navParams?.gameSlug;
 
@@ -109,12 +109,21 @@ export function GameModesView() {
       const totalPrize = matches.reduce((s, m) => s + m.prizePool, 0);
       const totalSlots = matches.reduce((s, m) => s + m.slotsTotal, 0);
       const filledSlots = matches.reduce((s, m) => s + m.slotsFilled, 0);
-      const liveCount = matches.filter((m) => getLiveMatchStatus(m) === "ongoing").length;
+      // Live matches only visible to joined users — count only those the user joined
+      const liveCount = matches.filter(
+        (m) => getLiveMatchStatus(m) === "ongoing" && joinedMatchIds.includes(m.id),
+      ).length;
       const hasPerKill = matches.some((m) => m.perKill > 0);
       const perKillRate = matches.find((m) => m.perKill > 0)?.perKill || 0;
+      // Only show matches that are visible: upcoming/completed always visible, live only if joined
+      const visibleMatches = matches.filter((m) => {
+        const liveStatus = getLiveMatchStatus(m);
+        if (liveStatus === "ongoing" && !joinedMatchIds.includes(m.id)) return false;
+        return true;
+      });
       return {
         mode,
-        matches,
+        matches: visibleMatches,
         meta,
         totalPrize,
         totalSlots,
@@ -214,7 +223,7 @@ export function GameModesView() {
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
               </span>
-              {card.matches.filter((m) => getLiveMatchStatus(m) === "ongoing").length}
+              {card.matches.filter((m) => getLiveMatchStatus(m) === "ongoing" && joinedMatchIds.includes(m.id)).length}
             </p>
           </div>
         </div>

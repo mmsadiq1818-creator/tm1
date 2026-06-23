@@ -44,10 +44,22 @@ export function GameMatchesView() {
     return card.matches.filter((m) => m.mode === mode);
   }, [card, mode]);
 
+  // LIVE matches are only visible to users who have joined them.
+  // Upcoming + completed matches are visible to everyone.
+  const visibleMatches = useMemo(() => {
+    return matches.filter((m) => {
+      const liveStatus = getLiveMatchStatus(m);
+      if (liveStatus === "ongoing" && !joinedMatchIds.includes(m.id)) {
+        return false; // hide LIVE match from non-joined users
+      }
+      return true;
+    });
+  }, [matches, joinedMatchIds]);
+
   const filtered = useMemo(() => {
-    if (tab === "all") return matches;
-    return matches.filter((m) => getLiveMatchStatus(m) === tab);
-  }, [matches, tab]);
+    if (tab === "all") return visibleMatches;
+    return visibleMatches.filter((m) => getLiveMatchStatus(m) === tab);
+  }, [visibleMatches, tab]);
 
   const handleJoin = (match: GameMatch) => {
     if (wallet.mainBalance + wallet.bonusBalance < match.entryFee) {
@@ -91,12 +103,12 @@ export function GameMatchesView() {
     );
   }
 
-  // Stats for the mode (use live status, not static)
-  const totalPrize = matches.reduce((s, m) => s + m.prizePool, 0);
-  const totalSlots = matches.reduce((s, m) => s + m.slotsTotal, 0);
-  const filledSlots = matches.reduce((s, m) => s + m.slotsFilled, 0);
-  const liveCount = matches.filter((m) => getLiveMatchStatus(m) === "ongoing").length;
-  const perKillRate = matches.find((m) => m.perKill > 0)?.perKill || 0;
+  // Stats for the mode (use live status + only visible matches)
+  const totalPrize = visibleMatches.reduce((s, m) => s + m.prizePool, 0);
+  const totalSlots = visibleMatches.reduce((s, m) => s + m.slotsTotal, 0);
+  const filledSlots = visibleMatches.reduce((s, m) => s + m.slotsFilled, 0);
+  const liveCount = visibleMatches.filter((m) => getLiveMatchStatus(m) === "ongoing").length;
+  const perKillRate = visibleMatches.find((m) => m.perKill > 0)?.perKill || 0;
 
   return (
     <div className="space-y-4 fade-in pb-4">
@@ -148,7 +160,7 @@ export function GameMatchesView() {
               {card.gameName} · {mode}
             </h1>
             <p className="text-[11px] text-text-3">
-              {matches.length} matches available · {liveCount} live now
+              {visibleMatches.length} matches available · {liveCount} live now
             </p>
           </div>
         </div>
@@ -187,7 +199,7 @@ export function GameMatchesView() {
               <Bomb className="h-2.5 w-2.5 text-text-2" />
               <span className="text-[9px] uppercase tracking-wide text-text-3">Matches</span>
             </div>
-            <p className="mt-0.5 font-mono text-sm font-bold text-text-1">{matches.length}</p>
+            <p className="mt-0.5 font-mono text-sm font-bold text-text-1">{visibleMatches.length}</p>
           </div>
         </div>
       </div>
@@ -195,9 +207,9 @@ export function GameMatchesView() {
       {/* Tab filter */}
       <div className="flex gap-2">
         {([
-          { key: "all" as const, label: `All (${matches.length})` },
-          { key: "ongoing" as const, label: `Live (${matches.filter((m) => getLiveMatchStatus(m) === "ongoing").length})` },
-          { key: "upcoming" as const, label: `Upcoming (${matches.filter((m) => getLiveMatchStatus(m) === "upcoming").length})` },
+          { key: "all" as const, label: `All (${visibleMatches.length})` },
+          { key: "ongoing" as const, label: `Live (${visibleMatches.filter((m) => getLiveMatchStatus(m) === "ongoing").length})` },
+          { key: "upcoming" as const, label: `Upcoming (${visibleMatches.filter((m) => getLiveMatchStatus(m) === "upcoming").length})` },
         ]).map((t) => (
           <button
             key={t.key}
