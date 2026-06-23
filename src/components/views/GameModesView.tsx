@@ -14,6 +14,8 @@ import {
 import { useAppStore } from "@/lib/store";
 import { cn, formatCurrencyCompact } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
+import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
+import { useNow } from "@/lib/useNow";
 
 // ============================================================
 // MODE META — icon + color + description for each game mode
@@ -74,6 +76,7 @@ const MODE_META: Record<
 
 export function GameModesView() {
   const { navigate, navParams, editableMatchCards, games } = useAppStore();
+  useNow(30000); // re-render every 30s so live counts stay accurate
   const gameSlug = navParams?.gameSlug;
 
   // Find the game card (from editableMatchCards — admin can edit these)
@@ -106,7 +109,7 @@ export function GameModesView() {
       const totalPrize = matches.reduce((s, m) => s + m.prizePool, 0);
       const totalSlots = matches.reduce((s, m) => s + m.slotsTotal, 0);
       const filledSlots = matches.reduce((s, m) => s + m.slotsFilled, 0);
-      const liveCount = matches.filter((m) => m.status === "ongoing").length;
+      const liveCount = matches.filter((m) => getLiveMatchStatus(m) === "ongoing").length;
       const hasPerKill = matches.some((m) => m.perKill > 0);
       const perKillRate = matches.find((m) => m.perKill > 0)?.perKill || 0;
       return {
@@ -211,7 +214,7 @@ export function GameModesView() {
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
               </span>
-              {card.matches.filter((m) => m.status === "ongoing").length}
+              {card.matches.filter((m) => getLiveMatchStatus(m) === "ongoing").length}
             </p>
           </div>
         </div>

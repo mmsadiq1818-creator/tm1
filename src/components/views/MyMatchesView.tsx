@@ -21,11 +21,14 @@ import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { RoomCredentials } from "@/components/game/RoomCredentials";
 import { MatchLeaderboard } from "@/components/game/MatchLeaderboard";
 import { SubmitKillsButton } from "@/components/game/SubmitKillsButton";
+import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
+import { useNow } from "@/lib/useNow";
 
 type TabFilter = "all" | "ongoing" | "upcoming";
 
 export function MyMatchesView() {
   const { navigate, joinedMatchIds, leaveMatch, pushToast, editableMatchCards } = useAppStore();
+  useNow(30000); // re-render every 30s so match status stays live
   const [tab, setTab] = useState<TabFilter>("all");
 
   // Find all joined matches across all game cards
@@ -43,7 +46,7 @@ export function MyMatchesView() {
 
   const filtered = joinedMatches.filter(({ match }) => {
     if (tab === "all") return true;
-    return match.status === tab;
+    return getLiveMatchStatus(match) === tab;
   });
 
   const handleLeave = (match: GameMatch, card: GameMatchCard) => {
@@ -80,7 +83,7 @@ export function MyMatchesView() {
             const count =
               t === "all"
                 ? joinedMatches.length
-                : joinedMatches.filter(({ match }) => match.status === t).length;
+                : joinedMatches.filter(({ match }) => getLiveMatchStatus(match) === t).length;
             return (
               <button
                 key={t}
@@ -208,7 +211,7 @@ function MyMatchCard({
   const schedule = new Date(match.startTime);
   const dateStr = schedule.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
   const timeStr = schedule.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
-  const isOngoing = match.status === "ongoing";
+  const isOngoing = getLiveMatchStatus(match) === "ongoing";
 
   return (
     <motion.div

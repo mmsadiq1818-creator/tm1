@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { Key, Copy, Check, Lock, Clock, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { GameMatch } from "@/lib/types";
-import { getRoomCredentials, shouldShowRoomCredentials } from "@/lib/gaming-adda-data";
+import { getRoomCredentials, shouldShowRoomCredentials, getLiveMatchStatus } from "@/lib/gaming-adda-data";
 
 export function RoomCredentials({ match }: { match: GameMatch }) {
   const [copiedField, setCopiedField] = useState<"roomId" | "password" | null>(null);
@@ -61,7 +61,7 @@ export function RoomCredentials({ match }: { match: GameMatch }) {
       <div className="flex items-center gap-2 mb-2">
         <Key className="h-3.5 w-3.5 text-orange-400" />
         <p className="text-xs font-bold text-orange-300">Room Credentials</p>
-        {match.status === "ongoing" && (
+        {getLiveMatchStatus(match) === "ongoing" && (
           <span className="ml-auto flex items-center gap-1 text-[10px] font-bold text-green-400">
             <span className="relative flex h-1.5 w-1.5">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-75"></span>

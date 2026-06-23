@@ -17,6 +17,7 @@ import {
 import { useAppStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
+import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
 
 // ============================================================
 // SUBMIT KILLS BUTTON — shown under match cards
@@ -47,7 +48,8 @@ export function SubmitKillsButton({
   if (match.perKill <= 0) return null;
 
   const isJoined = joinedMatchIds.includes(match.id);
-  const isLive = match.status === "ongoing" || match.status === "completed";
+  const liveStatus = getLiveMatchStatus(match);
+  const isLive = liveStatus === "ongoing" || liveStatus === "completed";
 
   // Find user's submissions for this match
   const userSubmissions = killSubmissions.filter(

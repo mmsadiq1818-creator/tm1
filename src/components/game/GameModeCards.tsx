@@ -9,9 +9,12 @@ import {
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import type { GameMatchCard } from "@/lib/types";
+import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
+import { useNow } from "@/lib/useNow";
 
 export function GameModeCards() {
   const { navigate, editableMatchCards, joinedMatchIds } = useAppStore();
+  useNow(30000); // re-render every 30s so live counts stay accurate
   const cards = editableMatchCards;
 
   return (
@@ -71,7 +74,7 @@ function GameCardCollapsed({
   onClick: () => void;
 }) {
   const totalPrize = card.matches.reduce((s, m) => s + m.prizePool, 0);
-  const liveCount = card.matches.filter((m) => m.status === "ongoing").length;
+  const liveCount = card.matches.filter((m) => getLiveMatchStatus(m) === "ongoing").length;
   const modeCount = new Set(card.matches.map((m) => m.mode)).size;
 
   return (

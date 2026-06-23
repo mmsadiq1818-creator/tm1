@@ -17,6 +17,8 @@ import { useAppStore } from "@/lib/store";
 import { cn, formatCurrencyCompact } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { SubmitKillsButton } from "@/components/game/SubmitKillsButton";
+import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
+import { useNow } from "@/lib/useNow";
 
 // ============================================================
 // GAME MATCHES VIEW — shows all matches for a specific game + mode
@@ -27,6 +29,7 @@ type TabFilter = "all" | "ongoing" | "upcoming";
 
 export function GameMatchesView() {
   const { navigate, navParams, editableMatchCards, joinMatch, pushToast, wallet, joinedMatchIds } = useAppStore();
+  useNow(30000); // re-render every 30s so match status stays live
   const gameSlug = navParams?.gameSlug;
   const mode = navParams?.mode;
   const [tab, setTab] = useState<TabFilter>("all");
@@ -43,7 +46,7 @@ export function GameMatchesView() {
 
   const filtered = useMemo(() => {
     if (tab === "all") return matches;
-    return matches.filter((m) => m.status === tab);
+    return matches.filter((m) => getLiveMatchStatus(m) === tab);
   }, [matches, tab]);
 
   const handleJoin = (match: GameMatch) => {
@@ -88,11 +91,11 @@ export function GameMatchesView() {
     );
   }
 
-  // Stats for the mode
+  // Stats for the mode (use live status, not static)
   const totalPrize = matches.reduce((s, m) => s + m.prizePool, 0);
   const totalSlots = matches.reduce((s, m) => s + m.slotsTotal, 0);
   const filledSlots = matches.reduce((s, m) => s + m.slotsFilled, 0);
-  const liveCount = matches.filter((m) => m.status === "ongoing").length;
+  const liveCount = matches.filter((m) => getLiveMatchStatus(m) === "ongoing").length;
   const perKillRate = matches.find((m) => m.perKill > 0)?.perKill || 0;
 
   return (
@@ -193,8 +196,8 @@ export function GameMatchesView() {
       <div className="flex gap-2">
         {([
           { key: "all" as const, label: `All (${matches.length})` },
-          { key: "ongoing" as const, label: `Live (${matches.filter((m) => m.status === "ongoing").length})` },
-          { key: "upcoming" as const, label: `Upcoming (${matches.filter((m) => m.status === "upcoming").length})` },
+          { key: "ongoing" as const, label: `Live (${matches.filter((m) => getLiveMatchStatus(m) === "ongoing").length})` },
+          { key: "upcoming" as const, label: `Upcoming (${matches.filter((m) => getLiveMatchStatus(m) === "upcoming").length})` },
         ]).map((t) => (
           <button
             key={t.key}
@@ -256,7 +259,7 @@ function MatchRow({
   const schedule = new Date(match.startTime);
   const dateStr = schedule.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
   const timeStr = schedule.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
-  const isOngoing = match.status === "ongoing";
+  const isOngoing = getLiveMatchStatus(match) === "ongoing";
 
   return (
     <motion.div

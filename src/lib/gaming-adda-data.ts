@@ -119,8 +119,10 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
     bannerText: "FREE FIRE MAX",
     totalMatches: 6,
     matches: [
-      makeMatch("ff-1", 5028, "Solo", "Bermuda", 2, 250, 2, 3, 20, inMinutes(15), "ongoing"),
-      makeMatch("ff-2", 5030, "Solo", "Purgatory", 2, 250, 2, 5, 20, inMinutes(3), "upcoming"),
+      // Starts 5 min ago → LIVE now (within 30-min match window)
+      makeMatch("ff-1", 5028, "Solo", "Bermuda", 2, 250, 2, 3, 20, inMinutes(-5), "ongoing"),
+      // Starts in 1 min → will auto-transition to LIVE in ~60 seconds
+      makeMatch("ff-2", 5030, "Solo", "Purgatory", 2, 250, 2, 5, 20, inMinutes(1), "upcoming"),
       makeMatch("ff-3", 5031, "Duo", "Kalahari", 5, 500, 2, 8, 24, inHours(2), "upcoming"),
       makeMatch("ff-4", 5032, "Squad", "Bermuda", 10, 1000, 2, 12, 24, inHours(3), "upcoming"),
       makeMatch("ff-5", 5033, "CS 1V1", "Bermuda", 5, 125, 0, 1, 2, inMinutes(30), "upcoming"),
@@ -176,10 +178,33 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
 // HELPERS — room credentials + match timing
 // ============================================================
 
+/** Match duration in milliseconds (30 minutes) */
+export const MATCH_DURATION_MS = 30 * 60 * 1000;
+
+/**
+ * Compute the LIVE status of a match based on current time vs startTime.
+ * This replaces the static `match.status` field for all display logic.
+ *
+ *   now < startTime                        → "upcoming"
+ *   startTime ≤ now < startTime + 30 min   → "ongoing" (LIVE)
+ *   now ≥ startTime + 30 min               → "completed"
+ *
+ * This ensures matches auto-transition to LIVE in real-time without
+ * needing admin intervention or page refresh.
+ */
+export function getLiveMatchStatus(match: GameMatch): "upcoming" | "ongoing" | "completed" {
+  const now = Date.now();
+  const startMs = new Date(match.startTime).getTime();
+  if (now < startMs) return "upcoming";
+  if (now < startMs + MATCH_DURATION_MS) return "ongoing";
+  return "completed";
+}
+
 /** Check if room credentials should be visible (5 min before start time) */
 export function shouldShowRoomCredentials(match: GameMatch): boolean {
-  if (match.status === "ongoing") return true;
-  if (match.status === "upcoming") {
+  const liveStatus = getLiveMatchStatus(match);
+  if (liveStatus === "ongoing") return true;
+  if (liveStatus === "upcoming") {
     const startMs = new Date(match.startTime).getTime();
     const fiveMinBefore = startMs - 5 * 60 * 1000;
     return Date.now() >= fiveMinBefore;
