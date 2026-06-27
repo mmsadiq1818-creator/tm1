@@ -49,9 +49,12 @@ import {
   ReferenceLine,
 } from "recharts";
 import { useAppStore } from "@/lib/store";
+import { getLiveTournamentStatus } from "@/lib/gaming-adda-data";
+import { useNow } from "@/lib/useNow";
+import { JoinedUsersList } from "@/components/game/JoinedUsersList";
 import { Header } from "./AddMoneyView";
 import { formatCurrency, formatCurrencyCompact, relativeTime, bannerTypeMeta, cn } from "@/lib/utils";
-import type { BannerType, TargetScreen } from "@/lib/types";
+import type { BannerType, TargetScreen, GameMatch } from "@/lib/types";
 import { ResultsDeclarationModal } from "@/components/tournament/ResultsDeclarationModal";
 
 type AdminTab = "dashboard" | "banners" | "tournaments" | "users" | "withdrawals" | "wallets" | "kills" | "kyc";
@@ -498,7 +501,8 @@ function BannersTab() {
 // TOURNAMENTS TAB
 // ============================================================
 function TournamentsTab() {
-  const { tournaments, navigate, cancelTournament, pushToast, createTournament, games } = useAppStore();
+  const { tournaments, navigate, cancelTournament, pushToast, createTournament, games, editableMatchCards, user } = useAppStore();
+  useNow(15000); // re-render every 15s for real-time slot updates
   const [showCreate, setShowCreate] = useState(false);
   const [declareTournamentId, setDeclareTournamentId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "registration_open" | "live" | "completed" | "cancelled">("all");
@@ -711,6 +715,26 @@ function TournamentsTab() {
                     {t.type.replace(/_/g, " ")} · {t.winnerCount} winners
                   </span>
                 </div>
+
+                {/* Joined users list — find the corresponding match */}
+                {(() => {
+                  let matchMatch: GameMatch | null = null;
+                  for (const card of editableMatchCards) {
+                    const found = card.matches.find((m) => m.title === t.name || m.id === `tour-${t.id}`);
+                    if (found) { matchMatch = found; break; }
+                  }
+                  if (!matchMatch || !matchMatch.joinedUsers || matchMatch.joinedUsers.length === 0) return null;
+                  return (
+                    <div className="border-t border-token px-3 py-2">
+                      <JoinedUsersList
+                        users={matchMatch.joinedUsers}
+                        maxSlots={matchMatch.slotsTotal}
+                        currentUserId={user?.id}
+                        variant="compact"
+                      />
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}

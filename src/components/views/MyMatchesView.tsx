@@ -21,13 +21,14 @@ import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { RoomCredentials } from "@/components/game/RoomCredentials";
 import { MatchLeaderboard } from "@/components/game/MatchLeaderboard";
 import { SubmitKillsButton } from "@/components/game/SubmitKillsButton";
+import { JoinedUsersList } from "@/components/game/JoinedUsersList";
 import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
 import { useNow } from "@/lib/useNow";
 
 type TabFilter = "all" | "ongoing" | "upcoming";
 
 export function MyMatchesView() {
-  const { navigate, joinedMatchIds, leaveMatch, pushToast, editableMatchCards } = useAppStore();
+  const { navigate, joinedMatchIds, leaveMatch, pushToast, editableMatchCards, user } = useAppStore();
   useNow(30000); // re-render every 30s so match status stays live
   const [tab, setTab] = useState<TabFilter>("all");
 
@@ -136,6 +137,7 @@ export function MyMatchesView() {
               delay={idx * 0.05}
               onLeave={() => handleLeave(match, card)}
               navigate={navigate}
+              currentUserId={user?.id}
             />
           ))}
         </div>
@@ -200,12 +202,14 @@ function MyMatchCard({
   delay,
   onLeave,
   navigate,
+  currentUserId,
 }: {
   match: GameMatch;
   card: GameMatchCard;
   delay: number;
   onLeave: () => void;
   navigate: (view: any, params?: any) => void;
+  currentUserId?: string;
 }) {
   const fillPercent = (match.slotsFilled / match.slotsTotal) * 100;
   const schedule = new Date(match.startTime);
@@ -307,6 +311,16 @@ function MyMatchCard({
 
         {/* Room credentials — shown for ongoing or 5min before start */}
         <RoomCredentials match={match} />
+
+        {/* Joined users list */}
+        {match.joinedUsers && match.joinedUsers.length > 0 && (
+          <JoinedUsersList
+            users={match.joinedUsers}
+            maxSlots={match.slotsTotal}
+            currentUserId={currentUserId}
+            variant="full"
+          />
+        )}
 
         {/* Per-kill leaderboard — shown for ongoing/completed matches with perKill > 0 */}
         {match.leaderboard && match.leaderboard.length > 0 && (

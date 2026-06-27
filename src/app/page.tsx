@@ -40,7 +40,7 @@ import { AdminMatchPricingView } from "@/components/views/AdminMatchPricingView"
 import { RulesView, KycView, SupportView } from "@/components/views/EssentialViews";
 
 export default function Page() {
-  const { currentView, isAuthenticated, joinedMatchIds, pushToast, pushNotification } = useAppStore();
+  const { currentView, isAuthenticated, joinedMatchIds, pushToast, pushNotification, simulateMatchSlotJoin } = useAppStore();
   const remindedMatchIds = useRef<Set<string>>(new Set());
 
   // Scroll to top on view change
@@ -88,6 +88,19 @@ export default function Page() {
     const interval = setInterval(checkReminders, 30000);
     return () => clearInterval(interval);
   }, [isAuthenticated, joinedMatchIds, pushToast, pushNotification]);
+
+  // Real-time simulated slot updates — other users join matches every 10-20s
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const simulateJoins = () => {
+      // 60% chance of a slot update happening each interval
+      if (Math.random() < 0.6) {
+        simulateMatchSlotJoin();
+      }
+    };
+    const interval = setInterval(simulateJoins, 10000 + Math.random() * 10000);
+    return () => clearInterval(interval);
+  }, [isAuthenticated, simulateMatchSlotJoin]);
 
   // Splash view (full-screen, no chrome)
   if (currentView === "splash") {

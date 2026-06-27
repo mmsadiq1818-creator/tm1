@@ -408,6 +408,8 @@ export interface GameMatch {
   slotsTotal: number;
   startTime: string;
   status: "ongoing" | "upcoming" | "completed";
+  /** List of users who joined this match */
+  joinedUsers?: { id: string; name: string; avatar?: string; joinedAt: string }[];
   /** Room credentials — generated 5 min before start */
   roomId?: string;
   roomPassword?: string;

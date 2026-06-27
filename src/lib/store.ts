@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { persist, createJSONStorage } from "zustand/middleware";
 import type {
   Banner,
   NotificationItem,
@@ -50,7 +51,7 @@ import {
   DAILY_CHALLENGES,
 } from "./mock-data";
 import { genId, genReference } from "./utils";
-import { findMatchById, GAMING_ADDA_CARDS } from "./gaming-adda-data";
+import { findMatchById, GAMING_ADDA_CARDS, getLiveMatchStatus } from "./gaming-adda-data";
 
 interface Toast {
   id: string;
@@ -170,6 +171,8 @@ interface AppState {
   lastSlotUpdate: { tournamentId: string; current: number; max: number; timestamp: number } | null;
   recordSlotUpdate: (tournamentId: string, current: number, max: number) => void;
   simulateSlotJoin: () => void;
+  /** Simulate other users joining matches in real-time (slot updates) */
+  simulateMatchSlotJoin: () => void;
 
   // ============ GAMING ADDA MATCHES ============
   joinedMatchIds: string[];
@@ -203,7 +206,9 @@ interface AppState {
   deleteMatch: (matchId: string) => void;
 }
 
-export const useAppStore = create<AppState>((set, get) => ({
+export const useAppStore = create<AppState>()(
+  persist(
+    (set, get) => ({
   // ============ AUTH ============
   user: null,
   isAuthenticated: false,
@@ -1558,14 +1563,81 @@ export const useAppStore = create<AppState>((set, get) => ({
       },
     });
   },
+  simulateMatchSlotJoin: () => {
+    const state = get();
+    // Pick a random upcoming match with available slots
+    const candidates: { cardId: string; matchId: string }[] = [];
+    state.editableMatchCards.forEach((card) => {
+      card.matches.forEach((m) => {
+        const liveStatus = getLiveMatchStatus(m);
+        if (liveStatus === "upcoming" && m.slotsFilled < m.slotsTotal) {
+          candidates.push({ cardId: card.id, matchId: m.id });
+        }
+      });
+    });
+    if (candidates.length === 0) return;
+    const target = candidates[Math.floor(Math.random() * candidates.length)];
+
+    // Generate a random fake user name
+    const prefixes = ["Phoenix", "Ghost", "Venom", "Shadow", "Dragon", "Noob", "Ace", "Iron", "Crimson", "Night", "Thunder", "Frost", "Mystic", "Silver", "Blaze", "Storm", "Rapid", "Toxic", "Savage", "Elite"];
+    const suffixes = ["AK", "Sniper", "X", "Queen", "Slayer", "Master", "Pilot", "Wolf", "Arrow", "Owl", "Bolt", "Blade", "Rider", "Fox", "Runner", "Strike", "Fury", "King", "Legend", "Pro"];
+    const fakeName = prefixes[Math.floor(Math.random() * prefixes.length)] + suffixes[Math.floor(Math.random() * suffixes.length)] + Math.floor(Math.random() * 99);
+    const fakeId = `bot-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const fakeAvatar = fakeName.charAt(0);
+
+    set((s) => ({
+      editableMatchCards: s.editableMatchCards.map((card) =>
+        card.id === target.cardId
+          ? {
+              ...card,
+              matches: card.matches.map((m) => {
+                if (m.id !== target.matchId) return m;
+                const existing = m.joinedUsers || [];
+                return {
+                  ...m,
+                  slotsFilled: Math.min(m.slotsFilled + 1, m.slotsTotal),
+                  joinedUsers: [...existing, { id: fakeId, name: fakeName, avatar: fakeAvatar, joinedAt: new Date().toISOString() }],
+                };
+              }),
+            }
+          : card,
+      ),
+      lastSlotUpdate: {
+        tournamentId: target.matchId,
+        current: (state.editableMatchCards.find((c) => c.id === target.cardId)?.matches.find((m) => m.id === target.matchId)?.slotsFilled || 0) + 1,
+        max: state.editableMatchCards.find((c) => c.id === target.cardId)?.matches.find((m) => m.id === target.matchId)?.slotsTotal || 0,
+        timestamp: Date.now(),
+      },
+    }));
+  },
 
   // ============ GAMING ADDA MATCHES ============
   joinedMatchIds: [],
   joinMatch: (matchId) => {
-    set((state) => ({
-      joinedMatchIds: state.joinedMatchIds.includes(matchId)
-        ? state.joinedMatchIds
-        : [...state.joinedMatchIds, matchId],
+    const state = get();
+    if (state.joinedMatchIds.includes(matchId)) return;
+    const user = state.user;
+    const userName = user?.name || "You";
+    const userAvatar = state.profileCustomization?.avatarEmoji || user?.name?.charAt(0) || "U";
+    const now = new Date().toISOString();
+
+    set((s) => ({
+      joinedMatchIds: [...s.joinedMatchIds, matchId],
+      // Add user to match's joinedUsers list + increment slotsFilled
+      editableMatchCards: s.editableMatchCards.map((card) => ({
+        ...card,
+        matches: card.matches.map((m) => {
+          if (m.id !== matchId) return m;
+          const existing = m.joinedUsers || [];
+          // Don't add duplicate
+          if (existing.some((u) => u.id === (user?.id || "u1"))) return m;
+          return {
+            ...m,
+            slotsFilled: Math.min(m.slotsFilled + 1, m.slotsTotal),
+            joinedUsers: [...existing, { id: user?.id || "u1", name: userName, avatar: userAvatar, joinedAt: now }],
+          };
+        }),
+      })),
     }));
     // Update daily challenges: join_matches + spend (entry fee)
     get().updateChallengeProgress("join_matches", 1);
@@ -1575,10 +1647,27 @@ export const useAppStore = create<AppState>((set, get) => ({
       get().updateChallengeProgress("spend", match.match.entryFee);
     }
   },
-  leaveMatch: (matchId) =>
-    set((state) => ({
-      joinedMatchIds: state.joinedMatchIds.filter((id) => id !== matchId),
-    })),
+  leaveMatch: (matchId) => {
+    const state = get();
+    const userId = state.user?.id || "u1";
+    set((s) => ({
+      joinedMatchIds: s.joinedMatchIds.filter((id) => id !== matchId),
+      // Remove user from match's joinedUsers list + decrement slotsFilled
+      editableMatchCards: s.editableMatchCards.map((card) => ({
+        ...card,
+        matches: card.matches.map((m) => {
+          if (m.id !== matchId) return m;
+          const existing = m.joinedUsers || [];
+          const wasJoined = existing.some((u) => u.id === userId);
+          return {
+            ...m,
+            slotsFilled: Math.max(0, m.slotsFilled - (wasJoined ? 1 : 0)),
+            joinedUsers: existing.filter((u) => u.id !== userId),
+          };
+        }),
+      })),
+    }));
+  },
 
   // ============ ACHIEVEMENTS ============
   achievements: ACHIEVEMENTS,
@@ -1852,4 +1941,67 @@ export const useAppStore = create<AppState>((set, get) => ({
       joinedMatchIds: state.joinedMatchIds.filter((id) => id !== matchId),
     });
   },
-}));
+    }),
+    {
+      name: "tournamenthub-store",
+      version: 5,
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        editableMatchCards: state.editableMatchCards,
+        tournaments: state.tournaments,
+        wallet: state.wallet,
+        transactions: state.transactions,
+        joinedMatchIds: state.joinedMatchIds,
+        joinedTournamentIds: state.joinedTournamentIds,
+        killSubmissions: state.killSubmissions,
+        adminUsers: state.adminUsers,
+        adminWithdrawals: state.adminWithdrawals,
+        adminMetrics: state.adminMetrics,
+        auditLogs: state.auditLogs,
+        notifications: state.notifications,
+        user: state.user,
+        profileCustomization: state.profileCustomization,
+        dailyChallenges: state.dailyChallenges,
+        achievements: state.achievements,
+      }),
+      merge: (persistedState, currentState) => {
+        const persisted = persistedState as Partial<AppState> | undefined;
+        if (!persisted) return currentState;
+        const freshCards = JSON.parse(JSON.stringify(GAMING_ADDA_CARDS)) as typeof GAMING_ADDA_CARDS;
+        if (persisted.editableMatchCards) {
+          persisted.editableMatchCards = persisted.editableMatchCards.map((card, idx) => {
+            const freshCard = freshCards[idx];
+            if (!freshCard) return card;
+            // Build a map of persisted match data (joinedUsers, slotsFilled) by match ID
+            const persistedMatchData = new Map<string, { joinedUsers?: any[]; slotsFilled?: number }>();
+            card.matches.forEach((m) => {
+              persistedMatchData.set(m.id, { joinedUsers: m.joinedUsers, slotsFilled: m.slotsFilled });
+            });
+            // Refresh mock matches with fresh start times, but preserve joinedUsers + slotsFilled
+            const refreshedMockMatches = freshCard.matches.map((fm) => {
+              const persisted = persistedMatchData.get(fm.id);
+              if (persisted) {
+                return {
+                  ...fm,
+                  slotsFilled: persisted.slotsFilled ?? fm.slotsFilled,
+                  joinedUsers: persisted.joinedUsers ?? fm.joinedUsers,
+                };
+              }
+              return fm;
+            });
+            // Keep admin-added matches
+            const adminMatches = card.matches.filter(
+              (m) => m.id.startsWith("admin-") || m.id.startsWith("tour-"),
+            );
+            return {
+              ...card,
+              matches: [...refreshedMockMatches, ...adminMatches],
+              totalMatches: refreshedMockMatches.length + adminMatches.length,
+            };
+          });
+        }
+        return { ...currentState, ...persisted };
+      },
+    },
+  ),
+);

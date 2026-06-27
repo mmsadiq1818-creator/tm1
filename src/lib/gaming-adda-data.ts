@@ -200,6 +200,25 @@ export function getLiveMatchStatus(match: GameMatch): "upcoming" | "ongoing" | "
   return "completed";
 }
 
+/**
+ * Compute the LIVE status of a TOURNAMENT based on current time vs startTime.
+ *   cancelled/draft → keep static status
+ *   now < startTime → "registration_open"
+ *   startTime ≤ now < startTime + 3h → "live"
+ *   now ≥ startTime + 3h → "completed"
+ */
+export function getLiveTournamentStatus(t: { status: string; startTime: string }): string {
+  if (t.status === "cancelled") return "cancelled";
+  if (t.status === "draft") return "draft";
+  if (t.status === "completed") return "completed";
+  const now = Date.now();
+  const startMs = new Date(t.startTime).getTime();
+  const TOURNAMENT_DURATION = 3 * 60 * 60 * 1000;
+  if (now < startMs) return "registration_open";
+  if (now < startMs + TOURNAMENT_DURATION) return "live";
+  return "completed";
+}
+
 /** Check if room credentials should be visible (5 min before start time) */
 export function shouldShowRoomCredentials(match: GameMatch): boolean {
   const liveStatus = getLiveMatchStatus(match);

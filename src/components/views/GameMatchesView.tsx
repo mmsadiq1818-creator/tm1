@@ -17,6 +17,7 @@ import { useAppStore } from "@/lib/store";
 import { cn, formatCurrencyCompact } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { SubmitKillsButton } from "@/components/game/SubmitKillsButton";
+import { JoinedUsersList } from "@/components/game/JoinedUsersList";
 import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
 import { useNow } from "@/lib/useNow";
 
@@ -28,7 +29,7 @@ import { useNow } from "@/lib/useNow";
 type TabFilter = "all" | "ongoing" | "upcoming";
 
 export function GameMatchesView() {
-  const { navigate, navParams, editableMatchCards, joinMatch, pushToast, wallet, joinedMatchIds } = useAppStore();
+  const { navigate, navParams, editableMatchCards, joinMatch, pushToast, wallet, joinedMatchIds, user } = useAppStore();
   useNow(30000); // re-render every 30s so match status stays live
   const gameSlug = navParams?.gameSlug;
   const mode = navParams?.mode;
@@ -242,6 +243,7 @@ export function GameMatchesView() {
               card={card}
               delay={idx * 0.05}
               isJoined={joinedMatchIds.includes(match.id)}
+              currentUserId={user?.id}
               onJoin={() => handleJoin(match)}
             />
           ))}
@@ -259,12 +261,14 @@ function MatchRow({
   card,
   delay,
   isJoined,
+  currentUserId,
   onJoin,
 }: {
   match: GameMatch;
   card: GameMatchCard;
   delay: number;
   isJoined: boolean;
+  currentUserId?: string;
   onJoin: () => void;
 }) {
   const fillPercent = (match.slotsFilled / match.slotsTotal) * 100;
@@ -393,6 +397,16 @@ function MatchRow({
 
         {/* Submit Kills button — only for joined users on ongoing/completed matches with perKill > 0 */}
         <SubmitKillsButton match={match} card={card} variant="compact" />
+
+        {/* Joined users list */}
+        {match.joinedUsers && match.joinedUsers.length > 0 && (
+          <JoinedUsersList
+            users={match.joinedUsers}
+            maxSlots={match.slotsTotal}
+            currentUserId={currentUserId}
+            variant="compact"
+          />
+        )}
       </div>
     </motion.div>
   );
