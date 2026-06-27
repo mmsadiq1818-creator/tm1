@@ -21,11 +21,14 @@ import {
 import { useAppStore } from "@/lib/store";
 import { cn, formatCurrency } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
+import { JoinedUsersList } from "@/components/game/JoinedUsersList";
+import { useNow } from "@/lib/useNow";
 
 const MODE_OPTIONS = ["Solo", "Duo", "Squad", "CS 1V1", "CS 2V2", "Lone Wolf", "1V1", "4P"];
 
 export function AdminMatchPricingView() {
-  const { editableMatchCards, updateMatchPricing, updateRoomCredentials, createNewMatch, deleteMatch, navigate, pushToast } = useAppStore();
+  const { editableMatchCards, updateMatchPricing, updateRoomCredentials, createNewMatch, deleteMatch, navigate, pushToast, user } = useAppStore();
+  useNow(15000); // re-render every 15s for real-time slot updates
   const [creatingForCard, setCreatingForCard] = useState<string | null>(null);
 
   const handleSave = (matchId: string, entryFee: number, perKill: number, prizePool: number, matchTitle: string) => {
@@ -108,6 +111,7 @@ export function AdminMatchPricingView() {
             onCreateClick={() => setCreatingForCard(creatingForCard === card.id ? null : card.id)}
             isCreating={creatingForCard === card.id}
             onCreate={(data) => handleCreate(card.id, data)}
+            currentUserId={user?.id}
           />
         </div>
       ))}
@@ -135,6 +139,7 @@ function GamePricingSection({
   onCreateClick,
   isCreating,
   onCreate,
+  currentUserId,
 }: {
   card: GameMatchCard;
   cardIdx: number;
@@ -144,6 +149,7 @@ function GamePricingSection({
   onCreateClick: () => void;
   isCreating: boolean;
   onCreate: (data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string; prizePool?: number; roomId?: string; roomPassword?: string; matchName?: string }) => void;
+  currentUserId?: string;
 }) {
   return (
     <motion.div
@@ -187,6 +193,7 @@ function GamePricingSection({
             onSave={onSave}
             onSaveRoom={onSaveRoom}
             onDelete={onDelete}
+            currentUserId={currentUserId}
           />
         ))}
         {card.matches.length === 0 && (
@@ -206,12 +213,14 @@ function MatchPricingRow({
   onSave,
   onSaveRoom,
   onDelete,
+  currentUserId,
 }: {
   match: GameMatch;
   cardColor: string;
   onSave: (matchId: string, entryFee: number, perKill: number, prizePool: number, matchTitle: string) => void;
   onSaveRoom: (matchId: string, roomId: string, roomPassword: string, matchTitle: string) => void;
   onDelete: (matchId: string, matchTitle: string) => void;
+  currentUserId?: string;
 }) {
   const [entryFee, setEntryFee] = useState(match.entryFee.toString());
   const [perKill, setPerKill] = useState(match.perKill.toString());
@@ -464,6 +473,18 @@ function MatchPricingRow({
           </div>
         )}
       </div>
+
+      {/* Joined users list — shows who joined this match */}
+      {match.joinedUsers && match.joinedUsers.length > 0 && (
+        <div className="mt-2">
+          <JoinedUsersList
+            users={match.joinedUsers}
+            maxSlots={match.slotsTotal}
+            currentUserId={currentUserId}
+            variant="compact"
+          />
+        </div>
+      )}
     </div>
   );
 }
