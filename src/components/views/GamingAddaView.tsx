@@ -14,14 +14,16 @@ import {
   Gamepad2,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { GAMING_ADDA_CARDS } from "@/lib/gaming-adda-data";
+import { GAMING_ADDA_CARDS, getLiveMatchStatus } from "@/lib/gaming-adda-data";
 import { cn, formatCurrency } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
+import { useNow } from "@/lib/useNow";
 
 type TabFilter = "all" | "ongoing" | "upcoming";
 
 export function GamingAddaView() {
   const { navigate, pushToast, wallet, joinMatch, joinedMatchIds, editableMatchCards } = useAppStore();
+  useNow(30000); // re-render every 30s so match status stays live
   const cards = editableMatchCards;
   const [tab, setTab] = useState<TabFilter>("all");
 
@@ -87,6 +89,7 @@ export function GamingAddaView() {
             card={card}
             tab={tab}
             cardIndex={cardIdx}
+            joinedMatchIds={joinedMatchIds}
             onJoin={(match) => handleJoin(match, card)}
           />
         ))}
@@ -102,17 +105,30 @@ function GameCard({
   card,
   tab,
   cardIndex,
+  joinedMatchIds,
   onJoin,
 }: {
   card: GameMatchCard;
   tab: TabFilter;
   cardIndex: number;
+  joinedMatchIds: string[];
   onJoin: (match: GameMatch) => void;
 }) {
+  // Compute live status + apply visibility filter:
+  //   - LIVE (ongoing) matches are ONLY visible to users who joined them
+  //   - Upcoming + completed matches are visible to everyone
+  const visibleMatches = card.matches.filter((m) => {
+    const liveStatus = getLiveMatchStatus(m);
+    if (liveStatus === "ongoing" && !joinedMatchIds.includes(m.id)) {
+      return false; // hide LIVE match from non-joined users
+    }
+    return true;
+  });
+
   const filteredMatches =
     tab === "all"
-      ? card.matches
-      : card.matches.filter((m) => m.status === tab);
+      ? visibleMatches
+      : visibleMatches.filter((m) => getLiveMatchStatus(m) === tab);
 
   return (
     <motion.div
@@ -149,6 +165,11 @@ function GameCard({
             <h2 className="text-lg font-bold text-text-1">{card.gameName}</h2>
             <p className="text-[11px] text-text-3">
               {filteredMatches.length} match{filteredMatches.length !== 1 ? "es" : ""} available
+              {visibleMatches.filter((m) => getLiveMatchStatus(m) === "ongoing").length > 0 && (
+                <span className="ml-1 text-red-400">
+                  · {visibleMatches.filter((m) => getLiveMatchStatus(m) === "ongoing").length} live
+                </span>
+              )}
             </p>
           </div>
           {/* Prize icon */}
@@ -174,6 +195,7 @@ function GameCard({
               key={match.id}
               match={match}
               card={card}
+              joinedMatchIds={joinedMatchIds}
               onJoin={() => onJoin(match)}
               delay={idx * 0.05}
             />
@@ -190,21 +212,23 @@ function GameCard({
 function MatchRow({
   match,
   card,
+  joinedMatchIds,
   onJoin,
   delay,
 }: {
   match: GameMatch;
   card: GameMatchCard;
+  joinedMatchIds: string[];
   onJoin: () => void;
   delay: number;
 }) {
-  const { joinedMatchIds } = useAppStore();
   const isJoined = joinedMatchIds.includes(match.id);
   const fillPercent = (match.slotsFilled / match.slotsTotal) * 100;
   const schedule = new Date(match.startTime);
   const dateStr = schedule.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
   const timeStr = schedule.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
-  const isOngoing = match.status === "ongoing";
+  // Use COMPUTED live status (auto-transitions upcoming → ongoing → completed based on time)
+  const isOngoing = getLiveMatchStatus(match) === "ongoing";
 
   return (
     <motion.div

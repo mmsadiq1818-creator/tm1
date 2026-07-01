@@ -25,7 +25,7 @@ import { JoinedUsersList } from "@/components/game/JoinedUsersList";
 import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
 import { useNow } from "@/lib/useNow";
 
-type TabFilter = "all" | "ongoing" | "upcoming";
+type TabFilter = "all" | "ongoing" | "upcoming" | "completed";
 
 export function MyMatchesView() {
   const { navigate, joinedMatchIds, leaveMatch, pushToast, editableMatchCards, user } = useAppStore();
@@ -80,7 +80,7 @@ export function MyMatchesView() {
       {/* Tab filter */}
       {joinedMatches.length > 0 && (
         <div className="flex gap-2">
-          {(["all", "ongoing", "upcoming"] as TabFilter[]).map((t) => {
+          {(["all", "ongoing", "upcoming", "completed"] as TabFilter[]).map((t) => {
             const count =
               t === "all"
                 ? joinedMatches.length
