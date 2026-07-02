@@ -90,6 +90,7 @@ export type TransactionType =
   | "withdrawal"
   | "entry_fee"
   | "prize"
+  | "kill_reward"
   | "refund"
   | "bonus"
   | "referral"

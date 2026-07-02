@@ -8,6 +8,7 @@ import {
   RefreshCw,
   UserPlus,
   AlertCircle,
+  Crosshair,
 } from "lucide-react";
 import type { Transaction } from "@/lib/types";
 import { formatCurrency, relativeTime, walletTypeMeta } from "@/lib/utils";
@@ -17,6 +18,7 @@ const TYPE_ICON: Record<string, React.ComponentType<{ className?: string; style?
   withdrawal: ArrowUpRight,
   entry_fee: ArrowUpRight,
   prize: Trophy,
+  kill_reward: Crosshair,
   refund: RefreshCw,
   bonus: Gift,
   referral: UserPlus,
@@ -29,6 +31,7 @@ const TYPE_COLOR: Record<string, string> = {
   withdrawal: "#EF4444",
   entry_fee: "#EF4444",
   prize: "#F59E0B",
+  kill_reward: "#3B82F6",
   refund: "#10B981",
   bonus: "#3B82F6",
   referral: "#7C3AED",
@@ -41,6 +44,7 @@ const TYPE_LABEL: Record<string, string> = {
   withdrawal: "Withdrawal",
   entry_fee: "Entry Fee",
   prize: "Prize Won",
+  kill_reward: "Kill Reward",
   refund: "Refund",
   bonus: "Bonus",
   referral: "Referral",

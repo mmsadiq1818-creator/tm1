@@ -7,6 +7,7 @@ import type {
   NotificationItem,
   Tournament,
   Transaction,
+  TransactionType,
   User,
   Wallet,
   WalletType,
@@ -139,6 +140,8 @@ interface AppState {
     action: "credit" | "debit";
     amount: number;
     note?: string;
+    /** Override the transaction type. Defaults to admin_credit/admin_debit. Use "kill_reward" for per-kill rewards so they show as "Kill Reward" in wallet history. */
+    transactionType?: TransactionType;
   }) => { success: boolean; error?: string; newBalance?: number };
   createTournament: (data: Partial<Tournament>) => void;
   cancelTournament: (tournamentId: string, reason: string) => void;
@@ -1124,7 +1127,7 @@ export const useAppStore = create<AppState>()(
     }));
   },
 
-  adminAdjustWallet: ({ userId, walletType, action, amount, note }) => {
+  adminAdjustWallet: ({ userId, walletType, action, amount, note, transactionType }) => {
     const state = get();
     const user = state.adminUsers.find((u) => u.id === userId);
     if (!user) return { success: false, error: "User not found" };
@@ -1154,11 +1157,15 @@ export const useAppStore = create<AppState>()(
     const now = new Date().toISOString();
     const adminName = "Super Admin";
 
+    // Use the override transaction type if provided (e.g. "kill_reward"), otherwise default to admin_credit/admin_debit
+    const txType: TransactionType = transactionType
+      || (action === "credit" ? "admin_credit" : "admin_debit");
+
     const newTx: Transaction = {
       id: txId,
       userId,
       walletId: `w-${userId}-${walletType}`,
-      type: action === "credit" ? "admin_credit" : "admin_debit",
+      type: txType,
       walletType,
       amount: action === "credit" ? amount : -amount,
       balanceBefore: currentBalance,
@@ -1438,15 +1445,16 @@ export const useAppStore = create<AppState>()(
       walletType: "winning",
       action: "credit",
       amount: sub.rewardAmount,
-      note: `Per-kill reward — ${sub.matchTitle} (${sub.kills} kills × ₹${sub.perKillRate})`,
+      note: `Kill reward — ${sub.matchTitle} (${sub.kills} kills × ₹${sub.perKillRate})`,
+      transactionType: "kill_reward",
     });
     if (!credit.success) {
       return { success: false, error: credit.error };
     }
 
-    // Find the linked transaction (most recent for this user)
+    // Find the linked transaction (most recent kill_reward for this user)
     const linkedTx = get().transactions.find(
-      (t) => t.userId === sub.userId && t.type === "admin_credit" && t.amount === sub.rewardAmount,
+      (t) => t.userId === sub.userId && t.type === "kill_reward" && t.amount === sub.rewardAmount,
     );
 
     set((s) => ({
@@ -1522,12 +1530,13 @@ export const useAppStore = create<AppState>()(
       walletType: "winning",
       action: "credit",
       amount: overrideAmount,
-      note: `Per-kill reward (admin override) — ${sub.matchTitle} (${kills ?? sub.kills} kills, ₹${overrideAmount} total)`,
+      note: `Kill reward (admin override) — ${sub.matchTitle} (${kills ?? sub.kills} kills, ₹${overrideAmount} total)`,
+      transactionType: "kill_reward",
     });
     if (!credit.success) return { success: false, error: credit.error };
 
     const linkedTx = get().transactions.find(
-      (t) => t.userId === sub.userId && t.type === "admin_credit" && t.amount === overrideAmount,
+      (t) => t.userId === sub.userId && t.type === "kill_reward" && t.amount === overrideAmount,
     );
 
     set((s) => ({
@@ -1572,12 +1581,13 @@ export const useAppStore = create<AppState>()(
       walletType: "winning",
       action: "credit",
       amount: rewardAmount,
-      note: `Per-kill reward (admin-entered) — ${match.title} (${kills} kills × ₹${perKillRate})`,
+      note: `Kill reward (admin-entered) — ${match.title} (${kills} kills × ₹${perKillRate})`,
+      transactionType: "kill_reward",
     });
     if (!credit.success) return { success: false, error: credit.error };
 
     const linkedTx = get().transactions.find(
-      (t) => t.userId === userId && t.type === "admin_credit" && t.amount === rewardAmount,
+      (t) => t.userId === userId && t.type === "kill_reward" && t.amount === rewardAmount,
     );
 
     // Record a new submission entry so it shows up in the audit trail
@@ -2290,7 +2300,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "tournamenthub-store",
-      version: 11,
+      version: 12,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         editableMatchCards: state.editableMatchCards,

@@ -22,6 +22,7 @@ const TYPE_FILTERS: { key: TransactionType | "all"; label: string }[] = [
   { key: "deposit", label: "Deposits" },
   { key: "withdrawal", label: "Withdrawals" },
   { key: "entry_fee", label: "Entry Fees" },
+  { key: "kill_reward", label: "Kill Rewards" },
   { key: "prize", label: "Prizes" },
   { key: "bonus", label: "Bonus" },
   { key: "referral", label: "Referrals" },
@@ -62,7 +63,7 @@ export function WalletView() {
           onAction={() => navigate("wallet-withdraw")}
           actionLabel="Withdraw"
           showAction
-          subtitle="From prize wins · Withdrawable after KYC"
+          subtitle="From kill rewards & prizes · Withdrawable after KYC"
         />
       </div>
 
