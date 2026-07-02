@@ -193,7 +193,7 @@ interface AppState {
 
   // ============ GAMING ADDA MATCHES ============
   joinedMatchIds: string[];
-  joinMatch: (matchId: string) => { success: boolean; error?: string; shortfall?: number; totalDeducted?: number };
+  joinMatch: (matchId: string) => { success: boolean; error?: string };
   leaveMatch: (matchId: string) => { success: boolean; error?: string };
 
   // ============ ACHIEVEMENTS ============
@@ -284,15 +284,12 @@ export const useAppStore = create<AppState>()(
 
     const totalBalance =
       state.wallet.mainBalance + state.wallet.bonusBalance;
-    // Allow joining even with insufficient balance — deduct whatever's available.
-    // Bonus-first, then main. Wallets just go to zero if total < entryFee.
+    if (totalBalance < tournament.entryFee)
+      return { success: false, error: "Insufficient balance. Add money to your wallet." };
 
     // Determine which wallet to debit (bonus first, then main)
     const bonusUsed = Math.min(tournament.entryFee, state.wallet.bonusBalance);
-    const remainingAfterBonus = tournament.entryFee - bonusUsed;
-    const mainUsed = Math.min(remainingAfterBonus, state.wallet.mainBalance);
-    const totalDeducted = bonusUsed + mainUsed;
-    const shortfall = tournament.entryFee - totalDeducted;
+    const mainUsed = tournament.entryFee - bonusUsed;
 
     const newTournaments = state.tournaments.map((t) =>
       t.id === tournamentId
@@ -1801,14 +1798,12 @@ export const useAppStore = create<AppState>()(
 
     const entryFee = match.entryFee;
     const totalBalance = state.wallet.mainBalance + state.wallet.bonusBalance;
+    if (totalBalance < entryFee)
+      return { success: false, error: "Insufficient balance. Add money to your wallet." };
 
-    // Bonus-first debit — deduct whatever's available, even if total < entryFee.
-    // The user can join even with insufficient balance; wallets just go to zero.
+    // Bonus-first debit — use bonus wallet first, then main wallet
     const bonusUsed = Math.min(entryFee, state.wallet.bonusBalance);
-    const remainingAfterBonus = entryFee - bonusUsed;
-    const mainUsed = Math.min(remainingAfterBonus, state.wallet.mainBalance);
-    const totalDeducted = bonusUsed + mainUsed;
-    const shortfall = entryFee - totalDeducted; // amount the user couldn't cover
+    const mainUsed = entryFee - bonusUsed;
 
     const user = state.user;
     const userId = user?.id || "u1";
@@ -1830,7 +1825,7 @@ export const useAppStore = create<AppState>()(
         balanceAfter: state.wallet.bonusBalance - bonusUsed,
         status: "success",
         reference: genReference("TXN"),
-        note: `Entry fee for ${card.gameName} · ${match.title} (bonus wallet)${shortfall > 0 ? ` · partial ₹${shortfall} shortfall` : ""}`,
+        note: `Entry fee for ${card.gameName} · ${match.title} (bonus wallet)`,
         createdAt: now,
       });
     }
@@ -1846,7 +1841,7 @@ export const useAppStore = create<AppState>()(
         balanceAfter: state.wallet.mainBalance - mainUsed,
         status: "success",
         reference: genReference("TXN"),
-        note: `Entry fee for ${card.gameName} · ${match.title}${shortfall > 0 ? ` · partial ₹${shortfall} shortfall` : ""}`,
+        note: `Entry fee for ${card.gameName} · ${match.title}`,
         createdAt: now,
       });
     }
@@ -1890,12 +1885,12 @@ export const useAppStore = create<AppState>()(
 
     // Update daily challenges: join_matches + spend (entry fee)
     get().updateChallengeProgress("join_matches", 1);
-    get().updateChallengeProgress("spend", totalDeducted);
+    get().updateChallengeProgress("spend", entryFee);
 
     // Check achievements (tournament_joined event)
     get().checkAndUnlockAchievements({ type: "tournament_joined", value: entryFee });
 
-    return { success: true, shortfall: shortfall > 0 ? shortfall : undefined, totalDeducted };
+    return { success: true };
   },
   leaveMatch: (matchId) => {
     const state = get();

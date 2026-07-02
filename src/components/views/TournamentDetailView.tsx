@@ -76,9 +76,10 @@ export function TournamentDetailView() {
   const isClosed = tournament.status === "registration_closed" && !isJoined;
   const isFull = tournament.currentParticipants >= tournament.maxParticipants;
   const fillPercent = (tournament.currentParticipants / tournament.maxParticipants) * 100;
+  const totalBalance = wallet.mainBalance + wallet.bonusBalance;
+  const canAfford = totalBalance >= tournament.entryFee;
   const bonusUsed = Math.min(tournament.entryFee, wallet.bonusBalance);
-  const mainUsed = Math.min(tournament.entryFee - bonusUsed, wallet.mainBalance);
-  const shortfall = Math.max(0, tournament.entryFee - bonusUsed - mainUsed);
+  const mainUsed = tournament.entryFee - bonusUsed;
 
   const handleJoin = () => {
     const result = joinTournament(tournament.id);
@@ -104,6 +105,7 @@ export function TournamentDetailView() {
     if (isCompleted) return { label: "View Results", disabled: false, color: "bg-overlay text-text-2" };
     if (isCancelled) return { label: "Tournament Cancelled", disabled: true, color: "bg-overlay text-text-3" };
     if (isClosed || isFull) return { label: "Slots Full", disabled: true, color: "bg-overlay text-text-3" };
+    if (!canAfford) return { label: "Insufficient Balance", disabled: false, color: "bg-orange-500 text-white" };
     return { label: `Join · ₹${tournament.entryFee}`, disabled: false, color: "gradient-brand text-white" };
   })();
 
@@ -307,6 +309,10 @@ export function TournamentDetailView() {
                 pushToast({ title: "🔴 LIVE", description: "Tournament is live — watching feature coming soon.", variant: "info" });
                 return;
               }
+              if (!canAfford) {
+                navigate("wallet-add");
+                return;
+              }
               setShowConfirm(true);
             }}
             className={cn(
@@ -359,25 +365,23 @@ export function TournamentDetailView() {
                     {mainUsed > 0 && (
                       <Row label="From Main Wallet" value={`- ${formatCurrency(mainUsed)}`} color="#7C3AED" />
                     )}
-                    {shortfall > 0 && (
-                      <Row label="Shortfall (joined with partial payment)" value={formatCurrency(shortfall)} color="#EF4444" />
-                    )}
                     <div className="h-px bg-border-token my-2" />
                     <Row label="Potential Prize" value={formatCurrency(tournament.prizeDistribution[0]?.amount || 0)} color="#F59E0B" bold />
                   </div>
                 </div>
 
-                {shortfall > 0 && (
+                {!canAfford && (
                   <div className="mt-3 flex items-center gap-2 rounded-xl bg-orange-500/10 border border-orange-500/30 p-3">
                     <AlertTriangle className="h-4 w-4 text-orange-500 shrink-0" />
                     <p className="text-xs text-orange-300">
-                      Insufficient balance — ₹{shortfall} shortfall. You'll join with partial payment. <button onClick={() => navigate("wallet-add")} className="underline font-semibold">Add money</button> to cover the full fee.
+                      Insufficient balance. <button onClick={() => navigate("wallet-add")} className="underline font-semibold">Add money</button> to your wallet first.
                     </p>
                   </div>
                 )}
 
                 <button
                   onClick={handleJoin}
+                  disabled={!canAfford}
                   className="mt-5 w-full rounded-xl gradient-brand py-3.5 text-sm font-bold text-white transition-transform active:scale-95 disabled:opacity-50"
                 >
                   Confirm & Pay {formatCurrency(tournament.entryFee)}

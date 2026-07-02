@@ -63,16 +63,20 @@ export function GameMatchesView() {
   }, [visibleMatches, tab]);
 
   const handleJoin = (match: GameMatch) => {
+    if (wallet.mainBalance + wallet.bonusBalance < match.entryFee) {
+      pushToast({
+        title: "Insufficient balance",
+        description: `Need ₹${match.entryFee} to join ${card?.gameName} ${match.title}. Add money to your wallet.`,
+        variant: "destructive",
+      });
+      return;
+    }
     const result = joinMatch(match.id);
     if (result.success) {
-      const deducted = result.totalDeducted || 0;
-      const shortfall = result.shortfall || 0;
       pushToast({
         title: `Joined ${match.title} ✓`,
-        description: shortfall > 0
-          ? `${card?.gameName} · ${match.mode} · ₹${deducted} deducted from wallet · ₹${shortfall} shortfall (joined with partial payment)`
-          : `${card?.gameName} · ${match.mode} · Entry fee ₹${match.entryFee} deducted`,
-        variant: shortfall > 0 ? "warning" : "success",
+        description: `${card?.gameName} · ${match.mode} · Entry fee ₹${match.entryFee} deducted`,
+        variant: "success",
       });
     } else {
       pushToast({
