@@ -51,7 +51,7 @@ import {
   DAILY_CHALLENGES,
 } from "./mock-data";
 import { genId, genReference } from "./utils";
-import { findMatchById, GAMING_ADDA_CARDS, getLiveMatchStatus } from "./gaming-adda-data";
+import { findMatchById, GAMING_ADDA_CARDS, getLiveMatchStatus, getNextMatchNumber } from "./gaming-adda-data";
 
 interface Toast {
   id: string;
@@ -1193,7 +1193,7 @@ export const useAppStore = create<AppState>()(
 
       // ── ALSO create a match in editableMatchCards so the tournament
       //    appears in game categories (Home → Game → Mode → Matches) ──
-      const matchNumber = Math.floor(Math.random() * 9000 + 1000);
+      const matchNumber = getNextMatchNumber(state.editableMatchCards);
       const newMatch = {
         id: `tour-${tournamentId}`,
         matchNumber,
@@ -1902,7 +1902,7 @@ export const useAppStore = create<AppState>()(
     })),
   createNewMatch: (cardId, data) => {
     const state = get();
-    const matchNumber = Math.floor(Math.random() * 9000 + 1000);
+    const matchNumber = getNextMatchNumber(state.editableMatchCards);
     const newMatchId = `admin-${Date.now().toString(36)}`;
     const autoPrize = Math.round(data.entryFee * data.slotsTotal * 0.9);
     const prizePool = data.prizePool && data.prizePool > 0 ? data.prizePool : autoPrize;
@@ -1944,7 +1944,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "tournamenthub-store",
-      version: 5,
+      version: 8,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         editableMatchCards: state.editableMatchCards,

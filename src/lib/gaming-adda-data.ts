@@ -120,13 +120,13 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
     totalMatches: 6,
     matches: [
       // Starts 5 min ago → LIVE now (within 30-min match window)
-      makeMatch("ff-1", 5028, "Solo", "Bermuda", 2, 250, 2, 3, 20, inMinutes(-5), "ongoing"),
+      makeMatch("ff-1", 1001, "Solo", "Bermuda", 2, 250, 2, 3, 20, inMinutes(-5), "ongoing"),
       // Starts in 1 min → will auto-transition to LIVE in ~60 seconds
-      makeMatch("ff-2", 5030, "Solo", "Purgatory", 2, 250, 2, 5, 20, inMinutes(1), "upcoming"),
-      makeMatch("ff-3", 5031, "Duo", "Kalahari", 5, 500, 2, 8, 24, inHours(2), "upcoming"),
-      makeMatch("ff-4", 5032, "Squad", "Bermuda", 10, 1000, 2, 12, 24, inHours(3), "upcoming"),
-      makeMatch("ff-5", 5033, "CS 1V1", "Bermuda", 5, 125, 0, 1, 2, inMinutes(30), "upcoming"),
-      makeMatch("ff-6", 5034, "Lone Wolf", "Purgatory", 10, 250, 0, 1, 2, inHours(4), "upcoming"),
+      makeMatch("ff-2", 1002, "Solo", "Purgatory", 2, 250, 2, 5, 20, inMinutes(1), "upcoming"),
+      makeMatch("ff-3", 1003, "Duo", "Kalahari", 5, 500, 2, 8, 24, inHours(2), "upcoming"),
+      makeMatch("ff-4", 1004, "Squad", "Bermuda", 10, 1000, 2, 12, 24, inHours(3), "upcoming"),
+      makeMatch("ff-5", 1005, "CS 1V1", "Bermuda", 5, 125, 0, 1, 2, inMinutes(30), "upcoming"),
+      makeMatch("ff-6", 1006, "Lone Wolf", "Purgatory", 10, 250, 0, 1, 2, inHours(4), "upcoming"),
     ],
   },
 
@@ -143,12 +143,12 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
     bannerText: "BGMI",
     totalMatches: 6,
     matches: [
-      makeMatch("bg-1", 1042, "Squad", "Erangel", 10, 1250, 2, 18, 25, inMinutes(20), "ongoing"),
-      makeMatch("bg-2", 1043, "Squad", "Miramar", 10, 1250, 2, 10, 25, inHours(1.5), "upcoming"),
-      makeMatch("bg-3", 1044, "Duo", "Sanhok", 5, 750, 2, 6, 24, inHours(2.5), "upcoming"),
-      makeMatch("bg-4", 1045, "Solo", "Erangel", 5, 500, 2, 4, 20, inHours(4), "upcoming"),
-      makeMatch("bg-5", 1046, "Squad", "Karakin", 15, 1900, 2, 2, 25, inHours(6), "upcoming"),
-      makeMatch("bg-6", 1047, "Duo", "Erangel", 5, 750, 2, 0, 24, inHours(8), "upcoming"),
+      makeMatch("bg-1", 1007, "Squad", "Erangel", 10, 1250, 2, 18, 25, inMinutes(20), "ongoing"),
+      makeMatch("bg-2", 1008, "Squad", "Miramar", 10, 1250, 2, 10, 25, inHours(1.5), "upcoming"),
+      makeMatch("bg-3", 1009, "Duo", "Sanhok", 5, 750, 2, 6, 24, inHours(2.5), "upcoming"),
+      makeMatch("bg-4", 1010, "Solo", "Erangel", 5, 500, 2, 4, 20, inHours(4), "upcoming"),
+      makeMatch("bg-5", 1011, "Squad", "Karakin", 15, 1900, 2, 2, 25, inHours(6), "upcoming"),
+      makeMatch("bg-6", 1012, "Duo", "Erangel", 5, 750, 2, 0, 24, inHours(8), "upcoming"),
     ],
   },
 
@@ -165,11 +165,11 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
     bannerText: "LUDO KING",
     totalMatches: 5,
     matches: [
-      makeMatch("lk-1", 201, "4P", "Classic", 2, 50, 0, 2, 4, inMinutes(10), "ongoing"),
-      makeMatch("lk-2", 202, "4P", "Classic", 5, 125, 0, 1, 4, inMinutes(45), "upcoming"),
-      makeMatch("lk-3", 203, "1V1", "Quick", 5, 75, 0, 0, 2, inHours(1), "upcoming"),
-      makeMatch("lk-4", 204, "4P", "Classic", 10, 250, 0, 0, 4, inHours(2), "upcoming"),
-      makeMatch("lk-5", 205, "1V1", "Quick", 25, 375, 0, 0, 2, inHours(3), "upcoming"),
+      makeMatch("lk-1", 1013, "4P", "Classic", 2, 50, 0, 2, 4, inMinutes(10), "ongoing"),
+      makeMatch("lk-2", 1014, "4P", "Classic", 5, 125, 0, 1, 4, inMinutes(45), "upcoming"),
+      makeMatch("lk-3", 1015, "1V1", "Quick", 5, 75, 0, 0, 2, inHours(1), "upcoming"),
+      makeMatch("lk-4", 1016, "4P", "Classic", 10, 250, 0, 0, 4, inHours(2), "upcoming"),
+      makeMatch("lk-5", 1017, "1V1", "Quick", 25, 375, 0, 0, 2, inHours(3), "upcoming"),
     ],
   },
 ];
@@ -249,4 +249,24 @@ export function findMatchById(matchId: string, cards?: GameMatchCard[]): { match
     if (match) return { match, card };
   }
   return null;
+}
+
+/**
+ * Compute the next sequential match number across ALL game cards.
+ * Returns max(existing matchNumbers) + 1, or a base of 1001 if no matches exist.
+ *
+ * Used by `createNewMatch` and `createTournament` so that every new match
+ * gets the next sequential #number (1001, 1002, 1003, ...) regardless of
+ * which game card it belongs to.
+ */
+export function getNextMatchNumber(cards: GameMatchCard[]): number {
+  let max = 1000; // base — first match will be #1001
+  for (const card of cards) {
+    for (const match of card.matches) {
+      if (match.matchNumber > max) {
+        max = match.matchNumber;
+      }
+    }
+  }
+  return max + 1;
 }
