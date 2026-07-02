@@ -1,0 +1,786 @@
+     1→"use client";
+     2→
+     3→import { useState } from "react";
+     4→import { motion, AnimatePresence } from "framer-motion";
+     5→import {
+     6→  ChevronLeft,
+     7→  Save,
+     8→  Crosshair,
+     9→  IndianRupee,
+    10→  Trophy,
+    11→  Users,
+    12→  Lock,
+    13→  Plus,
+    14→  Trash2,
+    15→  X,
+    16→  Gamepad2,
+    17→  Key,
+    18→  Eye,
+    19→  EyeOff,
+    20→} from "lucide-react";
+    21→import { useAppStore } from "@/lib/store";
+    22→import { cn} from "@/lib/utils";
+    23→import type { GameMatch, GameMatchCard } from "@/lib/types";
+    24→import { JoinedUsersList } from "@/components/game/JoinedUsersList";
+    25→import { useNow } from "@/lib/useNow";
+    26→
+    27→const MODE_OPTIONS = ["Solo", "Duo", "Squad", "CS 1V1", "CS 2V2", "Lone Wolf", "1V1", "4P"];
+    28→
+    29→export function AdminMatchPricingView() {
+    30→  const { editableMatchCards, updateMatchPricing, updateRoomCredentials, createNewMatch, deleteMatch, navigate, pushToast, user } = useAppStore();
+    31→  useNow(15000); // re-render every 15s for real-time slot updates
+    32→  const [creatingForCard, setCreatingForCard] = useState<string | null>(null);
+    33→
+    34→  const handleSave = (matchId: string, entryFee: number, perKill: number, prizePool: number, matchTitle: string) => {
+    35→    if (entryFee < 0 || perKill < 0 || prizePool < 0) {
+    36→      pushToast({ title: "Invalid values", description: "Prices cannot be negative", variant: "destructive" });
+    37→      return;
+    38→    }
+    39→    updateMatchPricing(matchId, entryFee, perKill, prizePool);
+    40→    pushToast({
+    41→      title: "Match Pricing Updated ✓",
+    42→      description: `${matchTitle} — Entry ₹${entryFee} · Per Kill ₹${perKill} · Prize ₹${prizePool}`,
+    43→      variant: "success",
+    44→    });
+    45→  };
+    46→
+    47→  const handleSaveRoom = (matchId: string, roomId: string, roomPassword: string, matchTitle: string) => {
+    48→    updateRoomCredentials(matchId, roomId, roomPassword);
+    49→    pushToast({
+    50→      title: "Room Credentials Saved ✓",
+    51→      description: `${matchTitle} — Room ID: ${roomId} · Password: ${roomPassword}`,
+    52→      variant: "success",
+    53→    });
+    54→  };
+    55→
+    56→  const handleDelete = (matchId: string, matchTitle: string) => {
+    57→    deleteMatch(matchId);
+    58→    pushToast({
+    59→      title: "Match Deleted",
+    60→      description: `${matchTitle} has been removed from the match list`,
+    61→      variant: "info",
+    62→    });
+    63→  };
+    64→
+    65→  const handleCreate = (cardId: string, data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string; prizePool?: number; roomId?: string; roomPassword?: string; matchName?: string }) => {
+    66→    createNewMatch(cardId, data);
+    67→    pushToast({
+    68→      title: "Match Created ✓",
+    69→      description: `${data.matchName || data.mode} — ${data.map} · Entry ₹${data.entryFee} · Per Kill ₹${data.perKill} · Prize ₹${data.prizePool || 'auto'} · ${data.slotsTotal} slots${data.roomId ? ' · Room set' : ''}`,
+    70→      variant: "success",
+    71→    });
+    72→    setCreatingForCard(null);
+    73→  };
+    74→
+    75→  return (
+    76→    <div className="space-y-4 fade-in pb-4">
+    77→      {/* Header */}
+    78→      <div className="flex items-center gap-3">
+    79→        <button
+    80→          onClick={() => navigate("admin-dashboard")}
+    81→          className="flex h-9 w-9 items-center justify-center rounded-lg border border-token bg-overlay text-text-2"
+    82→        >
+    83→          <ChevronLeft className="h-4 w-4" />
+    84→        </button>
+    85→        <div>
+    86→          <h1 className="text-xl font-bold text-text-1">Match Pricing</h1>
+    87→          <p className="text-[11px] text-text-3">Set entry fee, per-kill price, create & delete matches</p>
+    88→        </div>
+    89→      </div>
+    90→
+    91→      {/* Info banner */}
+    92→      <div className="flex items-start gap-2 rounded-xl border border-orange-500/30 bg-orange-500/5 p-3">
+    93→        <Lock className="h-4 w-4 shrink-0 text-orange-400 mt-0.5" />
+    94→        <div>
+    95→          <p className="text-xs font-semibold text-orange-300">Admin & Super Admin Only</p>
+    96→          <p className="mt-0.5 text-[11px] text-orange-200/80">
+    97→            Changes apply instantly. Prize pool auto-calculated as entry fee × slots × 0.9 (10% commission).
+    98→          </p>
+    99→        </div>
+   100→      </div>
+   101→
+   102→      {/* Match pricing cards per game */}
+   103→      {editableMatchCards.map((card, cardIdx) => (
+   104→        <div key={card.id}>
+   105→          <GamePricingSection
+   106→            card={card}
+   107→            cardIdx={cardIdx}
+   108→            onSave={handleSave}
+   109→            onSaveRoom={handleSaveRoom}
+   110→            onDelete={handleDelete}
+   111→            onCreateClick={() => setCreatingForCard(creatingForCard === card.id ? null : card.id)}
+   112→            isCreating={creatingForCard === card.id}
+   113→            onCreate={(data) => handleCreate(card.id, data)}
+   114→            currentUserId={user?.id}
+   115→          />
+   116→        </div>
+   117→      ))}
+   118→
+   119→      {/* Create match modal */}
+   120→      <AnimatePresence>
+   121→        {creatingForCard && (
+   122→          <CreateMatchModal
+   123→            card={editableMatchCards.find((c) => c.id === creatingForCard)!}
+   124→            onClose={() => setCreatingForCard(null)}
+   125→            onCreate={(data) => handleCreate(creatingForCard, data)}
+   126→          />
+   127→        )}
+   128→      </AnimatePresence>
+   129→    </div>
+   130→  );
+   131→}
+   132→
+   133→function GamePricingSection({
+   134→  card,
+   135→  cardIdx,
+   136→  onSave,
+   137→  onSaveRoom,
+   138→  onDelete,
+   139→  onCreateClick,
+   140→  isCreating,
+   141→  onCreate,
+   142→  currentUserId,
+   143→}: {
+   144→  card: GameMatchCard;
+   145→  cardIdx: number;
+   146→  onSave: (matchId: string, entryFee: number, perKill: number, prizePool: number, matchTitle: string) => void;
+   147→  onSaveRoom: (matchId: string, roomId: string, roomPassword: string, matchTitle: string) => void;
+   148→  onDelete: (matchId: string, matchTitle: string) => void;
+   149→  onCreateClick: () => void;
+   150→  isCreating: boolean;
+   151→  onCreate: (data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string; prizePool?: number; roomId?: string; roomPassword?: string; matchName?: string }) => void;
+   152→  currentUserId?: string;
+   153→}) {
+   154→  return (
+   155→    <motion.div
+   156→      initial={{ opacity: 0, y: 10 }}
+   157→      animate={{ opacity: 1, y: 0 }}
+   158→      transition={{ delay: cardIdx * 0.05 }}
+   159→      className="overflow-hidden rounded-2xl border bg-raised"
+   160→      style={{ borderColor: `${card.primaryColor}40` }}
+   161→    >
+   162→      {/* Game header */}
+   163→      <div
+   164→        className="flex items-center gap-3 p-3"
+   165→        style={{ background: `linear-gradient(135deg, ${card.primaryColor}20 0%, transparent 100%)` }}
+   166→      >
+   167→        <div
+   168→          className="flex h-10 w-10 items-center justify-center rounded-xl text-xl"
+   169→          style={{ backgroundColor: `${card.primaryColor}22`, border: `1px solid ${card.primaryColor}55` }}
+   170→        >
+   171→          {card.icon}
+   172→        </div>
+   173→        <div className="flex-1">
+   174→          <h3 className="text-sm font-bold text-text-1">{card.gameName}</h3>
+   175→          <p className="text-[11px] text-text-3">{card.matches.length} matches</p>
+   176→        </div>
+   177→        <button
+   178→          onClick={onCreateClick}
+   179→          className="flex items-center gap-1 rounded-lg border border-green-500/40 bg-green-500/10 px-2.5 py-1 text-[11px] font-bold text-green-400 hover:bg-green-500/20"
+   180→        >
+   181→          <Plus className="h-3 w-3" />
+   182→          Add Match
+   183→        </button>
+   184→      </div>
+   185→
+   186→      {/* Match pricing rows */}
+   187→      <div className="divide-y divide-[#2E2E58]">
+   188→        {card.matches.map((match) => (
+   189→          <MatchPricingRow
+   190→            key={match.id}
+   191→            match={match}
+   192→            cardColor={card.primaryColor}
+   193→            onSave={onSave}
+   194→            onSaveRoom={onSaveRoom}
+   195→            onDelete={onDelete}
+   196→            currentUserId={currentUserId}
+   197→          />
+   198→        ))}
+   199→        {card.matches.length === 0 && (
+   200→          <div className="py-8 text-center">
+   201→            <Gamepad2 className="mx-auto h-8 w-8 text-text-3" />
+   202→            <p className="mt-2 text-xs text-text-3">No matches — add one above</p>
+   203→          </div>
+   204→        )}
+   205→      </div>
+   206→    </motion.div>
+   207→  );
+   208→}
+   209→
+   210→function MatchPricingRow({
+   211→  match,
+   212→  cardColor,
+   213→  onSave,
+   214→  onSaveRoom,
+   215→  onDelete,
+   216→  currentUserId,
+   217→}: {
+   218→  match: GameMatch;
+   219→  cardColor: string;
+   220→  onSave: (matchId: string, entryFee: number, perKill: number, prizePool: number, matchTitle: string) => void;
+   221→  onSaveRoom: (matchId: string, roomId: string, roomPassword: string, matchTitle: string) => void;
+   222→  onDelete: (matchId: string, matchTitle: string) => void;
+   223→  currentUserId?: string;
+   224→}) {
+   225→  const [entryFee, setEntryFee] = useState(match.entryFee.toString());
+   226→  const [perKill, setPerKill] = useState(match.perKill.toString());
+   227→  const [prizePool, setPrizePool] = useState(match.prizePool.toString());
+   228→  const [editing, setEditing] = useState(false);
+   229→  const [confirmDelete, setConfirmDelete] = useState(false);
+   230→
+   231→  // Room credentials state
+   232→  const [roomId, setRoomId] = useState(match.roomId || "");
+   233→  const [roomPassword, setRoomPassword] = useState(match.roomPassword || "");
+   234→  const [editingRoom, setEditingRoom] = useState(false);
+   235→  const [showPassword, setShowPassword] = useState(false);
+   236→
+   237→  const hasChanges =
+   238→    parseFloat(entryFee) !== match.entryFee ||
+   239→    parseFloat(perKill) !== match.perKill ||
+   240→    parseInt(prizePool) !== match.prizePool;
+   241→
+   242→  const hasRoomChanges =
+   243→    roomId !== (match.roomId || "") || roomPassword !== (match.roomPassword || "");
+   244→
+   245→  const handleSave = () => {
+   246→    onSave(
+   247→      match.id,
+   248→      parseFloat(entryFee) || 0,
+   249→      parseFloat(perKill) || 0,
+   250→      parseInt(prizePool) || 0,
+   251→      `${match.mode} ${match.title}`,
+   252→    );
+   253→    setEditing(false);
+   254→  };
+   255→
+   256→  const handleAutoCalc = () => {
+   257→    const ef = parseFloat(entryFee) || 0;
+   258→    const auto = Math.round(ef * match.slotsTotal * 0.9);
+   259→    setPrizePool(auto.toString());
+   260→    setEditing(true);
+   261→  };
+   262→
+   263→  const handleSaveRoom = () => {
+   264→    onSaveRoom(match.id, roomId, roomPassword, `${match.mode} ${match.title}`);
+   265→    setEditingRoom(false);
+   266→  };
+   267→
+   268→  return (
+   269→    <div className="p-3">
+   270→      {/* Match info */}
+   271→      <div className="flex items-center gap-2 mb-3">
+   272→        <span className="text-sm font-bold text-text-1">{match.title}</span>
+   273→        <span
+   274→          className="rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase"
+   275→          style={{ backgroundColor: `${cardColor}22`, color: cardColor }}
+   276→        >
+   277→          {match.mode}
+   278→        </span>
+   279→        <span className="rounded-md bg-overlay px-1.5 py-0.5 text-[9px] font-bold uppercase text-text-2">
+   280→          {match.map}
+   281→        </span>
+   282→        <span className="flex items-center gap-1 text-[10px] text-text-3">
+   283→          <Users className="h-2.5 w-2.5" />
+   284→          {match.slotsFilled}/{match.slotsTotal}
+   285→        </span>
+   286→
+   287→        {/* Delete button */}
+   288→        <div className="ml-auto">
+   289→          {confirmDelete ? (
+   290→            <div className="flex items-center gap-1">
+   291→              <button
+   292→                onClick={() => onDelete(match.id, `${match.mode} ${match.title}`)}
+   293→                className="rounded-md bg-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-400"
+   294→              >
+   295→                Confirm
+   296→              </button>
+   297→              <button
+   298→                onClick={() => setConfirmDelete(false)}
+   299→                className="rounded-md bg-overlay px-2 py-0.5 text-[10px] font-bold text-text-3"
+   300→              >
+   301→                Cancel
+   302→              </button>
+   303→            </div>
+   304→          ) : (
+   305→            <button
+   306→              onClick={() => setConfirmDelete(true)}
+   307→              className="rounded-md p-1 text-text-3 hover:bg-red-500/10 hover:text-red-400"
+   308→            >
+   309→              <Trash2 className="h-3.5 w-3.5" />
+   310→            </button>
+   311→          )}
+   312→        </div>
+   313→      </div>
+   314→
+   315→      {/* Editable pricing fields */}
+   316→      <div className="grid grid-cols-3 gap-2">
+   317→        {/* Entry Fee */}
+   318→        <div>
+   319→          <label className="text-[9px] uppercase tracking-wide text-text-3 flex items-center gap-0.5">
+   320→            <IndianRupee className="h-2.5 w-2.5" />
+   321→            Entry Fee
+   322→          </label>
+   323→          <input
+   324→            type="number"
+   325→            value={entryFee}
+   326→            onChange={(e) => { setEntryFee(e.target.value); setEditing(true); }}
+   327→            step="0.25"
+   328→            min="0"
+   329→            className="mt-1 w-full rounded-lg border border-token bg-overlay px-2 py-1.5 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+   330→          />
+   331→        </div>
+   332→
+   333→        {/* Per Kill */}
+   334→        <div>
+   335→          <label className="text-[9px] uppercase tracking-wide text-text-3 flex items-center gap-0.5">
+   336→            <Crosshair className="h-2.5 w-2.5" />
+   337→            Per Kill
+   338→          </label>
+   339→          <input
+   340→            type="number"
+   341→            value={perKill}
+   342→            onChange={(e) => { setPerKill(e.target.value); setEditing(true); }}
+   343→            step="0.25"
+   344→            min="0"
+   345→            className="mt-1 w-full rounded-lg border border-token bg-overlay px-2 py-1.5 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+   346→          />
+   347→        </div>
+   348→
+   349→        {/* Prize Pool */}
+   350→        <div>
+   351→          <label className="text-[9px] uppercase tracking-wide text-text-3 flex items-center gap-0.5">
+   352→            <Trophy className="h-2.5 w-2.5" />
+   353→            Prize Pool
+   354→          </label>
+   355→          <div className="mt-1 flex gap-1">
+   356→            <input
+   357→              type="number"
+   358→              value={prizePool}
+   359→              onChange={(e) => { setPrizePool(e.target.value); setEditing(true); }}
+   360→              min="0"
+   361→              className="w-full rounded-lg border border-token bg-overlay px-2 py-1.5 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+   362→            />
+   363→            <button
+   364→              onClick={handleAutoCalc}
+   365→              title="Auto-calculate (entry × slots × 0.9)"
+   366→              className="shrink-0 rounded-lg border border-token bg-overlay px-2 text-[10px] font-semibold text-text-2 hover:text-brand"
+   367→            >
+   368→              Auto
+   369→            </button>
+   370→          </div>
+   371→        </div>
+   372→      </div>
+   373→
+   374→      {/* Save pricing button */}
+   375→      {editing && hasChanges && (
+   376→        <motion.button
+   377→          initial={{ opacity: 0, height: 0 }}
+   378→          animate={{ opacity: 1, height: "auto" }}
+   379→          onClick={handleSave}
+   380→          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg gradient-brand py-2 text-xs font-bold text-white transition-transform active:scale-95"
+   381→        >
+   382→          <Save className="h-3 w-3" />
+   383→          Save Pricing for {match.title}
+   384→        </motion.button>
+   385→      )}
+   386→
+   387→      {/* Room Credentials Section */}
+   388→      <div className="mt-3 rounded-xl border border-orange-500/20 bg-orange-500/5 p-2.5">
+   389→        <div className="flex items-center gap-1.5 mb-2">
+   390→          <Key className="h-3 w-3 text-orange-400" />
+   391→          <span className="text-[10px] font-bold uppercase tracking-wide text-orange-300">Room Credentials</span>
+   392→          {match.roomId && !editingRoom && (
+   393→            <span className="ml-auto flex items-center gap-1 rounded-md bg-green-500/15 px-1.5 py-0.5 text-[9px] font-bold text-green-400">
+   394→              <span className="h-1 w-1 rounded-full bg-green-400" />
+   395→              SET
+   396→            </span>
+   397→          )}
+   398→          {!match.roomId && !editingRoom && (
+   399→            <span className="ml-auto flex items-center gap-1 rounded-md bg-overlay px-1.5 py-0.5 text-[9px] font-bold text-text-3">
+   400→              NOT SET
+   401→            </span>
+   402→          )}
+   403→        </div>
+   404→
+   405→        {!editingRoom ? (
+   406→          /* Display mode */
+   407→          <div className="flex items-center gap-2">
+   408→            <div className="flex-1 grid grid-cols-2 gap-2">
+   409→              <div className="rounded-lg bg-base/60 p-1.5">
+   410→                <p className="text-[8px] uppercase text-text-3">Room ID</p>
+   411→                <p className="font-mono text-xs font-bold text-text-1">{match.roomId || "—"}</p>
+   412→              </div>
+   413→              <div className="rounded-lg bg-base/60 p-1.5">
+   414→                <p className="text-[8px] uppercase text-text-3">Password</p>
+   415→                <p className="font-mono text-xs font-bold text-text-1">
+   416→                  {match.roomPassword ? (showPassword ? match.roomPassword : "••••••") : "—"}
+   417→                </p>
+   418→              </div>
+   419→            </div>
+   420→            <button
+   421→              onClick={() => setShowPassword(!showPassword)}
+   422→              className="rounded-md p-1.5 text-text-3 hover:text-text-1"
+   423→              disabled={!match.roomPassword}
+   424→            >
+   425→              {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+   426→            </button>
+   427→            <button
+   428→              onClick={() => { setEditingRoom(true); setRoomId(match.roomId || ""); setRoomPassword(match.roomPassword || ""); }}
+   429→              className="rounded-md border border-orange-500/30 bg-orange-500/10 px-2.5 py-1.5 text-[10px] font-bold text-orange-400 hover:bg-orange-500/20"
+   430→            >
+   431→              {match.roomId ? "Edit" : "Set"}
+   432→            </button>
+   433→          </div>
+   434→        ) : (
+   435→          /* Edit mode */
+   436→          <div className="space-y-2">
+   437→            <div className="grid grid-cols-2 gap-2">
+   438→              <div>
+   439→                <label className="text-[9px] uppercase tracking-wide text-text-3">Room ID</label>
+   440→                <input
+   441→                  value={roomId}
+   442→                  onChange={(e) => setRoomId(e.target.value)}
+   443→                  placeholder="e.g. 538149"
+   444→                  className="mt-1 w-full rounded-lg border border-token bg-overlay px-2 py-1.5 text-sm font-mono font-bold text-text-1 placeholder:text-text-3 focus:border-orange-500 focus:outline-none"
+   445→                />
+   446→              </div>
+   447→              <div>
+   448→                <label className="text-[9px] uppercase tracking-wide text-text-3">Password</label>
+   449→                <input
+   450→                  value={roomPassword}
+   451→                  onChange={(e) => setRoomPassword(e.target.value)}
+   452→                  placeholder="e.g. P9FQZ2"
+   453→                  className="mt-1 w-full rounded-lg border border-token bg-overlay px-2 py-1.5 text-sm font-mono font-bold text-text-1 placeholder:text-text-3 focus:border-orange-500 focus:outline-none"
+   454→                />
+   455→              </div>
+   456→            </div>
+   457→            <div className="flex gap-2">
+   458→              <button
+   459→                onClick={handleSaveRoom}
+   460→                disabled={!roomId.trim() || !roomPassword.trim()}
+   461→                className="flex-1 flex items-center justify-center gap-1.5 rounded-lg gradient-brand py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
+   462→              >
+   463→                <Save className="h-3 w-3" />
+   464→                Save Room Credentials
+   465→              </button>
+   466→              <button
+   467→                onClick={() => { setEditingRoom(false); setRoomId(match.roomId || ""); setRoomPassword(match.roomPassword || ""); }}
+   468→                className="rounded-lg border border-token bg-overlay px-3 py-1.5 text-[11px] font-semibold text-text-2"
+   469→              >
+   470→                Cancel
+   471→              </button>
+   472→            </div>
+   473→          </div>
+   474→        )}
+   475→      </div>
+   476→
+   477→      {/* Joined users list — shows who joined this match */}
+   478→      {match.joinedUsers && match.joinedUsers.length > 0 && (
+   479→        <div className="mt-2">
+   480→          <JoinedUsersList
+   481→            users={match.joinedUsers}
+   482→            maxSlots={match.slotsTotal}
+   483→            currentUserId={currentUserId}
+   484→            variant="compact"
+   485→          />
+   486→        </div>
+   487→      )}
+   488→    </div>
+   489→  );
+   490→}
+   491→
+   492→// ============================================================
+   493→// CREATE MATCH MODAL
+   494→// ============================================================
+   495→function CreateMatchModal({
+   496→  card,
+   497→  onClose,
+   498→  onCreate,
+   499→}: {
+   500→  card: GameMatchCard;
+   501→  onClose: () => void;
+   502→  onCreate: (data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string; prizePool?: number; roomId?: string; roomPassword?: string; matchName?: string }) => void;
+   503→}) {
+   504→  const [mode, setMode] = useState("Solo");
+   505→  const [map, setMap] = useState("");
+   506→  const [matchName, setMatchName] = useState("");
+   507→  const [entryFee, setEntryFee] = useState("2");
+   508→  const [perKill, setPerKill] = useState("2");
+   509→  const [slotsTotal, setSlotsTotal] = useState("20");
+   510→  const [startInMinutes, setStartInMinutes] = useState("60");
+   511→  const [startDateTime, setStartDateTime] = useState("");
+   512→  const [commissionRate, setCommissionRate] = useState("10");
+   513→  const [prizePool, setPrizePool] = useState("");
+   514→  const [roomId, setRoomId] = useState("");
+   515→  const [roomPassword, setRoomPassword] = useState("");
+   516→
+   517→  const autoPrize = Math.round((parseFloat(entryFee) || 0) * (parseInt(slotsTotal) || 4) * (1 - (parseInt(commissionRate) || 10) / 100));
+   518→  const finalPrize = prizePool && parseInt(prizePool) > 0 ? parseInt(prizePool) : autoPrize;
+   519→
+   520→  const handleSubmit = () => {
+   521→    if (!map.trim()) return;
+   522→    // Use datetime-local if provided, otherwise use minutes-from-now
+   523→    const startTime = startDateTime
+   524→      ? new Date(startDateTime).toISOString()
+   525→      : new Date(Date.now() + parseInt(startInMinutes) * 60000).toISOString();
+   526→    onCreate({
+   527→      mode,
+   528→      map: map.trim(),
+   529→      entryFee: parseFloat(entryFee) || 0,
+   530→      perKill: parseFloat(perKill) || 0,
+   531→      slotsTotal: parseInt(slotsTotal) || 4,
+   532→      startTime,
+   533→      prizePool: finalPrize,
+   534→      roomId: roomId.trim() || undefined,
+   535→      roomPassword: roomPassword.trim() || undefined,
+   536→      matchName: matchName.trim() || undefined,
+   537→    });
+   538→  };
+   539→
+   540→  return (
+   541→    <>
+   542→      <motion.div
+   543→        initial={{ opacity: 0 }}
+   544→        animate={{ opacity: 1 }}
+   545→        exit={{ opacity: 0 }}
+   546→        onClick={onClose}
+   547→        className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm"
+   548→      />
+   549→      <motion.div
+   550→        initial={{ y: "100%" }}
+   551→        animate={{ y: 0 }}
+   552→        exit={{ y: "100%" }}
+   553→        transition={{ type: "spring", stiffness: 400, damping: 30 }}
+   554→        className="fixed bottom-0 left-0 right-0 z-50 max-h-[90vh] overflow-y-auto rounded-t-3xl border-t border-token bg-raised p-6 pb-8"
+   555→      >
+   556→        <div className="mx-auto max-w-md">
+   557→          <div className="mb-5 flex items-center justify-between">
+   558→            <div className="flex items-center gap-3">
+   559→              <div
+   560→                className="flex h-10 w-10 items-center justify-center rounded-xl text-xl"
+   561→                style={{ backgroundColor: `${card.primaryColor}22`, border: `1px solid ${card.primaryColor}55` }}
+   562→              >
+   563→                {card.icon}
+   564→              </div>
+   565→              <div>
+   566→                <h3 className="text-lg font-bold text-text-1">New Match — {card.gameName}</h3>
+   567→                <p className="text-[11px] text-text-3">Create a match with full pricing & credentials</p>
+   568→              </div>
+   569→            </div>
+   570→            <button onClick={onClose} className="rounded-lg p-1 text-text-3 hover:text-text-1">
+   571→              <X className="h-5 w-5" />
+   572→            </button>
+   573→          </div>
+   574→
+   575→          {/* ① Mode selector */}
+   576→          <div className="mb-3">
+   577→            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">① Mode</label>
+   578→            <div className="mt-1.5 flex flex-wrap gap-1.5">
+   579→              {MODE_OPTIONS.map((m) => (
+   580→                <button
+   581→                  key={m}
+   582→                  onClick={() => setMode(m)}
+   583→                  className={cn(
+   584→                    "rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors",
+   585→                    mode === m
+   586→                      ? "border-brand bg-brand/10 text-brand"
+   587→                      : "border-token bg-overlay text-text-2",
+   588→                  )}
+   589→                >
+   590→                  {m}
+   591→                </button>
+   592→              ))}
+   593→            </div>
+   594→          </div>
+   595→
+   596→          {/* ② Map + Match Name */}
+   597→          <div className="mb-3">
+   598→            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">② Map & Name</label>
+   599→            <div className="mt-1.5 grid grid-cols-2 gap-2">
+   600→              <input
+   601→                value={map}
+   602→                onChange={(e) => setMap(e.target.value)}
+   603→                placeholder="Map (e.g. Bermuda)*"
+   604→                className="w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+   605→              />
+   606→              <input
+   607→                value={matchName}
+   608→                onChange={(e) => setMatchName(e.target.value)}
+   609→                placeholder="Name (optional)"
+   610→                className="w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+   611→              />
+   612→            </div>
+   613→          </div>
+   614→
+   615→          {/* ③ Pricing */}
+   616→          <div className="mb-3">
+   617→            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">③ Pricing</label>
+   618→            <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+   619→              <div>
+   620→                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+   621→                  <IndianRupee className="h-2.5 w-2.5" /> Entry ₹
+   622→                </label>
+   623→                <input
+   624→                  type="number"
+   625→                  value={entryFee}
+   626→                  onChange={(e) => setEntryFee(e.target.value)}
+   627→                  step="0.25"
+   628→                  min="0"
+   629→                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+   630→                />
+   631→              </div>
+   632→              <div>
+   633→                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+   634→                  <Crosshair className="h-2.5 w-2.5" /> Per Kill ₹
+   635→                </label>
+   636→                <input
+   637→                  type="number"
+   638→                  value={perKill}
+   639→                  onChange={(e) => setPerKill(e.target.value)}
+   640→                  step="0.25"
+   641→                  min="0"
+   642→                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+   643→                />
+   644→              </div>
+   645→              <div>
+   646→                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+   647→                  <Users className="h-2.5 w-2.5" /> Slots
+   648→                </label>
+   649→                <input
+   650→                  type="number"
+   651→                  value={slotsTotal}
+   652→                  onChange={(e) => setSlotsTotal(e.target.value)}
+   653→                  min="2"
+   654→                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+   655→                />
+   656→              </div>
+   657→              <div>
+   658→                <label className="text-[9px] uppercase text-text-3">Commission %</label>
+   659→                <input
+   660→                  type="number"
+   661→                  value={commissionRate}
+   662→                  onChange={(e) => setCommissionRate(e.target.value)}
+   663→                  min="0"
+   664→                  max="50"
+   665→                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+   666→                />
+   667→              </div>
+   668→            </div>
+   669→
+   670→            {/* Prize Pool manual override */}
+   671→            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+   672→              <div>
+   673→                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+   674→                  <Trophy className="h-2.5 w-2.5 text-gold" /> Prize Pool ₹ (manual)
+   675→                </label>
+   676→                <div className="mt-1 flex gap-1">
+   677→                  <input
+   678→                    type="number"
+   679→                    value={prizePool}
+   680→                    onChange={(e) => setPrizePool(e.target.value)}
+   681→                    placeholder={autoPrize.toString()}
+   682→                    min="0"
+   683→                    className="w-full rounded-lg border border-gold/30 bg-gold/5 py-2 px-2 text-sm font-mono font-bold text-gold placeholder:text-gold/40 focus:border-gold focus:outline-none"
+   684→                  />
+   685→                  <button
+   686→                    onClick={() => setPrizePool(autoPrize.toString())}
+   687→                    className="shrink-0 rounded-lg border border-token bg-overlay px-2 text-[10px] font-semibold text-text-2 hover:text-brand"
+   688→                  >
+   689→                    Auto
+   690→                  </button>
+   691→                </div>
+   692→              </div>
+   693→              <div className="flex items-end">
+   694→                <div className="w-full rounded-lg border border-gold/30 bg-gold/5 p-2">
+   695→                  <div className="flex items-center justify-between text-xs">
+   696→                    <span className="flex items-center gap-1 text-text-2">
+   697→                      <Trophy className="h-3 w-3 text-gold" />
+   698→                      {prizePool && parseInt(prizePool) > 0 ? "Manual" : "Auto"}
+   699→                    </span>
+   700→                    <span className="font-mono font-bold text-gold">₹{finalPrize.toLocaleString("en-IN")}</span>
+   701→                  </div>
+   702→                  <p className="mt-0.5 text-[9px] text-text-3">
+   703→                    ₹{entryFee} × {slotsTotal} × {100 - (parseInt(commissionRate) || 10)}% = ₹{autoPrize}
+   704→                  </p>
+   705→                </div>
+   706→              </div>
+   707→            </div>
+   708→          </div>
+   709→
+   710→          {/* ④ Schedule */}
+   711→          <div className="mb-3">
+   712→            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">④ Schedule</label>
+   713→            <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+   714→              <div>
+   715→                <label className="text-[9px] uppercase text-text-3">Start Date & Time (exact)</label>
+   716→                <input
+   717→                  type="datetime-local"
+   718→                  value={startDateTime}
+   719→                  onChange={(e) => setStartDateTime(e.target.value)}
+   720→                  className="mt-1 w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm text-text-1 focus:border-brand focus:outline-none"
+   721→                />
+   722→              </div>
+   723→              <div>
+   724→                <label className="text-[9px] uppercase text-text-3">Or starts in (minutes)</label>
+   725→                <input
+   726→                  type="number"
+   727→                  value={startInMinutes}
+   728→                  onChange={(e) => setStartInMinutes(e.target.value)}
+   729→                  min="1"
+   730→                  disabled={!!startDateTime}
+   731→                  className="mt-1 w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none disabled:opacity-40"
+   732→                />
+   733→              </div>
+   734→            </div>
+   735→            <p className="mt-1 text-[10px] text-text-3">
+   736→              {startDateTime
+   737→                ? `Match starts at ${new Date(startDateTime).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}`
+   738→                : `Match starts in ${startInMinutes} min (${new Date(Date.now() + parseInt(startInMinutes) * 60000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })})`}
+   739→            </p>
+   740→          </div>
+   741→
+   742→          {/* ⑤ Room Credentials */}
+   743→          <div className="mb-4">
+   744→            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">⑤ Room Credentials (optional)</label>
+   745→            <div className="mt-1.5 grid grid-cols-2 gap-2">
+   746→              <div>
+   747→                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+   748→                  <Key className="h-2.5 w-2.5" /> Room ID
+   749→                </label>
+   750→                <input
+   751→                  value={roomId}
+   752→                  onChange={(e) => setRoomId(e.target.value)}
+   753→                  placeholder="e.g. 538149"
+   754→                  className="mt-1 w-full rounded-lg border border-orange-500/20 bg-orange-500/5 py-2 px-2 text-sm font-mono text-text-1 placeholder:text-text-3 focus:border-orange-500 focus:outline-none"
+   755→                />
+   756→              </div>
+   757→              <div>
+   758→                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+   759→                  <Lock className="h-2.5 w-2.5" /> Password
+   760→                </label>
+   761→                <input
+   762→                  value={roomPassword}
+   763→                  onChange={(e) => setRoomPassword(e.target.value)}
+   764→                  placeholder="e.g. P9FQZ2"
+   765→                  className="mt-1 w-full rounded-lg border border-orange-500/20 bg-orange-500/5 py-2 px-2 text-sm font-mono text-text-1 placeholder:text-text-3 focus:border-orange-500 focus:outline-none"
+   766→                />
+   767→              </div>
+   768→            </div>
+   769→            <p className="mt-1 text-[10px] text-text-3">Visible to joined players 5 min before start. Can also set later.</p>
+   770→          </div>
+   771→
+   772→          {/* Submit */}
+   773→          <button
+   774→            onClick={handleSubmit}
+   775→            disabled={!map.trim()}
+   776→            className="flex w-full items-center justify-center gap-2 rounded-xl gradient-brand py-3.5 text-sm font-bold text-white transition-transform active:scale-95 disabled:opacity-50"
+   777→          >
+   778→            <Plus className="h-4 w-4" />
+   779→            Create Match
+   780→          </button>
+   781→        </div>
+   782→      </motion.div>
+   783→    </>
+   784→  );
+   785→}
+   786→

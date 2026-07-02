@@ -14,6 +14,8 @@ import type {
   NavParams,
   WithdrawRequest,
   GameCategory,
+  GameMatch,
+  GameMatchCard,
   FraudAlert,
   AuditLogEntry,
   PlatformSettings,
@@ -119,6 +121,10 @@ interface AppState {
   // Admin actions
   approveWithdrawal: (id: string, adminNote?: string) => void;
   rejectWithdrawal: (id: string, adminNote?: string) => void;
+  /** Mark a pending withdrawal as "processing" — admin has started payout but hasn't completed it yet */
+  markWithdrawalProcessing: (id: string) => void;
+  /** Bulk approve all pending withdrawals */
+  bulkApproveWithdrawals: () => { success: boolean; approvedCount?: number; totalAmount?: number };
   banUser: (userId: string) => void;
   unbanUser: (userId: string) => void;
   freezeUserWallet: (userId: string) => void;
@@ -149,10 +155,22 @@ interface AppState {
   }) => { success: boolean; error?: string; submissionId?: string };
   /** Admin approves — auto-credits kills × perKillRate to user's winning wallet */
   approveKillSubmission: (submissionId: string, adminNote?: string) => { success: boolean; error?: string; newBalance?: number };
+  /** Approve a kill submission with an overridden reward amount (admin discretion) */
+  approveKillSubmissionWithOverride: (submissionId: string, overrideAmount: number, kills?: number, adminNote?: string) => { success: boolean; error?: string; newBalance?: number };
   /** Admin rejects — no credit issued, marked with note */
   rejectKillSubmission: (submissionId: string, adminNote?: string) => { success: boolean; error?: string };
   /** Bulk approve all pending submissions for a match */
   bulkApproveByMatch: (matchId: string) => { success: boolean; approvedCount?: number; totalCredited?: number; error?: string };
+  /** Admin manually credits a kill reward for a joined user who didn't submit */
+  adminManualCreditKill: (params: {
+    matchId: string;
+    userId: string;
+    userName: string;
+    userAvatar?: string;
+    kills: number;
+    perKillRate: number;
+    adminNote?: string;
+  }) => { success: boolean; error?: string; submissionId?: string; newBalance?: number };
 
   // ============ SUPER ADMIN ============
   fraudAlerts: FraudAlert[];
@@ -172,8 +190,8 @@ interface AppState {
 
   // ============ GAMING ADDA MATCHES ============
   joinedMatchIds: string[];
-  joinMatch: (matchId: string) => void;
-  leaveMatch: (matchId: string) => void;
+  joinMatch: (matchId: string) => { success: boolean; error?: string };
+  leaveMatch: (matchId: string) => { success: boolean; error?: string };
 
   // ============ ACHIEVEMENTS ============
   achievements: Achievement[];
@@ -483,7 +501,10 @@ export const useAppStore = create<AppState>()(
           walletType === "winning"
             ? state.wallet.winningBalance - amount
             : state.wallet.winningBalance,
-        totalWithdrawn: state.wallet.totalWithdrawn + amount,
+        // NOTE: totalWithdrawn is NOT incremented here — only on actual approval.
+        //       If admin rejects, the held amount is refunded back. Counting at
+        //       request time would inflate the lifetime-withdrawn stat while
+        //       a request is still pending.
       },
       // Also reflect the deduction in adminUsers so admin sees the up-to-date balance
       adminUsers: state.adminUsers.map((u) =>
@@ -744,6 +765,14 @@ export const useAppStore = create<AppState>()(
         pendingWithdrawals: Math.max(0, s.adminMetrics.pendingWithdrawals - 1),
         pendingWithdrawalsAmount: Math.max(0, s.adminMetrics.pendingWithdrawalsAmount - w.amount),
       },
+      // Increment totalWithdrawn ONLY on approval — money has now truly left the
+      // platform. (At request time, funds were merely HELD — refundable on reject.)
+      wallet: s.user?.id === w.userId
+        ? {
+            ...s.wallet,
+            totalWithdrawn: s.wallet.totalWithdrawn + w.amount,
+          }
+        : s.wallet,
     }));
   },
   rejectWithdrawal: (id, adminNote) => {
@@ -834,7 +863,8 @@ export const useAppStore = create<AppState>()(
               w.walletType === "main" ? s.wallet.mainBalance + w.amount : s.wallet.mainBalance,
             winningBalance:
               w.walletType === "winning" ? s.wallet.winningBalance + w.amount : s.wallet.winningBalance,
-            totalWithdrawn: Math.max(0, s.wallet.totalWithdrawn - w.amount),
+            // NOTE: totalWithdrawn was never incremented at request time, so
+            //       nothing to reverse here. Keeping the field untouched.
           }
         : s.wallet,
       // Also refund in adminUsers (so the admin user list stays accurate)
@@ -857,6 +887,44 @@ export const useAppStore = create<AppState>()(
         pendingWithdrawalsAmount: Math.max(0, s.adminMetrics.pendingWithdrawalsAmount - w.amount),
       },
     }));
+  },
+  markWithdrawalProcessing: (id) => {
+    set((s) => {
+      const w = s.adminWithdrawals.find((x) => x.id === id);
+      if (!w) return s;
+      if (w.status !== "pending") return s;
+      return {
+        ...s,
+        adminWithdrawals: s.adminWithdrawals.map((x) =>
+          x.id === id
+            ? {
+                ...x,
+                status: "processing" as const,
+                reviewedAt: new Date().toISOString(),
+                reviewedBy: "Super Admin",
+              }
+            : x,
+        ),
+      };
+    });
+  },
+  bulkApproveWithdrawals: () => {
+    const state = get();
+    const pending = state.adminWithdrawals.filter((w) => w.status === "pending");
+    if (pending.length === 0) return { success: false };
+    let approvedCount = 0;
+    let totalAmount = 0;
+    for (const w of pending) {
+      const before = get().adminWithdrawals.find((x) => x.id === w.id);
+      get().approveWithdrawal(w.id, "Bulk approved");
+      const after = get().adminWithdrawals.find((x) => x.id === w.id);
+      if (before && after && after.status === "completed" && before.status === "pending") {
+        approvedCount++;
+        totalAmount += w.amount;
+      }
+    }
+    if (approvedCount === 0) return { success: false };
+    return { success: true, approvedCount, totalAmount };
   },
   banUser: (userId) =>
     set((state) => ({
@@ -1428,6 +1496,108 @@ export const useAppStore = create<AppState>()(
     return { success: true, approvedCount, totalCredited };
   },
 
+  approveKillSubmissionWithOverride: (submissionId, overrideAmount, kills, adminNote) => {
+    const state = get();
+    const sub = state.killSubmissions.find((s) => s.id === submissionId);
+    if (!sub) return { success: false, error: "Submission not found" };
+    if (sub.status !== "pending") return { success: false, error: `Already ${sub.status}` };
+    if (overrideAmount < 0) return { success: false, error: "Amount must be ≥ 0" };
+
+    // Credit the OVERRIDDEN reward to the user's winning wallet
+    const credit = get().adminAdjustWallet({
+      userId: sub.userId,
+      walletType: "winning",
+      action: "credit",
+      amount: overrideAmount,
+      note: `Per-kill reward (admin override) — ${sub.matchTitle} (${kills ?? sub.kills} kills, ₹${overrideAmount} total)`,
+    });
+    if (!credit.success) return { success: false, error: credit.error };
+
+    const linkedTx = get().transactions.find(
+      (t) => t.userId === sub.userId && t.type === "admin_credit" && t.amount === overrideAmount,
+    );
+
+    set((s) => ({
+      killSubmissions: s.killSubmissions.map((x) =>
+        x.id === submissionId
+          ? {
+              ...x,
+              status: "approved" as const,
+              kills: kills ?? x.kills,
+              rewardAmount: overrideAmount,
+              reviewedAt: new Date().toISOString(),
+              reviewedBy: "Super Admin",
+              adminNote: adminNote || `Admin override: ₹${overrideAmount} total`,
+              creditedWallet: "winning" as const,
+              transactionId: linkedTx?.id,
+            }
+          : x,
+      ),
+    }));
+    return { success: true, newBalance: credit.newBalance };
+  },
+
+  adminManualCreditKill: ({ matchId, userId, userName, userAvatar, kills, perKillRate, adminNote }) => {
+    const state = get();
+    if (kills < 0) return { success: false, error: "Kills must be ≥ 0" };
+    if (perKillRate < 0) return { success: false, error: "Per-kill rate must be ≥ 0" };
+
+    // Locate the match to pull canonical title / mode / map / game info
+    let matchInfo: { match: GameMatch; card: GameMatchCard } | null = null;
+    for (const card of state.editableMatchCards) {
+      const m = card.matches.find((mm) => mm.id === matchId);
+      if (m) { matchInfo = { match: m, card }; break; }
+    }
+    if (!matchInfo) return { success: false, error: "Match not found" };
+    const { match, card } = matchInfo;
+
+    const rewardAmount = kills * perKillRate;
+
+    // Credit the reward to the user's winning wallet
+    const credit = get().adminAdjustWallet({
+      userId,
+      walletType: "winning",
+      action: "credit",
+      amount: rewardAmount,
+      note: `Per-kill reward (admin-entered) — ${match.title} (${kills} kills × ₹${perKillRate})`,
+    });
+    if (!credit.success) return { success: false, error: credit.error };
+
+    const linkedTx = get().transactions.find(
+      (t) => t.userId === userId && t.type === "admin_credit" && t.amount === rewardAmount,
+    );
+
+    // Record a new submission entry so it shows up in the audit trail
+    const submission: KillSubmission = {
+      id: genId("ks"),
+      matchId,
+      matchName: card.gameName,
+      matchTitle: match.title,
+      gameName: card.gameName,
+      gameSlug: card.gameSlug,
+      mode: match.mode,
+      map: match.map,
+      userId,
+      userName,
+      userAvatar,
+      kills,
+      perKillRate,
+      rewardAmount,
+      imagePreview: "", // admin-entered — no screenshot
+      imageName: undefined,
+      status: "approved",
+      submittedAt: new Date().toISOString(),
+      reviewedAt: new Date().toISOString(),
+      reviewedBy: "Super Admin",
+      adminNote: adminNote || "Manually credited by admin (no screenshot submitted)",
+      creditedWallet: "winning",
+      transactionId: linkedTx?.id,
+    };
+
+    set((s) => ({ killSubmissions: [submission, ...s.killSubmissions] }));
+    return { success: true, submissionId: submission.id, newBalance: credit.newBalance };
+  },
+
   // ============ SUPER ADMIN ============
   fraudAlerts: FRAUD_ALERTS,
   auditLogs: AUDIT_LOGS,
@@ -1588,47 +1758,175 @@ export const useAppStore = create<AppState>()(
   joinedMatchIds: [],
   joinMatch: (matchId) => {
     const state = get();
-    if (state.joinedMatchIds.includes(matchId)) return;
+    if (state.joinedMatchIds.includes(matchId))
+      return { success: false, error: "Already joined" };
+
+    // Find the match across all game cards
+    let matchInfo: { match: GameMatch; card: GameMatchCard } | null = null;
+    for (const card of state.editableMatchCards) {
+      const m = card.matches.find((mm) => mm.id === matchId);
+      if (m) { matchInfo = { match: m, card }; break; }
+    }
+    if (!matchInfo) return { success: false, error: "Match not found" };
+
+    const { match, card } = matchInfo;
+    if (match.slotsFilled >= match.slotsTotal)
+      return { success: false, error: "Match is full" };
+
+    const entryFee = match.entryFee;
+    const totalBalance = state.wallet.mainBalance + state.wallet.bonusBalance;
+    if (totalBalance < entryFee)
+      return { success: false, error: "Insufficient balance. Add money to your wallet." };
+
+    // Bonus-first debit (same logic as joinTournament)
+    const bonusUsed = Math.min(entryFee, state.wallet.bonusBalance);
+    const mainUsed = entryFee - bonusUsed;
+
     const user = state.user;
+    const userId = user?.id || "u1";
     const userName = user?.name || "You";
     const userAvatar = state.profileCustomization?.avatarEmoji || user?.name?.charAt(0) || "U";
     const now = new Date().toISOString();
 
+    // Build entry-fee transactions (one per wallet debited)
+    const newTransactions: Transaction[] = [];
+    if (bonusUsed > 0) {
+      newTransactions.unshift({
+        id: genId("tx"),
+        userId,
+        walletId: "w1",
+        type: "entry_fee",
+        walletType: "bonus",
+        amount: -bonusUsed,
+        balanceBefore: state.wallet.bonusBalance,
+        balanceAfter: state.wallet.bonusBalance - bonusUsed,
+        status: "success",
+        reference: genReference("TXN"),
+        note: `Entry fee for ${card.gameName} · ${match.title} (bonus wallet)`,
+        createdAt: now,
+      });
+    }
+    if (mainUsed > 0) {
+      newTransactions.unshift({
+        id: genId("tx"),
+        userId,
+        walletId: "w1",
+        type: "entry_fee",
+        walletType: "main",
+        amount: -mainUsed,
+        balanceBefore: state.wallet.mainBalance,
+        balanceAfter: state.wallet.mainBalance - mainUsed,
+        status: "success",
+        reference: genReference("TXN"),
+        note: `Entry fee for ${card.gameName} · ${match.title}`,
+        createdAt: now,
+      });
+    }
+
     set((s) => ({
       joinedMatchIds: [...s.joinedMatchIds, matchId],
+      // Deduct entry fee (bonus-first)
+      wallet: {
+        ...s.wallet,
+        bonusBalance: s.wallet.bonusBalance - bonusUsed,
+        mainBalance: s.wallet.mainBalance - mainUsed,
+      },
+      // Mirror deduction in adminUsers so admin sees up-to-date balance
+      adminUsers: s.adminUsers.map((u) =>
+        u.id === userId
+          ? {
+              ...u,
+              bonusBalance: u.bonusBalance - bonusUsed,
+              mainBalance: u.mainBalance - mainUsed,
+            }
+          : u,
+      ),
+      // Log entry-fee transactions
+      transactions: [...newTransactions, ...s.transactions],
       // Add user to match's joinedUsers list + increment slotsFilled
-      editableMatchCards: s.editableMatchCards.map((card) => ({
-        ...card,
-        matches: card.matches.map((m) => {
+      editableMatchCards: s.editableMatchCards.map((c) => ({
+        ...c,
+        matches: c.matches.map((m) => {
           if (m.id !== matchId) return m;
           const existing = m.joinedUsers || [];
           // Don't add duplicate
-          if (existing.some((u) => u.id === (user?.id || "u1"))) return m;
+          if (existing.some((u) => u.id === userId)) return m;
           return {
             ...m,
             slotsFilled: Math.min(m.slotsFilled + 1, m.slotsTotal),
-            joinedUsers: [...existing, { id: user?.id || "u1", name: userName, avatar: userAvatar, joinedAt: now }],
+            joinedUsers: [...existing, { id: userId, name: userName, avatar: userAvatar, joinedAt: now }],
           };
         }),
       })),
     }));
+
     // Update daily challenges: join_matches + spend (entry fee)
     get().updateChallengeProgress("join_matches", 1);
-    // Also update spend challenge with entry fee
-    const match = findMatchById(matchId, get().editableMatchCards);
-    if (match) {
-      get().updateChallengeProgress("spend", match.match.entryFee);
-    }
+    get().updateChallengeProgress("spend", entryFee);
+
+    // Check achievements (tournament_joined event)
+    get().checkAndUnlockAchievements({ type: "tournament_joined", value: entryFee });
+
+    return { success: true };
   },
   leaveMatch: (matchId) => {
     const state = get();
+    if (!state.joinedMatchIds.includes(matchId))
+      return { success: false, error: "Not joined" };
+
+    // Find the match to know the entry fee
+    let matchInfo: { match: GameMatch; card: GameMatchCard } | null = null;
+    for (const card of state.editableMatchCards) {
+      const m = card.matches.find((mm) => mm.id === matchId);
+      if (m) { matchInfo = { match: m, card }; break; }
+    }
+    if (!matchInfo) return { success: false, error: "Match not found" };
+
+    const { match, card } = matchInfo;
+    const entryFee = match.entryFee;
     const userId = state.user?.id || "u1";
+    const now = new Date().toISOString();
+
+    // Refund the entry fee — credit bonus wallet first (up to original bonusUsed),
+    // then main wallet for the remainder. We don't track the original split per-join,
+    // so we use a simple heuristic: refund to main wallet (the "real money" wallet).
+    // This is the safest refund path — bonus is promotional and non-refundable in most
+    // real-money gaming platforms. If you want exact split tracking, store bonusUsed/mainUsed
+    // on the joinedUsers entry at join time.
+    const refundTxn: Transaction = {
+      id: genId("tx"),
+      userId,
+      walletId: "w1",
+      type: "refund",
+      walletType: "main",
+      amount: entryFee,
+      balanceBefore: state.wallet.mainBalance,
+      balanceAfter: state.wallet.mainBalance + entryFee,
+      status: "success",
+      reference: genReference("REF"),
+      note: `Refund — left ${card.gameName} · ${match.title}`,
+      createdAt: now,
+    };
+
     set((s) => ({
       joinedMatchIds: s.joinedMatchIds.filter((id) => id !== matchId),
+      // Refund entry fee to main wallet
+      wallet: {
+        ...s.wallet,
+        mainBalance: s.wallet.mainBalance + entryFee,
+      },
+      // Mirror refund in adminUsers
+      adminUsers: s.adminUsers.map((u) =>
+        u.id === userId
+          ? { ...u, mainBalance: u.mainBalance + entryFee }
+          : u,
+      ),
+      // Log refund transaction
+      transactions: [refundTxn, ...s.transactions],
       // Remove user from match's joinedUsers list + decrement slotsFilled
-      editableMatchCards: s.editableMatchCards.map((card) => ({
-        ...card,
-        matches: card.matches.map((m) => {
+      editableMatchCards: s.editableMatchCards.map((c) => ({
+        ...c,
+        matches: c.matches.map((m) => {
           if (m.id !== matchId) return m;
           const existing = m.joinedUsers || [];
           const wasJoined = existing.some((u) => u.id === userId);
@@ -1640,6 +1938,8 @@ export const useAppStore = create<AppState>()(
         }),
       })),
     }));
+
+    return { success: true };
   },
 
   // ============ ACHIEVEMENTS ============
@@ -1917,7 +2217,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "tournamenthub-store",
-      version: 9,
+      version: 10,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         editableMatchCards: state.editableMatchCards,

@@ -37,12 +37,20 @@ export function GamingAddaView() {
       });
       return;
     }
-    joinMatch(match.id);
-    pushToast({
-      title: `Joined ${match.title} ✓`,
-      description: `${card.gameName} · ${match.mode} · ${match.map} · Entry ₹${match.entryFee} · Prize pool ₹${match.prizePool}`,
-      variant: "success",
-    });
+    const result = joinMatch(match.id);
+    if (result.success) {
+      pushToast({
+        title: `Joined ${match.title} ✓`,
+        description: `${card.gameName} · ${match.mode} · ${match.map} · Entry ₹${match.entryFee} deducted · Prize pool ₹${match.prizePool}`,
+        variant: "success",
+      });
+    } else {
+      pushToast({
+        title: "Could not join",
+        description: result.error || "Unknown error",
+        variant: "destructive",
+      });
+    }
   };
 
   return (

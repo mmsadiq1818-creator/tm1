@@ -51,12 +51,20 @@ export function MyMatchesView() {
   });
 
   const handleLeave = (match: GameMatch, card: GameMatchCard) => {
-    leaveMatch(match.id);
-    pushToast({
-      title: `Left ${match.title}`,
-      description: `${card.gameName} · ${match.mode} · Entry fee ₹${match.entryFee} refunded`,
-      variant: "info",
-    });
+    const result = leaveMatch(match.id);
+    if (result.success) {
+      pushToast({
+        title: `Left ${match.title}`,
+        description: `${card.gameName} · ${match.mode} · Entry fee ₹${match.entryFee} refunded to main wallet`,
+        variant: "info",
+      });
+    } else {
+      pushToast({
+        title: "Could not leave",
+        description: result.error || "Unknown error",
+        variant: "destructive",
+      });
+    }
   };
 
   return (

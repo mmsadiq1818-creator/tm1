@@ -71,12 +71,20 @@ export function GameMatchesView() {
       });
       return;
     }
-    joinMatch(match.id);
-    pushToast({
-      title: `Joined ${match.title} ✓`,
-      description: `${card?.gameName} · ${match.mode} · Entry fee ₹${match.entryFee}`,
-      variant: "success",
-    });
+    const result = joinMatch(match.id);
+    if (result.success) {
+      pushToast({
+        title: `Joined ${match.title} ✓`,
+        description: `${card?.gameName} · ${match.mode} · Entry fee ₹${match.entryFee} deducted`,
+        variant: "success",
+      });
+    } else {
+      pushToast({
+        title: "Could not join",
+        description: result.error || "Unknown error",
+        variant: "destructive",
+      });
+    }
   };
 
   if (!card || !mode) {
