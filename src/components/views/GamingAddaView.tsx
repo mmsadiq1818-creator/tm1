@@ -248,6 +248,9 @@ function MatchRow({
       {/* Match title + badges */}
       <div className="flex items-center gap-2 mb-2.5">
         <Bomb className="h-3.5 w-3.5 text-text-3 shrink-0" />
+        <span className="rounded-md bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand shrink-0">
+          #{match.matchNumber}
+        </span>
         <p className="text-sm font-bold text-text-1 flex-1 truncate">
           {card.gameName.split(" ")[0]} – {match.title}
         </p>

@@ -1192,6 +1192,19 @@ export const useAppStore = create<AppState>()(
             }
           : u,
       ),
+      // ALSO update the live wallet if this action targets the current logged-in user.
+      // Without this, kill-reward approvals / admin credits show in transaction history
+      // but the user's wallet balance doesn't actually change.
+      wallet: s.user?.id === userId
+        ? {
+            ...s.wallet,
+            mainBalance: walletType === "main" ? newBalance : s.wallet.mainBalance,
+            bonusBalance: walletType === "bonus" ? newBalance : s.wallet.bonusBalance,
+            winningBalance: walletType === "winning" ? newBalance : s.wallet.winningBalance,
+            // Track totals for credits
+            totalWon: action === "credit" && walletType === "winning" ? s.wallet.totalWon + amount : s.wallet.totalWon,
+          }
+        : s.wallet,
       transactions: [newTx, ...s.transactions],
       auditLogs: [auditLog, ...s.auditLogs],
     }));
@@ -2179,6 +2192,13 @@ export const useAppStore = create<AppState>()(
     const newMatchId = `admin-${Date.now().toString(36)}`;
     const autoPrize = Math.round(data.entryFee * data.slotsTotal * 0.9);
     const prizePool = data.prizePool && data.prizePool > 0 ? data.prizePool : autoPrize;
+    const startTime = data.startTime;
+
+    // Find the game card to get game info
+    const card = state.editableMatchCards.find((c) => c.id === cardId);
+    if (!card) return;
+    const game = state.games.find((g) => g.slug === card.gameSlug) || state.games[0];
+
     const newMatch = {
       id: newMatchId,
       matchNumber,
@@ -2190,17 +2210,70 @@ export const useAppStore = create<AppState>()(
       perKill: data.perKill,
       slotsFilled: 0,
       slotsTotal: data.slotsTotal,
-      startTime: data.startTime,
+      startTime,
       status: "upcoming" as const,
       roomId: data.roomId,
       roomPassword: data.roomPassword,
     };
+
+    // ── ALSO create a tournament entry so the match appears in the admin
+    //    Tournaments tab (bidirectional sync with createTournament) ──
+    const tournamentId = genId("t");
+    const winnerCount = 3;
+    const distribution = Array.from({ length: winnerCount }, (_, i) => {
+      const rank = i + 1;
+      const percentage = rank === 1 ? 0.5 : rank === 2 ? 0.25 : 0.12;
+      return {
+        rank,
+        amount: Math.round((prizePool * percentage) / 10) * 10,
+        percentage: Math.round(percentage * 100),
+      };
+    });
+    const newTournament: Tournament = {
+      id: tournamentId,
+      name: data.matchName || `Match #${matchNumber}`,
+      game: game.name,
+      gameSlug: game.slug,
+      gameCategoryId: game.id,
+      gameIcon: game.iconUrl,
+      gamePrimaryColor: game.primaryColor,
+      description: `${data.matchName || `Match #${matchNumber}`} — ${game.name} · ${data.mode} · ${data.map}. ${data.slotsTotal} players compete for a prize pool of ₹${prizePool.toLocaleString("en-IN")}.`,
+      rules: [
+        `1. Entry fee ₹${data.entryFee} is non-refundable once the match starts.`,
+        `2. Be online 10 minutes before the start time. Late joiners will be disqualified.`,
+        `3. Room ID and password will be shared 5 minutes before start via in-app notification.`,
+        `4. Use of hacks, mods, or third-party tools results in permanent ban + forfeit.`,
+        `5. Per-kill reward ₹${data.perKill} credited to winning wallet after admin review.`,
+        `6. Top ${winnerCount} players win prizes credited to winning wallet within 30 minutes.`,
+      ].join("\n"),
+      entryFee: data.entryFee,
+      prizePool,
+      commissionRate: 0.1,
+      prizeDistribution: distribution,
+      type: "single_elimination",
+      maxParticipants: data.slotsTotal,
+      currentParticipants: 0,
+      winnerCount,
+      status: "registration_open",
+      startTime,
+      endTime: new Date(new Date(startTime).getTime() + 3 * 3600 * 1000).toISOString(),
+      registrationCloseTime: new Date(new Date(startTime).getTime() - 15 * 60 * 1000).toISOString(),
+      createdAt: new Date().toISOString(),
+    };
+
     set({
-      editableMatchCards: state.editableMatchCards.map((card) =>
-        card.id === cardId
-          ? { ...card, matches: [...card.matches, newMatch], totalMatches: card.matches.length + 1 }
-          : card,
+      // Add the match to the game card
+      editableMatchCards: state.editableMatchCards.map((c) =>
+        c.id === cardId
+          ? { ...c, matches: [...c.matches, newMatch], totalMatches: c.matches.length + 1 }
+          : c,
       ),
+      // ALSO add a tournament entry so it appears in admin Tournaments tab
+      tournaments: [newTournament, ...state.tournaments],
+      adminMetrics: {
+        ...state.adminMetrics,
+        activeTournaments: state.adminMetrics.activeTournaments + 1,
+      },
     });
   },
   deleteMatch: (matchId) => {
@@ -2217,7 +2290,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "tournamenthub-store",
-      version: 10,
+      version: 11,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         editableMatchCards: state.editableMatchCards,

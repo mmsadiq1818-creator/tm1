@@ -269,6 +269,9 @@ function MatchPricingRow({
     <div className="p-3">
       {/* Match info */}
       <div className="flex items-center gap-2 mb-3">
+        <span className="rounded-md bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand shrink-0">
+          #{match.matchNumber}
+        </span>
         <span className="text-sm font-bold text-text-1">{match.title}</span>
         <span
           className="rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase"
