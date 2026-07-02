@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion} from "framer-motion";
 import {
   Trophy,
   Lock,
@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { computeUserLevel } from "@/lib/mock-data";
-import { cn, relativeTime, formatCurrency } from "@/lib/utils";
+import { cn, relativeTime} from "@/lib/utils";
 import type { Achievement, AchievementCategory, AchievementRarity } from "@/lib/types";
 
 const RARITY_META: Record<AchievementRarity, { label: string; color: string; bg: string; border: string; glow: string }> = {

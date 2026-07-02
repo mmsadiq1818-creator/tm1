@@ -12,7 +12,6 @@ import {
   Gamepad2,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { cn, formatCurrencyCompact } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
 import { useNow } from "@/lib/useNow";

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Mail, Phone, Lock, User, ChevronRight, Trophy, Eye, EyeOff, ArrowRight } from "lucide-react";
+import { Mail, Phone, Lock, User, Trophy, Eye, EyeOff, ArrowRight } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { isValidEmail, isValidIndianPhone, passwordStrength, cn } from "@/lib/utils";
 

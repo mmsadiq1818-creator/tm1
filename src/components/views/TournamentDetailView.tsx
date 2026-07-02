@@ -144,7 +144,7 @@ export function TournamentDetailView() {
         <div className="flex items-start justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold text-text-1 sm:text-2xl">{tournament.name}</h1>
-            <p className="mt-1 text-sm text-text-3">{tournament.game} · {tournament.type.replace("_", " ")}</p>
+            <p className="mt-1 text-sm text-text-3">{tournament.game} · Single Round Tournament</p>
           </div>
           <span
             className={cn(
@@ -238,29 +238,6 @@ export function TournamentDetailView() {
         <div className="mt-4">
           <TournamentChat tournamentId={tournament.id} />
         </div>
-
-        {/* Bracket link — show only for live/completed tournaments */}
-        {(isLive || isCompleted) && (
-          <button
-            onClick={() => navigate("tournament-bracket", { tournamentId: tournament.id })}
-            className="mt-4 flex w-full items-center justify-between rounded-xl border border-brand/40 bg-brand/5 p-4 text-left transition-colors hover:bg-brand/10"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg gradient-brand">
-                <Trophy className="h-5 w-5 text-white" />
-              </div>
-              <div>
-                <p className="text-sm font-bold text-text-1">View Tournament Bracket</p>
-                <p className="text-[11px] text-text-3">
-                  {isCompleted ? "Final results · " : "Live matches · "}
-                  {isCompleted && "Champion crowned"}
-                  {isLive && "In progress"}
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="h-4 w-4 text-brand" />
-          </button>
-        )}
 
         {/* Prize distribution */}
         <div className="mt-4">

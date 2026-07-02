@@ -16,7 +16,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn} from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { RoomCredentials } from "@/components/game/RoomCredentials";
 import { MatchLeaderboard } from "@/components/game/MatchLeaderboard";

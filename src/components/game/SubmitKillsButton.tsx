@@ -327,7 +327,7 @@ export function SubmitKillsButton({
 // ============================================================
 // SUBMIT KILLS MODAL — dropdown kill count + image upload
 // ============================================================
-export function SubmitKillsModal({
+function SubmitKillsModal({
   match,
   card,
   onClose,

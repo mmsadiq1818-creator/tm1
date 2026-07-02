@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronLeft, AlertCircle, CheckCircle2, Shield } from "lucide-react";
+import { AlertCircle, Shield } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { Header } from "./AddMoneyView";
 import { formatCurrency, isValidUpiId, cn } from "@/lib/utils";

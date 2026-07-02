@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Trophy, Crown, TrendingUp } from "lucide-react";
+import { Trophy, TrendingUp } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { Podium, RankItem } from "@/components/leaderboard/RankItem";
 import { cn } from "@/lib/utils";

@@ -21,7 +21,7 @@ import {
   HelpCircle,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { formatCurrency, initials, cn } from "@/lib/utils";
+import { formatCurrency, initials} from "@/lib/utils";
 
 export function ProfileView() {
   const { user, wallet, navigate, logout, pushToast } = useAppStore();

@@ -27,7 +27,6 @@ import { NotificationsView } from "@/components/views/NotificationsView";
 import { ReferralView } from "@/components/views/ReferralView";
 import { SettingsView, ProfileEditView } from "@/components/views/SettingsView";
 import { AdminDashboardView } from "@/components/views/AdminDashboardView";
-import { BracketView } from "@/components/tournament/BracketView";
 import { SuperAdminView } from "@/components/views/SuperAdminView";
 import { WebhookSimulatorView } from "@/components/views/WebhookSimulatorView";
 import { AchievementsView } from "@/components/views/AchievementsView";
@@ -112,7 +111,7 @@ export default function Page() {
   }
 
   // Auth views (full-screen, no chrome)
-  if (currentView === "auth-login" || currentView === "auth-register" || currentView === "auth-otp") {
+  if (currentView === "auth-login" || currentView === "auth-register") {
     return (
       <div className="min-h-screen bg-base">
         <AuthView mode={currentView === "auth-register" ? "register" : "login"} />
@@ -175,8 +174,6 @@ function CurrentView() {
       return <GameMatchesView />;
     case "tournament-detail":
       return <TournamentDetailView />;
-    case "tournament-bracket":
-      return <BracketView />;
     case "wallet":
       return <WalletView />;
     case "wallet-add":

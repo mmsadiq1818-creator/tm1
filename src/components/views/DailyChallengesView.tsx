@@ -12,7 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn} from "@/lib/utils";
 
 export function DailyChallengesView() {
   const { navigate, dailyChallenges, claimChallengeReward, pushToast } = useAppStore();

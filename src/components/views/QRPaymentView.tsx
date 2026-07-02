@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import { ChevronLeft, Clock, Loader2, CheckCircle2, XCircle } from "lucide-react";
+import { ChevronLeft, Clock, Loader2, CheckCircle2} from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { formatCurrency, countdown } from "@/lib/utils";
 

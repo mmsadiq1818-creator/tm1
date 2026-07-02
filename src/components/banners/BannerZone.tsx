@@ -15,7 +15,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string; style?: Re
   promo: Megaphone,
 };
 
-export function BannerStrip({ banner }: { banner: Banner }) {
+function BannerStrip({ banner }: { banner: Banner }) {
   const { dismissBanner, trackBannerClick, navigate } = useAppStore();
   const meta = bannerTypeMeta(banner.type);
   const Icon = ICONS[banner.type] || Info;

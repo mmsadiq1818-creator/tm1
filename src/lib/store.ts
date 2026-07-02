@@ -36,7 +36,6 @@ import {
   NOTIFICATIONS,
   TOURNAMENTS,
   TRANSACTIONS,
-  COMPLETED_WINNERS,
   REVENUE_CHART_DATA,
   GLOBAL_LEADERBOARD,
   QUICK_ALERT_PRESETS,
@@ -115,7 +114,6 @@ interface AppState {
   adminActivity: typeof ADMIN_ACTIVITY_FEED;
   revenueChart: typeof REVENUE_CHART_DATA;
   leaderboard: typeof GLOBAL_LEADERBOARD;
-  completedWinners: typeof COMPLETED_WINNERS;
   quickAlertPresets: typeof QUICK_ALERT_PRESETS;
 
   // Admin actions
@@ -169,7 +167,6 @@ interface AppState {
 
   // ============ REAL-TIME (simulated slot updates) ============
   lastSlotUpdate: { tournamentId: string; current: number; max: number; timestamp: number } | null;
-  recordSlotUpdate: (tournamentId: string, current: number, max: number) => void;
   simulateSlotJoin: () => void;
   /** Simulate other users joining matches in real-time (slot updates) */
   simulateMatchSlotJoin: () => void;
@@ -682,7 +679,6 @@ export const useAppStore = create<AppState>()(
   adminActivity: ADMIN_ACTIVITY_FEED,
   revenueChart: REVENUE_CHART_DATA,
   leaderboard: GLOBAL_LEADERBOARD,
-  completedWinners: COMPLETED_WINNERS,
   quickAlertPresets: QUICK_ALERT_PRESETS,
   killSubmissions: [] as KillSubmission[],
 
@@ -1527,15 +1523,6 @@ export const useAppStore = create<AppState>()(
 
   // ============ REAL-TIME ============
   lastSlotUpdate: null,
-  recordSlotUpdate: (tournamentId, current, max) =>
-    set(() => ({
-      lastSlotUpdate: {
-        tournamentId,
-        current,
-        max,
-        timestamp: Date.now(),
-      },
-    })),
   simulateSlotJoin: () => {
     const state = get();
     // Pick a random open tournament with slots available
@@ -1944,7 +1931,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "tournamenthub-store",
-      version: 8,
+      version: 9,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         editableMatchCards: state.editableMatchCards,

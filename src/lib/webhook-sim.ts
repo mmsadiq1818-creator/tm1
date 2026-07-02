@@ -30,7 +30,7 @@ export interface StoredOrder {
   createdAt: string;
 }
 
-export interface VerificationResult {
+interface VerificationResult {
   step: number;
   name: string;
   status: "pass" | "fail" | "info";

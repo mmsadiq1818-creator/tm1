@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { findMatchById, getLiveMatchStatus } from "@/lib/gaming-adda-data";
-import { cn, formatCurrency, initials, relativeTime } from "@/lib/utils";
+import { cn, formatCurrency, relativeTime } from "@/lib/utils";
 import type { GameMatch, GameMatchCard, KillSubmission } from "@/lib/types";
 import { useNow } from "@/lib/useNow";
 

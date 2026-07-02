@@ -49,7 +49,6 @@ import {
   ReferenceLine,
 } from "recharts";
 import { useAppStore } from "@/lib/store";
-import { getLiveTournamentStatus } from "@/lib/gaming-adda-data";
 import { useNow } from "@/lib/useNow";
 import { JoinedUsersList } from "@/components/game/JoinedUsersList";
 import { Header } from "./AddMoneyView";
@@ -712,7 +711,7 @@ function TournamentsTab() {
                     </button>
                   )}
                   <span className="ml-auto text-[10px] text-text-3">
-                    {t.type.replace(/_/g, " ")} · {t.winnerCount} winners
+                    Single Round · {t.winnerCount} winners
                   </span>
                 </div>
 
@@ -867,7 +866,8 @@ function CreateTournamentModal({
   const [description, setDescription] = useState("");
   const [rules, setRules] = useState("");
   const [status, setStatus] = useState("registration_open");
-  const [type, setType] = useState("single_elimination");
+  // Tournament type is always "single_elimination" — single-round format only.
+  const type = "single_elimination";
 
   const selectedGame = games.find((g) => g.slug === gameSlug) || games[0];
   const autoPrize = Math.round(
@@ -1132,16 +1132,9 @@ function CreateTournamentModal({
               </div>
               <div>
                 <label className="text-[9px] uppercase text-text-3">Format</label>
-                <select
-                  value={type}
-                  onChange={(e) => setType(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-xs text-text-1 focus:border-brand focus:outline-none"
-                >
-                  <option value="single_elimination">Single Elim</option>
-                  <option value="double_elimination">Double Elim</option>
-                  <option value="league">League</option>
-                  <option value="round_robin">Round Robin</option>
-                </select>
+                <div className="mt-1 w-full rounded-lg border border-token bg-overlay/60 py-2 px-2 text-xs font-semibold text-text-2">
+                  Single Round Tournament
+                </div>
               </div>
             </div>
           </div>

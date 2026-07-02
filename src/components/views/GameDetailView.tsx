@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { motion } from "framer-motion";
-import { ChevronLeft, Users, Trophy, Zap, ChevronRight } from "lucide-react";
+import { ChevronLeft, Users, Trophy, Zap} from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { TournamentCard } from "@/components/game/GameCard";
 import { formatCurrencyCompact, formatSchedule, cn } from "@/lib/utils";

@@ -17,12 +17,12 @@ const inHours = (h: number) => new Date(now + h * 3600 * 1000).toISOString();
 const inMinutes = (m: number) => new Date(now + m * 60 * 1000).toISOString();
 
 // Generate deterministic room credentials from match ID
-export function genRoomId(matchId: string): string {
+function genRoomId(matchId: string): string {
   let hash = 0;
   for (let i = 0; i < matchId.length; i++) hash = (hash * 31 + matchId.charCodeAt(i)) & 0x7fffffff;
   return `${(hash % 900000 + 100000).toString()}`;
 }
-export function genRoomPassword(matchId: string): string {
+function genRoomPassword(matchId: string): string {
   let hash = 0;
   for (let i = 0; i < matchId.length; i++) hash = (hash * 37 + matchId.charCodeAt(i) * 7) & 0x7fffffff;
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -179,7 +179,7 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
 // ============================================================
 
 /** Match duration in milliseconds (30 minutes) */
-export const MATCH_DURATION_MS = 30 * 60 * 1000;
+const MATCH_DURATION_MS = 30 * 60 * 1000;
 
 /**
  * Compute the LIVE status of a match based on current time vs startTime.

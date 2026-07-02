@@ -1,71 +1,9 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Users, Clock, Trophy } from "lucide-react";
-import type { GameCategory } from "@/lib/types";
-import { formatCurrencyCompact } from "@/lib/utils";
-
-export function GameCategoryCard({ game }: { game: GameCategory }) {
-  // Importing hooks here via prop drilling is messy — keep it self-contained
-  return null;
-}
-
-// Actually implement it properly using the store
-import { useAppStore } from "@/lib/store";
+import { Users, Trophy } from "lucide-react";
 import { formatSchedule } from "@/lib/utils";
-
-export function GameCard({ game }: { game: GameCategory }) {
-  const { navigate } = useAppStore();
-
-  return (
-    <motion.button
-      whileHover={{ y: -4 }}
-      whileTap={{ scale: 0.97 }}
-      onClick={() => navigate("game-detail", { gameSlug: game.slug })}
-      className="group relative overflow-hidden rounded-2xl border border-token bg-raised p-4 text-left transition-colors hover:border-brand/40"
-    >
-      {/* Gradient background glow */}
-      <div
-        className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full opacity-30 blur-2xl transition-opacity group-hover:opacity-50"
-        style={{ backgroundColor: game.primaryColor }}
-      />
-
-      {/* Featured badge */}
-      {game.isFeatured && (
-        <div className="absolute right-3 top-3 rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gold">
-          ★ Featured
-        </div>
-      )}
-
-      <div className="relative">
-        {/* Game icon */}
-        <div
-          className="flex h-14 w-14 items-center justify-center rounded-2xl text-3xl"
-          style={{
-            backgroundColor: `${game.primaryColor}22`,
-            border: `1px solid ${game.primaryColor}44`,
-          }}
-        >
-          {game.iconUrl}
-        </div>
-
-        <p className="mt-3 text-base font-bold text-text-1">{game.name}</p>
-        <p className="mt-1 line-clamp-2 text-xs text-text-3">{game.description}</p>
-
-        <div className="mt-3 flex items-center gap-3 text-[11px]">
-          <span className="flex items-center gap-1 text-text-2">
-            <Trophy className="h-3 w-3 text-gold" />
-            {game.activeTournaments} live
-          </span>
-          <span className="text-text-3">·</span>
-          <span className="text-text-2">
-            {formatCurrencyCompact(game.totalPrizesDistributed)} paid out
-          </span>
-        </div>
-      </div>
-    </motion.button>
-  );
-}
+import { useAppStore } from "@/lib/store";
 
 export function TournamentCard({ tournamentId }: { tournamentId: string }) {
   const { tournaments, navigate, joinedTournamentIds } = useAppStore();

@@ -14,7 +14,7 @@ import {
   Gamepad2,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { cn, formatCurrencyCompact } from "@/lib/utils";
+import { cn} from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { SubmitKillsButton } from "@/components/game/SubmitKillsButton";
 import { JoinedUsersList } from "@/components/game/JoinedUsersList";

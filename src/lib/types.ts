@@ -37,11 +37,7 @@ export type TournamentStatus =
   | "completed"
   | "cancelled";
 
-export type TournamentType =
-  | "single_elimination"
-  | "double_elimination"
-  | "league"
-  | "round_robin";
+export type TournamentType = "single_elimination";
 
 export interface PrizeTier {
   rank: number;
@@ -172,32 +168,6 @@ export interface LeaderboardEntry {
   isCurrentUser?: boolean;
 }
 
-export interface Participant {
-  id: string;
-  userId: string;
-  userName: string;
-  userAvatar?: string;
-  tournamentId: string;
-  status: "registered" | "active" | "eliminated" | "winner";
-  rank?: number;
-  prizeWon: number;
-  joinedAt: string;
-}
-
-export interface Match {
-  id: string;
-  tournamentId: string;
-  round: number;
-  matchNumber: number;
-  player1?: { id: string; name: string };
-  player2?: { id: string; name: string };
-  player1Score?: number;
-  player2Score?: number;
-  winner?: string;
-  status: "scheduled" | "live" | "completed" | "walkover" | "bye";
-  scheduledAt?: string;
-}
-
 export interface NotificationItem {
   id: string;
   userId: string;
@@ -237,14 +207,6 @@ export interface Achievement {
   isSecret?: boolean;
 }
 
-export interface UserLevel {
-  level: number;
-  totalXp: number;
-  currentLevelXp: number;
-  nextLevelXp: number;
-  progressPercent: number;
-}
-
 export interface WithdrawRequest {
   id: string;
   userId: string;
@@ -265,33 +227,6 @@ export interface WithdrawRequest {
   reviewedBy?: string;
   /** Linked transaction ID — used to find the held-amount transaction for status updates / refunds */
   transactionId?: string;
-}
-
-export interface BracketMatch {
-  id: string;
-  round: number;
-  matchNumber: number;
-  player1?: { id: string; name: string; isWinner?: boolean };
-  player2?: { id: string; name: string; isWinner?: boolean };
-  status: "scheduled" | "live" | "completed" | "bye";
-  score?: string;
-}
-
-export interface Bracket {
-  rounds: {
-    round: number;
-    label: string;
-    matches: BracketMatch[];
-  }[];
-  champion?: { id: string; name: string };
-}
-
-/** Double-elimination bracket = winners bracket + losers bracket + grand final */
-export interface DoubleElimBracket {
-  winners: Bracket;
-  losers: Bracket;
-  grandFinal?: BracketMatch & { label: string };
-  champion?: { id: string; name: string };
 }
 
 export interface ChatMessage {
@@ -344,14 +279,12 @@ export type ViewKey =
   | "splash"
   | "auth-login"
   | "auth-register"
-  | "auth-otp"
   | "home"
   | "games"
   | "game-detail"
   | "game-modes"
   | "game-matches"
   | "tournament-detail"
-  | "tournament-bracket"
   | "wallet"
   | "wallet-add"
   | "wallet-qr"

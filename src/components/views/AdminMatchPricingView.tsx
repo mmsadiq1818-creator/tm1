@@ -19,7 +19,7 @@ import {
   EyeOff,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn} from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { JoinedUsersList } from "@/components/game/JoinedUsersList";
 import { useNow } from "@/lib/useNow";

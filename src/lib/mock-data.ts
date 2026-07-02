@@ -6,7 +6,6 @@ import type {
   Transaction,
   Banner,
   LeaderboardEntry,
-  Participant,
   NotificationItem,
   WithdrawRequest,
   Achievement,
@@ -88,8 +87,8 @@ function makeTournament(
   const commissionRate = 0.1;
   const grossPool = entryFee * maxParticipants;
   const prizePool = Math.round(grossPool * (1 - commissionRate));
-  const winnerCount =
-    type === "league" ? 8 : type === "round_robin" ? 4 : type === "double_elimination" ? 4 : 3;
+  // Single-round tournament — always 3 winners (1st, 2nd, 3rd)
+  const winnerCount = 3;
   const distribution = Array.from({ length: winnerCount }, (_, i) => {
     const rank = i + 1;
     const percentage =
@@ -151,19 +150,19 @@ export const TOURNAMENTS: Tournament[] = [
   makeTournament("t2", bgmi, "BGMI Solo Showdown", 49, 50, 50, "live", -1, "single_elimination"),
   makeTournament("t3", ff, "Free Fire MAX Friday Frenzy", 25, 50, 48, "live", -0.25, "single_elimination"),
   makeTournament("t4", bgmi, "BGMI Squad Championship", 199, 32, 32, "live", -0.75, "single_elimination"),
-  makeTournament("t25", ff, "Free Fire MAX Double Elim Cup", 149, 16, 16, "live", -1.5, "double_elimination"),
+  makeTournament("t25", ff, "Free Fire MAX Double Elim Cup", 149, 16, 16, "live", -1.5, "single_elimination"),
   makeTournament("t26", ludo, "Ludo King Live Showdown", 19, 16, 14, "live", -0.5, "single_elimination"),
   // OPEN — starting soon
   makeTournament("t5", ff, "Weekend Warrior — Free Fire MAX Squad", 149, 100, 78, "registration_open", 2, "single_elimination"),
   makeTournament("t6", bgmi, "BGMI Duo Domination", 79, 50, 32, "registration_open", 3.5, "single_elimination"),
   makeTournament("t7", ff, "Free Fire MAX Clash Cup", 39, 50, 12, "registration_open", 5, "single_elimination"),
-  makeTournament("t8", bgmi, "BGMI Tactical Ops", 99, 32, 8, "registration_open", 6, "double_elimination"),
-  makeTournament("t9", ff, "Free Fire MAX Battle Arena", 249, 16, 4, "registration_open", 8, "league"),
+  makeTournament("t8", bgmi, "BGMI Tactical Ops", 99, 32, 8, "registration_open", 6, "single_elimination"),
+  makeTournament("t9", ff, "Free Fire MAX Battle Arena", 249, 16, 4, "registration_open", 8, "single_elimination"),
   makeTournament("t10", ludo, "Ludo King Mega Cup", 19, 100, 67, "registration_open", 1, "single_elimination"),
   makeTournament("t13", ludo, "Ludo King Quick Cup", 10, 50, 22, "registration_open", 4, "single_elimination"),
   makeTournament("t14", ff, "Free Fire MAX — Qualifier", 49, 100, 41, "registration_open", 24, "single_elimination"),
-  makeTournament("t15", bgmi, "BGMI Squad Championship", 199, 50, 23, "registration_open", 26, "double_elimination"),
-  makeTournament("t16", ff, "Free Fire MAX Pro Series", 99, 50, 9, "registration_open", 30, "league"),
+  makeTournament("t15", bgmi, "BGMI Squad Championship", 199, 50, 23, "registration_open", 26, "single_elimination"),
+  makeTournament("t16", ff, "Free Fire MAX Pro Series", 99, 50, 9, "registration_open", 30, "single_elimination"),
   makeTournament("t17", ludo, "Ludo King 1V1 Quick Match", 20, 32, 5, "registration_open", 48, "single_elimination"),
   makeTournament("t18", ff, "Free Fire MAX Late Night Lobby", 29, 50, 14, "registration_open", 0.5, "single_elimination"),
   // CLOSED
@@ -171,8 +170,8 @@ export const TOURNAMENTS: Tournament[] = [
   // COMPLETED
   makeTournament("t20", ff, "Free Fire MAX — Season 3 Final", 99, 100, 100, "completed", -48, "single_elimination"),
   makeTournament("t21", ff, "Free Fire MAX World Cup Qualifier", 49, 50, 50, "completed", -72, "single_elimination"),
-  makeTournament("t22", bgmi, "BGMI Diwali Dhamaka", 199, 50, 50, "completed", -120, "league"),
-  makeTournament("t23", bgmi, "BGMI Predator Cup", 249, 32, 32, "completed", -96, "double_elimination"),
+  makeTournament("t22", bgmi, "BGMI Diwali Dhamaka", 199, 50, 50, "completed", -120, "single_elimination"),
+  makeTournament("t23", bgmi, "BGMI Predator Cup", 249, 32, 32, "completed", -96, "single_elimination"),
   makeTournament("t24", ludo, "Ludo King India Open", 99, 32, 32, "completed", -240, "single_elimination"),
 ];
 
@@ -207,19 +206,6 @@ export const CURRENT_USER: User = {
   tournamentsWon: 9,
   totalEarnings: 18450,
   createdAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
-};
-
-// Admin user for admin dashboard access
-export const ADMIN_USER: User = {
-  ...CURRENT_USER,
-  id: "a1",
-  name: "TournamentHub Admin",
-  email: "admin@tournamenthub.com",
-  role: "admin",
-  referralCode: "ADMIN99",
-  tournamentsPlayed: 0,
-  tournamentsWon: 0,
-  totalEarnings: 0,
 };
 
 export const CURRENT_WALLET: Wallet = {
@@ -542,20 +528,6 @@ export const ADMIN_ACTIVITY_FEED = [
   { id: "a4", type: "user", text: "Sneha Reddy completed KYC verification", time: new Date(Date.now() - 3 * 3600 * 1000).toISOString() },
   { id: "a5", type: "tournament", text: "Free Fire World Cup Qualifier completed", time: new Date(Date.now() - 72 * 3600 * 1000).toISOString() },
 ];
-
-// Tournament winners for completed tournaments (mock for results UI)
-export const COMPLETED_WINNERS: Record<string, Participant[]> = {
-  t20: [
-    { id: "p1", userId: "u1", userName: "Arjun Sharma", tournamentId: "t20", status: "winner", rank: 1, prizeWon: 4500, joinedAt: "" },
-    { id: "p2", userId: "lu1", userName: "Phoenix_AK", tournamentId: "t20", status: "winner", rank: 2, prizeWon: 2250, joinedAt: "" },
-    { id: "p3", userId: "lu2", userName: "GhostSniper", tournamentId: "t20", status: "winner", rank: 3, prizeWon: 1080, joinedAt: "" },
-  ],
-  t21: [
-    { id: "p4", userId: "lu3", userName: "VenomX", tournamentId: "t21", status: "winner", rank: 1, prizeWon: 1100, joinedAt: "" },
-    { id: "p5", userId: "lu4", userName: "ShadowQueen", tournamentId: "t21", status: "winner", rank: 2, prizeWon: 550, joinedAt: "" },
-    { id: "p6", userId: "lu5", userName: "DragonSlayer", tournamentId: "t21", status: "winner", rank: 3, prizeWon: 264, joinedAt: "" },
-  ],
-};
 
 // Quick alert presets for admin banner composer
 export const QUICK_ALERT_PRESETS = [
