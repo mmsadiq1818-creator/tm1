@@ -1799,7 +1799,7 @@ export const useAppStore = create<AppState>()(
     const entryFee = match.entryFee;
     const totalBalance = state.wallet.mainBalance + state.wallet.bonusBalance;
     if (totalBalance < entryFee)
-      return { success: false, error: "Insufficient balance. Add money to your wallet." };
+      return { success: false, error: `Insufficient balance. Need ₹${entryFee}, have ₹${totalBalance}. Add money to your wallet.` };
 
     // Bonus-first debit — use bonus wallet first, then main wallet
     const bonusUsed = Math.min(entryFee, state.wallet.bonusBalance);

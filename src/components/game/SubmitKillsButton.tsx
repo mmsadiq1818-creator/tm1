@@ -78,11 +78,13 @@ export function SubmitKillsButton({
       onJoinFromParent();
       return;
     }
-    // Check total balance (main + bonus) — block if insufficient
-    if (wallet.mainBalance + wallet.bonusBalance < match.entryFee) {
+    // Check total balance (main + bonus) — read FRESH from store to avoid stale closure
+    const currentWallet = useAppStore.getState().wallet;
+    const totalBalance = currentWallet.mainBalance + currentWallet.bonusBalance;
+    if (totalBalance < match.entryFee) {
       pushToast({
         title: "Insufficient balance",
-        description: `Need ₹${match.entryFee} to join ${card.gameName} ${match.title}. Add money to your wallet.`,
+        description: `Need ₹${match.entryFee} to join ${card.gameName} ${match.title}. Your balance: ₹${totalBalance}. Add money to your wallet.`,
         variant: "destructive",
       });
       return;

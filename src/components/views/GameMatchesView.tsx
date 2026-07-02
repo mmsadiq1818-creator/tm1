@@ -63,10 +63,13 @@ export function GameMatchesView() {
   }, [visibleMatches, tab]);
 
   const handleJoin = (match: GameMatch) => {
-    if (wallet.mainBalance + wallet.bonusBalance < match.entryFee) {
+    // Read wallet FRESH from the store to avoid stale closure issues
+    const currentWallet = useAppStore.getState().wallet;
+    const totalBalance = currentWallet.mainBalance + currentWallet.bonusBalance;
+    if (totalBalance < match.entryFee) {
       pushToast({
         title: "Insufficient balance",
-        description: `Need ₹${match.entryFee} to join ${card?.gameName} ${match.title}. Add money to your wallet.`,
+        description: `Need ₹${match.entryFee} to join ${card?.gameName} ${match.title}. Your balance: ₹${totalBalance}. Add money to your wallet.`,
         variant: "destructive",
       });
       return;
