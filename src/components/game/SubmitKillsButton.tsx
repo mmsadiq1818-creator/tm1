@@ -78,21 +78,18 @@ export function SubmitKillsButton({
       onJoinFromParent();
       return;
     }
-    // Default join logic with wallet check
-    if (wallet.mainBalance + wallet.bonusBalance < match.entryFee) {
-      pushToast({
-        title: "Insufficient balance",
-        description: `Need ₹${match.entryFee} to join ${card.gameName} ${match.title}`,
-        variant: "destructive",
-      });
-      return;
-    }
+    // Join is always allowed — entry fee is deducted from whatever's available (bonus first, then main).
+    // If total balance < entry fee, the user joins with a partial payment (shortfall tracked).
     const result = joinMatch(match.id);
     if (result.success) {
+      const deducted = result.totalDeducted || 0;
+      const shortfall = result.shortfall || 0;
       pushToast({
         title: `Joined ${match.title} ✓`,
-        description: `${card.gameName} · ${match.mode} · Entry fee ₹${match.entryFee} deducted`,
-        variant: "success",
+        description: shortfall > 0
+          ? `${card.gameName} · ${match.mode} · ₹${deducted} deducted · ₹${shortfall} shortfall (joined with partial payment)`
+          : `${card.gameName} · ${match.mode} · Entry fee ₹${match.entryFee} deducted`,
+        variant: shortfall > 0 ? "warning" : "success",
       });
     } else {
       pushToast({

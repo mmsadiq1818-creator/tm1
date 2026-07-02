@@ -193,7 +193,7 @@ interface AppState {
 
   // ============ GAMING ADDA MATCHES ============
   joinedMatchIds: string[];
-  joinMatch: (matchId: string) => { success: boolean; error?: string };
+  joinMatch: (matchId: string) => { success: boolean; error?: string; shortfall?: number; totalDeducted?: number };
   leaveMatch: (matchId: string) => { success: boolean; error?: string };
 
   // ============ ACHIEVEMENTS ============
@@ -284,12 +284,15 @@ export const useAppStore = create<AppState>()(
 
     const totalBalance =
       state.wallet.mainBalance + state.wallet.bonusBalance;
-    if (totalBalance < tournament.entryFee)
-      return { success: false, error: "Insufficient balance. Add money to your wallet." };
+    // Allow joining even with insufficient balance — deduct whatever's available.
+    // Bonus-first, then main. Wallets just go to zero if total < entryFee.
 
     // Determine which wallet to debit (bonus first, then main)
     const bonusUsed = Math.min(tournament.entryFee, state.wallet.bonusBalance);
-    const mainUsed = tournament.entryFee - bonusUsed;
+    const remainingAfterBonus = tournament.entryFee - bonusUsed;
+    const mainUsed = Math.min(remainingAfterBonus, state.wallet.mainBalance);
+    const totalDeducted = bonusUsed + mainUsed;
+    const shortfall = tournament.entryFee - totalDeducted;
 
     const newTournaments = state.tournaments.map((t) =>
       t.id === tournamentId
@@ -1798,12 +1801,14 @@ export const useAppStore = create<AppState>()(
 
     const entryFee = match.entryFee;
     const totalBalance = state.wallet.mainBalance + state.wallet.bonusBalance;
-    if (totalBalance < entryFee)
-      return { success: false, error: "Insufficient balance. Add money to your wallet." };
 
-    // Bonus-first debit (same logic as joinTournament)
+    // Bonus-first debit — deduct whatever's available, even if total < entryFee.
+    // The user can join even with insufficient balance; wallets just go to zero.
     const bonusUsed = Math.min(entryFee, state.wallet.bonusBalance);
-    const mainUsed = entryFee - bonusUsed;
+    const remainingAfterBonus = entryFee - bonusUsed;
+    const mainUsed = Math.min(remainingAfterBonus, state.wallet.mainBalance);
+    const totalDeducted = bonusUsed + mainUsed;
+    const shortfall = entryFee - totalDeducted; // amount the user couldn't cover
 
     const user = state.user;
     const userId = user?.id || "u1";
@@ -1825,7 +1830,7 @@ export const useAppStore = create<AppState>()(
         balanceAfter: state.wallet.bonusBalance - bonusUsed,
         status: "success",
         reference: genReference("TXN"),
-        note: `Entry fee for ${card.gameName} · ${match.title} (bonus wallet)`,
+        note: `Entry fee for ${card.gameName} · ${match.title} (bonus wallet)${shortfall > 0 ? ` · partial ₹${shortfall} shortfall` : ""}`,
         createdAt: now,
       });
     }
@@ -1841,7 +1846,7 @@ export const useAppStore = create<AppState>()(
         balanceAfter: state.wallet.mainBalance - mainUsed,
         status: "success",
         reference: genReference("TXN"),
-        note: `Entry fee for ${card.gameName} · ${match.title}`,
+        note: `Entry fee for ${card.gameName} · ${match.title}${shortfall > 0 ? ` · partial ₹${shortfall} shortfall` : ""}`,
         createdAt: now,
       });
     }
@@ -1885,12 +1890,12 @@ export const useAppStore = create<AppState>()(
 
     // Update daily challenges: join_matches + spend (entry fee)
     get().updateChallengeProgress("join_matches", 1);
-    get().updateChallengeProgress("spend", entryFee);
+    get().updateChallengeProgress("spend", totalDeducted);
 
     // Check achievements (tournament_joined event)
     get().checkAndUnlockAchievements({ type: "tournament_joined", value: entryFee });
 
-    return { success: true };
+    return { success: true, shortfall: shortfall > 0 ? shortfall : undefined, totalDeducted };
   },
   leaveMatch: (matchId) => {
     const state = get();
@@ -2300,7 +2305,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "tournamenthub-store",
-      version: 12,
+      version: 13,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         editableMatchCards: state.editableMatchCards,

@@ -28,21 +28,16 @@ export function GamingAddaView() {
   const [tab, setTab] = useState<TabFilter>("all");
 
   const handleJoin = (match: GameMatch, card: GameMatchCard) => {
-    const totalBalance = wallet.mainBalance + wallet.bonusBalance;
-    if (totalBalance < match.entryFee) {
-      pushToast({
-        title: "Insufficient balance",
-        description: `Need ₹${match.entryFee} to join ${card.gameName} ${match.title}`,
-        variant: "destructive",
-      });
-      return;
-    }
     const result = joinMatch(match.id);
     if (result.success) {
+      const deducted = result.totalDeducted || 0;
+      const shortfall = result.shortfall || 0;
       pushToast({
         title: `Joined ${match.title} ✓`,
-        description: `${card.gameName} · ${match.mode} · ${match.map} · Entry ₹${match.entryFee} deducted · Prize pool ₹${match.prizePool}`,
-        variant: "success",
+        description: shortfall > 0
+          ? `${card.gameName} · ${match.mode} · ${match.map} · ₹${deducted} deducted · ₹${shortfall} shortfall (joined with partial payment) · Prize pool ₹${match.prizePool}`
+          : `${card.gameName} · ${match.mode} · ${match.map} · Entry ₹${match.entryFee} deducted · Prize pool ₹${match.prizePool}`,
+        variant: shortfall > 0 ? "warning" : "success",
       });
     } else {
       pushToast({
