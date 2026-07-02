@@ -19,18 +19,17 @@ import {
 import { useAppStore } from "@/lib/store";
 import { PrizeTable } from "@/components/tournament/PrizeTable";
 import { TournamentChat } from "@/components/tournament/TournamentChat";
-import { useTournamentSlotUpdates, useSocket } from "@/lib/useSocket";
+import { useSocket } from "@/lib/useSocket";
 import { formatCurrency, formatSchedule, cn } from "@/lib/utils";
 
 export function TournamentDetailView() {
-  const { tournaments, navigate, navParams, joinTournament, joinedTournamentIds, wallet, pushToast, simulateSlotJoin, lastSlotUpdate } = useAppStore();
+  const { tournaments, navigate, navParams, joinTournament, joinedTournamentIds, wallet, pushToast, simulateSlotJoin } = useAppStore();
   const tournament = tournaments.find((t) => t.id === navParams.tournamentId);
   const [showConfirm, setShowConfirm] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [slotFlash, setSlotFlash] = useState(false);
 
   // Real-time socket subscription for this tournament
-  const socketUpdate = useTournamentSlotUpdates(navParams.tournamentId);
   const { onlineCount } = useSocket();
 
   // Simulate real-time slot updates via Socket.io-like interval

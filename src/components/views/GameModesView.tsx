@@ -132,7 +132,7 @@ export function GameModesView() {
         perKillRate,
       };
     });
-  }, [card]);
+  }, [card, joinedMatchIds]);
 
   if (!card) {
     return (

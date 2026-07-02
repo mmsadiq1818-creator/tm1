@@ -166,7 +166,6 @@ interface AppState {
   createAdmin: (data: { name: string; email: string; role: "admin" | "superadmin"; permissions: string[] }) => { success: boolean; error?: string };
 
   // ============ REAL-TIME (simulated slot updates) ============
-  lastSlotUpdate: { tournamentId: string; current: number; max: number; timestamp: number } | null;
   simulateSlotJoin: () => void;
   /** Simulate other users joining matches in real-time (slot updates) */
   simulateMatchSlotJoin: () => void;
@@ -1522,7 +1521,6 @@ export const useAppStore = create<AppState>()(
   },
 
   // ============ REAL-TIME ============
-  lastSlotUpdate: null,
   simulateSlotJoin: () => {
     const state = get();
     // Pick a random open tournament with slots available
@@ -1542,12 +1540,6 @@ export const useAppStore = create<AppState>()(
           ? { ...t, currentParticipants: newCount, status: newStatus }
           : t,
       ),
-      lastSlotUpdate: {
-        tournamentId: target.id,
-        current: newCount,
-        max: target.maxParticipants,
-        timestamp: Date.now(),
-      },
     });
   },
   simulateMatchSlotJoin: () => {
@@ -1589,12 +1581,6 @@ export const useAppStore = create<AppState>()(
             }
           : card,
       ),
-      lastSlotUpdate: {
-        tournamentId: target.matchId,
-        current: (state.editableMatchCards.find((c) => c.id === target.cardId)?.matches.find((m) => m.id === target.matchId)?.slotsFilled || 0) + 1,
-        max: state.editableMatchCards.find((c) => c.id === target.cardId)?.matches.find((m) => m.id === target.matchId)?.slotsTotal || 0,
-        timestamp: Date.now(),
-      },
     }));
   },
 
