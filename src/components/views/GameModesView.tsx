@@ -236,86 +236,45 @@ export function GameModesView() {
         </p>
       </div>
 
-      {/* Mode cards grid — each mode is a box */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {/* Mode cards grid — 3 per row, simple plain design */}
+      <div className="grid grid-cols-3 gap-3">
         {modeGroups.map((group, idx) => (
           <motion.button
             key={group.mode}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: idx * 0.05 }}
-            whileHover={{ y: -3 }}
+            whileHover={{ y: -2 }}
             whileTap={{ scale: 0.98 }}
             onClick={() => navigate("game-matches", { gameSlug: card.gameSlug, mode: group.mode })}
-            className="group relative overflow-hidden rounded-2xl border bg-raised p-4 text-left transition-colors hover:border-brand/40"
-            style={{ borderColor: `${group.meta.color}30` }}
+            className="group flex flex-col items-center justify-center rounded-xl border border-token bg-raised p-4 text-center transition-colors hover:border-brand/40"
           >
-            {/* Gradient glow */}
+            {/* Mode icon — large, centered */}
             <div
-              className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full opacity-20 blur-2xl transition-opacity group-hover:opacity-40"
-              style={{ backgroundColor: group.meta.color }}
-            />
-
-            <div className="relative flex items-start gap-3">
-              {/* Mode icon */}
-              <div
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-2xl"
-                style={{
-                  backgroundColor: `${group.meta.color}22`,
-                  border: `1px solid ${group.meta.color}44`,
-                }}
-              >
-                {group.meta.icon}
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className="text-base font-bold text-text-1">{group.mode}</p>
-                  {group.liveCount > 0 && (
-                    <span className="flex items-center gap-1 rounded-full bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-red-400">
-                      <span className="relative flex h-1.5 w-1.5">
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-                        <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
-                      </span>
-                      {group.liveCount} LIVE
-                    </span>
-                  )}
-                </div>
-                <p className="mt-0.5 text-[11px] text-text-3">{group.meta.description}</p>
-                <p className="text-[10px] text-text-3">{group.meta.teamSize}</p>
-
-                {/* Stats */}
-                <div className="mt-2.5 grid grid-cols-3 gap-2 text-[10px]">
-                  <div className="rounded-lg bg-overlay/60 px-2 py-1">
-                    <p className="text-text-3">Matches</p>
-                    <p className="font-mono font-bold text-text-1">{group.matches.length}</p>
-                  </div>
-                  <div className="rounded-lg bg-overlay/60 px-2 py-1">
-                    <p className="text-text-3">Prize Pool</p>
-                    <p className="font-mono font-bold text-gold">₹{group.totalPrize.toLocaleString("en-IN")}</p>
-                  </div>
-                  <div className="rounded-lg bg-overlay/60 px-2 py-1">
-                    <p className="text-text-3">Slots</p>
-                    <p className="font-mono font-bold text-text-1">
-                      {group.filledSlots}/{group.totalSlots}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Per-kill reward badge */}
-                {group.hasPerKill && (
-                  <div className="mt-2 flex items-center gap-1.5">
-                    <span className="flex items-center gap-1 rounded-md bg-blue-500/15 px-1.5 py-0.5 text-[9px] font-bold text-blue-400">
-                      <Crosshair className="h-2.5 w-2.5" />
-                      ₹{group.perKillRate}/kill reward
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Chevron */}
-              <ChevronRight className="h-5 w-5 shrink-0 text-text-3 transition-transform group-hover:translate-x-1" />
+              className="flex h-14 w-14 items-center justify-center rounded-2xl text-3xl"
+              style={{ backgroundColor: `${group.meta.color}18` }}
+            >
+              {group.meta.icon}
             </div>
+
+            {/* Mode name */}
+            <p className="mt-3 text-sm font-bold text-text-1">{group.mode}</p>
+
+            {/* Matches count */}
+            <p className="mt-1 text-[10px] text-text-3">
+              {group.matches.length} match{group.matches.length !== 1 ? "es" : ""}
+            </p>
+
+            {/* LIVE badge */}
+            {group.liveCount > 0 && (
+              <span className="mt-1.5 flex items-center gap-1 rounded-full bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-red-400">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
+                </span>
+                {group.liveCount} LIVE
+              </span>
+            )}
           </motion.button>
         ))}
       </div>
