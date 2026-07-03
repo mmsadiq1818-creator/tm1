@@ -34,11 +34,11 @@ export function SplashView() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-base">
-      {/* Full-screen splash image — object-cover fills top/bottom areas (no black bars) */}
+      {/* Full-screen splash image — object-contain fits the ENTIRE image (no cropping at top or bottom) */}
       <img
         src="/splash.png"
         alt="TournamentHub Pro — Loading"
-        className="absolute inset-0 h-full w-full object-cover object-center"
+        className="absolute inset-0 m-auto max-h-full max-w-full object-contain"
       />
 
       {/* Loading progress bar at the bottom */}
