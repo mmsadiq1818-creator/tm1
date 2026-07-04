@@ -4,7 +4,6 @@ import { motion } from "framer-motion";
 import { Trophy, ChevronRight } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { BannerZone, LiveTicker } from "@/components/banners/BannerZone";
-import { BalanceCard } from "@/components/wallet/BalanceCard";
 import { LiveActivityFeed } from "@/components/layout/LiveActivityFeed";
 import { GameModeCards } from "@/components/game/GameModeCards";
 
@@ -18,9 +17,6 @@ export function HomeView() {
 
       {/* Live ticker */}
       <LiveTicker />
-
-      {/* Balance */}
-      <BalanceCard />
 
       {/* 3 Game Cards with inner mode cards (Solo, Duo, Squad, etc.) */}
       <GameModeCards />
