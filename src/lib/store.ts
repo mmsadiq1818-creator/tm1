@@ -1279,7 +1279,7 @@ export const useAppStore = create<AppState>()(
       const newMatch = {
         id: `tour-${tournamentId}`,
         title: data.name || "Untitled Match",
-        mode: ((data as any).mode || "Solo") as any,
+        mode: ((data as any).mode || "FF Solo") as any,
         map: (data as any).map || "TBD",
         entryFee,
         prizePool,
@@ -2296,7 +2296,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "tournamenthub-store",
-      version: 18,
+      version: 19,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         editableMatchCards: state.editableMatchCards,
@@ -2341,10 +2341,19 @@ export const useAppStore = create<AppState>()(
               }
               return fm;
             });
-            // Keep admin-added matches
-            const adminMatches = card.matches.filter(
-              (m) => m.id.startsWith("admin-") || m.id.startsWith("tour-"),
-            );
+            // Keep admin-added matches — migrate old mode names to new ones
+            const MODE_MIGRATION: Record<string, string> = {
+              "Solo": "FF Solo",
+              "Duo": "FF Duo",
+              "Squad": "FF Duo",
+              "Lone Wolf": "LW 2V2",
+            };
+            const adminMatches = card.matches
+              .filter((m) => m.id.startsWith("admin-") || m.id.startsWith("tour-"))
+              .map((m) => ({
+                ...m,
+                mode: (MODE_MIGRATION[m.mode] || m.mode) as any,
+              }));
             return {
               ...card,
               matches: [...refreshedMockMatches, ...adminMatches],

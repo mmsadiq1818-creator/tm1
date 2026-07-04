@@ -24,7 +24,7 @@ import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { JoinedUsersList } from "@/components/game/JoinedUsersList";
 import { useNow } from "@/lib/useNow";
 
-const MODE_OPTIONS = ["Solo", "Duo", "Squad", "CS 1V1", "CS 2V2", "Lone Wolf", "1V1", "4P"];
+const MODE_OPTIONS = ["FF Solo", "FF Duo", "LW 1V1", "CS 1V1", "CS 2V2", "LW 2V2"];
 
 export function AdminMatchPricingView() {
   const { editableMatchCards, updateMatchPricing, updateRoomCredentials, createNewMatch, deleteMatch, navigate, pushToast, user } = useAppStore();
@@ -504,7 +504,7 @@ function CreateMatchModal({
   onClose: () => void;
   onCreate: (data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string; prizePool?: number; roomId?: string; roomPassword?: string; matchName?: string }) => void;
 }) {
-  const [mode, setMode] = useState("Solo");
+  const [mode, setMode] = useState("FF Solo");
   const [map, setMap] = useState("");
   const [matchName, setMatchName] = useState("");
   const [entryFee, setEntryFee] = useState("2");

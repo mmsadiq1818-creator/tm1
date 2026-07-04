@@ -1,0 +1,2002 @@
+     1→"use client";
+     2→
+     3→import { useMemo, useState } from "react";
+     4→import { motion, AnimatePresence } from "framer-motion";
+     5→import {
+     6→  LayoutDashboard,
+     7→  Megaphone,
+     8→  Trophy,
+     9→  Users,
+    10→  Wallet,
+    11→  ArrowDownLeft,
+    12→  ArrowUpRight,
+    13→  TrendingUp,
+    14→  AlertCircle,
+    15→  CheckCircle2,
+    16→  XCircle,
+    17→  ChevronLeft,
+    18→  ChevronDown,
+    19→  ChevronUp,
+    20→  Plus,
+    21→  Ban,
+    22→  Shield,
+    23→  Activity,
+    24→  IndianRupee,
+    25→  Crown,
+    26→  Lock,
+    27→  Download,
+    28→  Filter,
+    29→  BarChart3,
+    30→  Crosshair,
+    31→  Camera,
+    32→  Image as ImageIcon,
+    33→  Check,
+    34→  X,
+    35→  Hourglass,
+    36→  Zap,
+    37→  Search,
+    38→  Pencil,
+    39→  Calculator,
+    40→  Save,
+    41→} from "lucide-react";
+    42→import {
+    43→  LineChart,
+    44→  Line,
+    45→  XAxis,
+    46→  YAxis,
+    47→  CartesianGrid,
+    48→  Tooltip,
+    49→  ResponsiveContainer,
+    50→  Area,
+    51→  AreaChart,
+    52→  BarChart,
+    53→  Bar,
+    54→  Cell,
+    55→  ReferenceLine,
+    56→} from "recharts";
+    57→import { useAppStore } from "@/lib/store";
+    58→import { useNow } from "@/lib/useNow";
+    59→import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
+    60→import { JoinedUsersList } from "@/components/game/JoinedUsersList";
+    61→import { Header } from "./AddMoneyView";
+    62→import { formatCurrency, formatCurrencyCompact, relativeTime, bannerTypeMeta, cn } from "@/lib/utils";
+    63→import type { BannerType, TargetScreen, GameMatch } from "@/lib/types";
+    64→import { ResultsDeclarationModal } from "@/components/tournament/ResultsDeclarationModal";
+    65→
+    66→type AdminTab = "dashboard" | "banners" | "tournaments" | "users" | "withdrawals" | "wallets" | "kills" | "kyc";
+    67→
+    68→export function AdminDashboardView() {
+    69→  const [tab, setTab] = useState<AdminTab>("dashboard");
+    70→  const { navigate } = useAppStore();
+    71→  const pendingKillCount = useAppStore((s) => s.killSubmissions.filter((sub) => sub.status === "pending").length);
+    72→  const pendingKycCount = useAppStore((s) => s.adminUsers.filter((u) => u.kycStatus === "pending").length);
+    73→
+    74→  return (
+    75→    <div className="space-y-5 fade-in">
+    76→      <div className="flex items-center gap-3">
+    77→        <button
+    78→          onClick={() => navigate("home")}
+    79→          className="flex h-9 w-9 items-center justify-center rounded-lg border border-token bg-overlay text-text-2"
+    80→        >
+    81→          <ChevronLeft className="h-4 w-4" />
+    82→        </button>
+    83→        <div className="flex-1">
+    84→          <h1 className="text-xl font-bold text-text-1">Admin Dashboard</h1>
+    85→          <p className="text-[11px] text-text-3">Manage platform operations</p>
+    86→        </div>
+    87→        <button
+    88→          onClick={() => navigate("admin-webhook")}
+    89→          className="flex items-center gap-1.5 rounded-lg border border-orange-500/40 bg-orange-500/10 px-3 py-1.5 text-xs font-bold text-orange-400 transition-colors hover:bg-orange-500/20"
+    90→        >
+    91→          <Lock className="h-3.5 w-3.5" />
+    92→          Webhook Sim
+    93→        </button>
+    94→        <button
+    95→          onClick={() => navigate("admin-match-pricing")}
+    96→          className="flex items-center gap-1.5 rounded-lg border border-green-500/40 bg-green-500/10 px-3 py-1.5 text-xs font-bold text-green-400 transition-colors hover:bg-green-500/20"
+    97→        >
+    98→          <IndianRupee className="h-3.5 w-3.5" />
+    99→          Match Pricing
+   100→        </button>
+   101→        <button
+   102→          onClick={() => navigate("admin-super")}
+   103→          className="flex items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/10 px-3 py-1.5 text-xs font-bold text-gold transition-colors hover:bg-gold/20"
+   104→        >
+   105→          <Crown className="h-3.5 w-3.5" />
+   106→          Super Admin
+   107→        </button>
+   108→      </div>
+   109→
+   110→      {/* Tabs */}
+   111→      <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
+   112→        {([
+   113→          { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+   114→          { key: "banners", label: "Banners", icon: Megaphone },
+   115→          { key: "tournaments", label: "Tournaments", icon: Trophy },
+   116→          { key: "users", label: "Users", icon: Users },
+   117→          { key: "wallets", label: "Wallets", icon: IndianRupee },
+   118→          { key: "kills", label: "Kill Rewards", icon: Crosshair },
+   119→          { key: "kyc", label: "KYC Review", icon: Shield },
+   120→          { key: "withdrawals", label: "Withdrawals", icon: Wallet },
+   121→        ] as { key: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[]).map((t) => (
+   122→          <button
+   123→            key={t.key}
+   124→            onClick={() => setTab(t.key)}
+   125→            className={cn(
+   126→              "relative flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors",
+   127→              tab === t.key
+   128→                ? "bg-brand text-white"
+   129→                : "border border-token bg-overlay text-text-2 hover:border-brand/40",
+   130→            )}
+   131→          >
+   132→            <t.icon className="h-3.5 w-3.5" />
+   133→            {t.label}
+   134→            {t.key === "kills" && pendingKillCount > 0 && (
+   135→              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+   136→                {pendingKillCount}
+   137→              </span>
+   138→            )}
+   139→            {t.key === "kyc" && pendingKycCount > 0 && (
+   140→              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-yellow-500 px-1 text-[9px] font-bold text-black">
+   141→                {pendingKycCount}
+   142→              </span>
+   143→            )}
+   144→          </button>
+   145→        ))}
+   146→      </div>
+   147→
+   148→      {tab === "dashboard" && <DashboardTab />}
+   149→      {tab === "banners" && <BannersTab />}
+   150→      {tab === "tournaments" && <TournamentsTab />}
+   151→      {tab === "users" && <UsersTab />}
+   152→      {tab === "wallets" && <WalletsTab />}
+   153→      {tab === "kills" && <KillRewardsTab />}
+   154→      {tab === "kyc" && <KycReviewTab />}
+   155→      {tab === "withdrawals" && <WithdrawalsTab />}
+   156→    </div>
+   157→  );
+   158→}
+   159→
+   160→// ============================================================
+   161→// DASHBOARD TAB
+   162→// ============================================================
+   163→function DashboardTab() {
+   164→  const { adminMetrics, revenueChart, adminActivity } = useAppStore();
+   165→
+   166→  const metrics = [
+   167→    { label: "Total Users", value: adminMetrics.totalUsers.toLocaleString("en-IN"), change: "+312 today", icon: Users, color: "#7C3AED" },
+   168→    { label: "Total Revenue", value: formatCurrencyCompact(adminMetrics.totalRevenue), change: `+${formatCurrency(adminMetrics.revenueToday)} today`, icon: IndianRupee, color: "#10B981" },
+   169→    { label: "Active Tournaments", value: adminMetrics.activeTournaments.toString(), change: "Live now", icon: Trophy, color: "#F59E0B" },
+   170→    { label: "Completed", value: adminMetrics.completedTournaments.toLocaleString("en-IN"), change: "All time", icon: CheckCircle2, color: "#3B82F6" },
+   171→    { label: "Pending Withdrawals", value: adminMetrics.pendingWithdrawals.toString(), change: formatCurrency(adminMetrics.pendingWithdrawalsAmount), icon: AlertCircle, color: "#EF4444" },
+   172→    { label: "Active Banners", value: adminMetrics.activeBanners.toString(), change: "Live", icon: Megaphone, color: "#7C3AED" },
+   173→    { label: "New This Week", value: adminMetrics.newUsersThisWeek.toLocaleString("en-IN"), change: "+18% vs last week", icon: TrendingUp, color: "#10B981" },
+   174→    { label: "Users Today", value: adminMetrics.usersToday.toString(), change: "New signups", icon: Activity, color: "#3B82F6" },
+   175→  ];
+   176→
+   177→  return (
+   178→    <div className="space-y-5">
+   179→      {/* Metric cards */}
+   180→      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+   181→        {metrics.map((m, i) => (
+   182→          <motion.div
+   183→            key={m.label}
+   184→            initial={{ opacity: 0, y: 10 }}
+   185→            animate={{ opacity: 1, y: 0 }}
+   186→            transition={{ delay: i * 0.05 }}
+   187→            className="rounded-xl border border-token bg-raised p-4"
+   188→          >
+   189→            <div className="flex items-center justify-between">
+   190→              <div
+   191→                className="flex h-8 w-8 items-center justify-center rounded-lg"
+   192→                style={{ backgroundColor: `${m.color}22` }}
+   193→              >
+   194→                <m.icon className="h-4 w-4" style={{ color: m.color }} />
+   195→              </div>
+   196→            </div>
+   197→            <p className="mt-3 font-mono text-xl font-bold text-text-1">{m.value}</p>
+   198→            <p className="text-[10px] uppercase tracking-wide text-text-3">{m.label}</p>
+   199→            <p className="mt-1 text-[11px] font-medium" style={{ color: m.color }}>{m.change}</p>
+   200→          </motion.div>
+   201→        ))}
+   202→      </div>
+   203→
+   204→      {/* Revenue chart */}
+   205→      <div className="rounded-2xl border border-token bg-raised p-4">
+   206→        <div className="flex items-center justify-between">
+   207→          <div>
+   208→            <h3 className="text-sm font-bold text-text-1">Revenue & Deposits</h3>
+   209→            <p className="text-[11px] text-text-3">Last 30 days</p>
+   210→          </div>
+   211→          <div className="flex items-center gap-3 text-xs">
+   212→            <span className="flex items-center gap-1.5">
+   213→              <span className="h-2 w-2 rounded-full bg-brand"></span>
+   214→              <span className="text-text-2">Revenue</span>
+   215→            </span>
+   216→            <span className="flex items-center gap-1.5">
+   217→              <span className="h-2 w-2 rounded-full bg-green-400"></span>
+   218→              <span className="text-text-2">Deposits</span>
+   219→            </span>
+   220→          </div>
+   221→        </div>
+   222→        <div className="mt-4 h-64">
+   223→          <ResponsiveContainer width="100%" height="100%">
+   224→            <AreaChart data={revenueChart}>
+   225→              <defs>
+   226→                <linearGradient id="revGradient" x1="0" y1="0" x2="0" y2="1">
+   227→                  <stop offset="0%" stopColor="#7C3AED" stopOpacity={0.4} />
+   228→                  <stop offset="100%" stopColor="#7C3AED" stopOpacity={0} />
+   229→                </linearGradient>
+   230→                <linearGradient id="depGradient" x1="0" y1="0" x2="0" y2="1">
+   231→                  <stop offset="0%" stopColor="#10B981" stopOpacity={0.3} />
+   232→                  <stop offset="100%" stopColor="#10B981" stopOpacity={0} />
+   233→                </linearGradient>
+   234→              </defs>
+   235→              <CartesianGrid strokeDasharray="3 3" stroke="#2E2E58" />
+   236→              <XAxis dataKey="day" tick={{ fill: "#64748B", fontSize: 10 }} stroke="#2E2E58" />
+   237→              <YAxis tick={{ fill: "#64748B", fontSize: 10 }} stroke="#2E2E58" tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}K`} />
+   238→              <Tooltip
+   239→                contentStyle={{
+   240→                  backgroundColor: "#1A1A35",
+   241→                  border: "1px solid #2E2E58",
+   242→                  borderRadius: 12,
+   243→                  fontSize: 12,
+   244→                }}
+   245→                labelStyle={{ color: "#94A3B8" }}
+   246→                formatter={(value: number) => formatCurrency(value)}
+   247→              />
+   248→              <Area type="monotone" dataKey="deposits" stroke="#10B981" strokeWidth={2} fill="url(#depGradient)" />
+   249→              <Area type="monotone" dataKey="revenue" stroke="#7C3AED" strokeWidth={2} fill="url(#revGradient)" />
+   250→            </AreaChart>
+   251→          </ResponsiveContainer>
+   252→        </div>
+   253→      </div>
+   254→
+   255→      {/* Activity feed */}
+   256→      <div className="rounded-2xl border border-token bg-raised p-4">
+   257→        <h3 className="text-sm font-bold text-text-1">Recent Activity</h3>
+   258→        <div className="mt-3 space-y-2">
+   259→          {adminActivity.map((a) => (
+   260→            <div key={a.id} className="flex items-center gap-3 text-xs">
+   261→              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-overlay">
+   262→                <Activity className="h-3.5 w-3.5 text-text-3" />
+   263→              </div>
+   264→              <p className="flex-1 text-text-2">{a.text}</p>
+   265→              <span className="text-text-3">{relativeTime(a.time)}</span>
+   266→            </div>
+   267→          ))}
+   268→        </div>
+   269→      </div>
+   270→    </div>
+   271→  );
+   272→}
+   273→
+   274→// ============================================================
+   275→// BANNERS TAB
+   276→// ============================================================
+   277→function BannersTab() {
+   278→  const { banners, createBanner, deactivateBanner, pushQuickAlert, quickAlertPresets, pushToast } = useAppStore();
+   279→  const [form, setForm] = useState({
+   280→    type: "info" as BannerType,
+   281→    title: "",
+   282→    subtitle: "",
+   283→    ctaText: "",
+   284→    targetScreen: "all" as TargetScreen,
+   285→    priority: 5,
+   286→    isDismissible: true,
+   287→  });
+   288→
+   289→  const handleCreate = () => {
+   290→    if (!form.title.trim()) {
+   291→      pushToast({ title: "Title required", variant: "destructive" });
+   292→      return;
+   293→    }
+   294→    createBanner({
+   295→      type: form.type,
+   296→      title: form.title,
+   297→      subtitle: form.subtitle || undefined,
+   298→      ctaText: form.ctaText || undefined,
+   299→      ctaAction: form.ctaText ? "navigate:tournaments" : undefined,
+   300→      targetScreen: form.targetScreen,
+   301→      priority: form.priority,
+   302→      isDismissible: form.isDismissible,
+   303→    });
+   304→    pushToast({ title: "Banner published!", description: "Pushed to all users in real-time.", variant: "success" });
+   305→    setForm({ ...form, title: "", subtitle: "", ctaText: "" });
+   306→  };
+   307→
+   308→  const bannerTypes: { key: BannerType; label: string }[] = [
+   309→    { key: "info", label: "Info" },
+   310→    { key: "success", label: "Success" },
+   311→    { key: "warning", label: "Warning" },
+   312→    { key: "critical", label: "Critical" },
+   313→    { key: "promo", label: "Promo" },
+   314→  ];
+   315→
+   316→  return (
+   317→    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+   318→      {/* Composer */}
+   319→      <div className="lg:col-span-1">
+   320→        <div className="rounded-2xl border border-token bg-raised p-4">
+   321→          <h3 className="text-sm font-bold text-text-1">Compose Banner</h3>
+   322→
+   323→          {/* Type */}
+   324→          <div className="mt-3">
+   325→            <label className="text-[11px] uppercase tracking-wide text-text-3">Type</label>
+   326→            <div className="mt-1.5 flex flex-wrap gap-1.5">
+   327→              {bannerTypes.map((t) => {
+   328→                const meta = bannerTypeMeta(t.key);
+   329→                return (
+   330→                  <button
+   331→                    key={t.key}
+   332→                    onClick={() => setForm({ ...form, type: t.key })}
+   333→                    className={cn(
+   334→                      "rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors",
+   335→                      form.type === t.key ? "border-transparent" : "border-token bg-overlay text-text-2",
+   336→                    )}
+   337→                    style={form.type === t.key ? { backgroundColor: meta.bg, color: meta.text, borderColor: meta.border } : {}}
+   338→                  >
+   339→                    {t.label}
+   340→                  </button>
+   341→                );
+   342→              })}
+   343→            </div>
+   344→          </div>
+   345→
+   346→          {/* Title */}
+   347→          <div className="mt-3">
+   348→            <label className="text-[11px] uppercase tracking-wide text-text-3">Title</label>
+   349→            <input
+   350→              value={form.title}
+   351→              onChange={(e) => setForm({ ...form, title: e.target.value.slice(0, 100) })}
+   352→              placeholder="Banner title (max 100 chars)"
+   353→              className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+   354→            />
+   355→          </div>
+   356→
+   357→          {/* Subtitle */}
+   358→          <div className="mt-3">
+   359→            <label className="text-[11px] uppercase tracking-wide text-text-3">Subtitle</label>
+   360→            <textarea
+   361→              value={form.subtitle}
+   362→              onChange={(e) => setForm({ ...form, subtitle: e.target.value.slice(0, 200) })}
+   363→              placeholder="Subtitle (max 200 chars)"
+   364→              rows={2}
+   365→              className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+   366→            />
+   367→          </div>
+   368→
+   369→          {/* CTA + target */}
+   370→          <div className="mt-3 grid grid-cols-2 gap-2">
+   371→            <div>
+   372→              <label className="text-[11px] uppercase tracking-wide text-text-3">CTA Text</label>
+   373→              <input
+   374→                value={form.ctaText}
+   375→                onChange={(e) => setForm({ ...form, ctaText: e.target.value })}
+   376→                placeholder="Browse"
+   377→                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+   378→              />
+   379→            </div>
+   380→            <div>
+   381→              <label className="text-[11px] uppercase tracking-wide text-text-3">Screen</label>
+   382→              <select
+   383→                value={form.targetScreen}
+   384→                onChange={(e) => setForm({ ...form, targetScreen: e.target.value as TargetScreen })}
+   385→                className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+   386→              >
+   387→                <option value="all">All screens</option>
+   388→                <option value="home">Home</option>
+   389→                <option value="wallet">Wallet</option>
+   390→                <option value="tournaments">Tournaments</option>
+   391→                <option value="profile">Profile</option>
+   392→              </select>
+   393→            </div>
+   394→          </div>
+   395→
+   396→          {/* Priority */}
+   397→          <div className="mt-3">
+   398→            <label className="text-[11px] uppercase tracking-wide text-text-3">Priority: {form.priority}</label>
+   399→            <input
+   400→              type="range"
+   401→              min="0"
+   402→              max="10"
+   403→              value={form.priority}
+   404→              onChange={(e) => setForm({ ...form, priority: parseInt(e.target.value) })}
+   405→              className="mt-1.5 w-full accent-brand"
+   406→            />
+   407→          </div>
+   408→
+   409→          <button
+   410→            onClick={handleCreate}
+   411→            className="mt-4 w-full rounded-xl gradient-brand py-2.5 text-sm font-bold text-white transition-transform active:scale-95"
+   412→          >
+   413→            Publish Banner
+   414→          </button>
+   415→        </div>
+   416→      </div>
+   417→
+   418→      {/* Quick alerts */}
+   419→      <div className="lg:col-span-1">
+   420→        <div className="rounded-2xl border border-token bg-raised p-4">
+   421→          <h3 className="text-sm font-bold text-text-1">Quick Alerts</h3>
+   422→          <p className="text-[11px] text-text-3">One-click preset banners</p>
+   423→          <div className="mt-3 grid grid-cols-2 gap-2">
+   424→            {quickAlertPresets.map((preset) => {
+   425→              const meta = bannerTypeMeta(preset.type);
+   426→              return (
+   427→                <button
+   428→                  key={preset.id}
+   429→                  onClick={() => {
+   430→                    pushQuickAlert(preset.id);
+   431→                    pushToast({ title: `"${preset.label}" alert pushed`, variant: "success" });
+   432→                  }}
+   433→                  className="rounded-lg border p-2.5 text-left transition-colors hover:border-brand/40"
+   434→                  style={{ backgroundColor: meta.bg, borderColor: meta.border }}
+   435→                >
+   436→                  <p className="text-[11px] font-bold" style={{ color: meta.text }}>{preset.label}</p>
+   437→                  <p className="mt-0.5 line-clamp-2 text-[10px]" style={{ color: meta.text, opacity: 0.7 }}>
+   438→                    {preset.title}
+   439→                  </p>
+   440→                </button>
+   441→              );
+   442→            })}
+   443→          </div>
+   444→        </div>
+   445→      </div>
+   446→
+   447→      {/* Live banner list */}
+   448→      <div className="lg:col-span-1">
+   449→        <div className="rounded-2xl border border-token bg-raised p-4">
+   450→          <div className="flex items-center justify-between">
+   451→            <h3 className="text-sm font-bold text-text-1">Active Banners</h3>
+   452→            <span className="rounded-md bg-green-500/15 px-2 py-0.5 text-[10px] font-bold text-green-400">
+   453→              {banners.filter((b) => b.isActive).length} live
+   454→            </span>
+   455→          </div>
+   456→          <div className="mt-3 max-h-96 space-y-2 overflow-y-auto pr-1">
+   457→            {banners.map((b) => {
+   458→              const meta = bannerTypeMeta(b.type);
+   459→              const ctr = b.impressionCount > 0 ? ((b.clickCount / b.impressionCount) * 100).toFixed(1) : "0";
+   460→              return (
+   461→                <div
+   462→                  key={b.id}
+   463→                  className={cn(
+   464→                    "rounded-lg border p-2.5 transition-opacity",
+   465→                    b.isActive ? "border-token bg-overlay/50" : "border-token bg-overlay/20 opacity-60",
+   466→                  )}
+   467→                >
+   468→                  <div className="flex items-start gap-2">
+   469→                    <div
+   470→                      className="mt-0.5 h-2 w-2 shrink-0 rounded-full"
+   471→                      style={{ backgroundColor: meta.icon }}
+   472→                    />
+   473→                    <div className="min-w-0 flex-1">
+   474→                      <p className="truncate text-xs font-semibold text-text-1">{b.title}</p>
+   475→                      <p className="mt-0.5 line-clamp-1 text-[10px] text-text-3">{b.subtitle}</p>
+   476→                      <div className="mt-1.5 flex items-center gap-2 text-[10px] text-text-3">
+   477→                        <span>{b.impressionCount.toLocaleString("en-IN")} imp</span>
+   478→                        <span>·</span>
+   479→                        <span>{b.clickCount.toLocaleString("en-IN")} clicks</span>
+   480→                        <span>·</span>
+   481→                        <span className="text-gold">{ctr}% CTR</span>
+   482→                      </div>
+   483→                    </div>
+   484→                    {b.isActive && (
+   485→                      <button
+   486→                        onClick={() => {
+   487→                          deactivateBanner(b.id);
+   488→                          pushToast({ title: "Banner deactivated", variant: "info" });
+   489→                        }}
+   490→                        className="shrink-0 rounded-md bg-red-500/15 px-2 py-1 text-[10px] font-bold text-red-400"
+   491→                      >
+   492→                        End
+   493→                      </button>
+   494→                    )}
+   495→                  </div>
+   496→                </div>
+   497→              );
+   498→            })}
+   499→          </div>
+   500→        </div>
+   501→      </div>
+   502→    </div>
+   503→  );
+   504→}
+   505→
+   506→// ============================================================
+   507→// TOURNAMENTS TAB
+   508→// ============================================================
+   509→function TournamentsTab() {
+   510→  const { tournaments, navigate, cancelTournament, pushToast, createTournament, games, editableMatchCards, user } = useAppStore();
+   511→  useNow(15000); // re-render every 15s for real-time slot updates
+   512→  const [showCreate, setShowCreate] = useState(false);
+   513→  const [declareTournamentId, setDeclareTournamentId] = useState<string | null>(null);
+   514→  const [filter, setFilter] = useState<"all" | "registration_open" | "live" | "completed" | "cancelled">("all");
+   515→  const [gameFilter, setGameFilter] = useState<string>("all");
+   516→  const [search, setSearch] = useState("");
+   517→
+   518→  // Stats
+   519→  const stats = useMemo(() => {
+   520→    const open = tournaments.filter((t) => t.status === "registration_open").length;
+   521→    const live = tournaments.filter((t) => t.status === "live").length;
+   522→    const completed = tournaments.filter((t) => t.status === "completed").length;
+   523→    const totalPrize = tournaments.reduce((s, t) => s + t.prizePool, 0);
+   524→    return { open, live, completed, total: tournaments.length, totalPrize };
+   525→  }, [tournaments]);
+   526→
+   527→  // Filtered tournaments
+   528→  const filtered = useMemo(() => {
+   529→    return tournaments
+   530→      .filter((t) => filter === "all" ? true : t.status === filter)
+   531→      .filter((t) => gameFilter === "all" ? true : t.gameSlug === gameFilter)
+   532→      .filter((t) => {
+   533→        if (!search) return true;
+   534→        const q = search.toLowerCase();
+   535→        return t.name.toLowerCase().includes(q) || t.game.toLowerCase().includes(q);
+   536→      })
+   537→      .sort((a, b) => {
+   538→        // Sort: live first, then registration_open, then completed, then cancelled
+   539→        const order: Record<string, number> = { live: 0, registration_open: 1, registration_closed: 2, completed: 3, cancelled: 4, draft: 5 };
+   540→        return (order[a.status] ?? 9) - (order[b.status] ?? 9);
+   541→      });
+   542→  }, [tournaments, filter, gameFilter, search]);
+   543→
+   544→  // Game options for filter
+   545→  const gameOptions = useMemo(() => {
+   546→    const slugs = new Set(tournaments.map((t) => t.gameSlug));
+   547→    return Array.from(slugs).map((slug) => {
+   548→      const game = games.find((g) => g.slug === slug);
+   549→      return { slug, name: game?.name || slug, icon: game?.iconUrl || "🎮" };
+   550→    });
+   551→  }, [tournaments, games]);
+   552→
+   553→  return (
+   554→    <div className="space-y-4">
+   555→      {/* Header */}
+   556→      <div className="flex items-center justify-between">
+   557→        <div>
+   558→          <h3 className="text-sm font-bold text-text-1">Tournaments</h3>
+   559→          <p className="text-[11px] text-text-3">Create and manage tournaments · auto-syncs to game categories</p>
+   560→        </div>
+   561→        <button
+   562→          onClick={() => setShowCreate(true)}
+   563→          className="flex items-center gap-1.5 rounded-lg gradient-brand px-3 py-1.5 text-xs font-bold text-white"
+   564→        >
+   565→          <Plus className="h-3.5 w-3.5" />
+   566→          New Tournament
+   567→        </button>
+   568→      </div>
+   569→
+   570→      {/* Stats */}
+   571→      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+   572→        <SummaryStat icon={CheckCircle2} label="Open" value={stats.open.toString()} color="#10B981" />
+   573→        <SummaryStat icon={Activity} label="Live" value={stats.live.toString()} color="#EF4444" />
+   574→        <SummaryStat icon={Trophy} label="Completed" value={stats.completed.toString()} color="#94A3B8" />
+   575→        <SummaryStat icon={IndianRupee} label="Total Prize" value={`₹${stats.totalPrize.toLocaleString("en-IN")}`} color="#F59E0B" />
+   576→      </div>
+   577→
+   578→      {/* Filters */}
+   579→      <div className="flex flex-wrap items-center gap-2">
+   580→        {([
+   581→          { key: "all" as const, label: `All (${stats.total})` },
+   582→          { key: "registration_open" as const, label: `Open (${stats.open})` },
+   583→          { key: "live" as const, label: `Live (${stats.live})` },
+   584→          { key: "completed" as const, label: `Done (${stats.completed})` },
+   585→        ]).map((f) => (
+   586→          <button
+   587→            key={f.key}
+   588→            onClick={() => setFilter(f.key)}
+   589→            className={cn(
+   590→              "rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+   591→              filter === f.key
+   592→                ? "border-brand bg-brand/15 text-brand"
+   593→                : "border-token bg-overlay text-text-2 hover:text-text-1",
+   594→            )}
+   595→          >
+   596→            {f.label}
+   597→          </button>
+   598→        ))}
+   599→        <select
+   600→          value={gameFilter}
+   601→          onChange={(e) => setGameFilter(e.target.value)}
+   602→          className="rounded-md border border-token bg-overlay px-2 py-1 text-[11px] font-semibold text-text-2 focus:border-brand focus:outline-none"
+   603→        >
+   604→          <option value="all">All Games</option>
+   605→          {gameOptions.map((g) => (
+   606→            <option key={g.slug} value={g.slug}>{g.icon} {g.name}</option>
+   607→          ))}
+   608→        </select>
+   609→        <input
+   610→          value={search}
+   611→          onChange={(e) => setSearch(e.target.value)}
+   612→          placeholder="Search..."
+   613→          className="ml-auto w-full sm:w-40 rounded-md border border-token bg-overlay px-2 py-1 text-[11px] text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+   614→        />
+   615→      </div>
+   616→
+   617→      {/* Tournament list */}
+   618→      {filtered.length === 0 ? (
+   619→        <div className="rounded-2xl border border-dashed border-token bg-overlay/30 p-8 text-center">
+   620→          <Trophy className="mx-auto h-8 w-8 text-text-3" />
+   621→          <p className="mt-2 text-sm font-semibold text-text-2">No tournaments found</p>
+   622→          <p className="text-[11px] text-text-3">Try a different filter or create a new tournament</p>
+   623→        </div>
+   624→      ) : (
+   625→        <div className="space-y-2">
+   626→          {filtered.map((t) => {
+   627→            const fillPercent = (t.currentParticipants / t.maxParticipants) * 100;
+   628→            const schedule = new Date(t.startTime);
+   629→            const dateStr = schedule.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+   630→            const timeStr = schedule.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
+   631→            return (
+   632→              <div
+   633→                key={t.id}
+   634→                className={cn(
+   635→                  "overflow-hidden rounded-xl border bg-raised",
+   636→                  t.status === "live" ? "border-red-500/30" :
+   637→                  t.status === "registration_open" ? "border-green-500/20" :
+   638→                  t.status === "completed" ? "border-slate-500/20" :
+   639→                  "border-token",
+   640→                )}
+   641→                style={{ borderLeftWidth: "3px", borderLeftColor: t.gamePrimaryColor }}
+   642→              >
+   643→                {/* Row 1: Icon + Name + Status */}
+   644→                <div className="flex items-center gap-3 p-3">
+   645→                  <div className="text-2xl shrink-0">{t.gameIcon}</div>
+   646→                  <div className="min-w-0 flex-1">
+   647→                    <div className="flex items-center gap-2">
+   648→                      <p className="truncate text-sm font-bold text-text-1">{t.name}</p>
+   649→                      {t.status === "live" && (
+   650→                        <span className="flex items-center gap-0.5 rounded bg-red-500/15 px-1 py-0.5 text-[8px] font-bold uppercase text-red-400">
+   651→                          <span className="relative flex h-1.5 w-1.5">
+   652→                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+   653→                            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
+   654→                          </span>
+   655→                          LIVE
+   656→                        </span>
+   657→                      )}
+   658→                      {t.status === "registration_open" && (
+   659→                        <span className="rounded bg-green-500/15 px-1 py-0.5 text-[8px] font-bold uppercase text-green-400">OPEN</span>
+   660→                      )}
+   661→                      {t.status === "completed" && (
+   662→                        <span className="rounded bg-slate-500/15 px-1 py-0.5 text-[8px] font-bold uppercase text-slate-400">DONE</span>
+   663→                      )}
+   664→                      {t.status === "cancelled" && (
+   665→                        <span className="rounded bg-red-500/15 px-1 py-0.5 text-[8px] font-bold uppercase text-red-400">CANCELLED</span>
+   666→                      )}
+   667→                    </div>
+   668→                    <p className="truncate text-[11px] text-text-3">
+   669→                      {t.game} · ₹{t.entryFee} entry · ₹{t.prizePool.toLocaleString("en-IN")} pool · {dateStr} {timeStr}
+   670→                    </p>
+   671→                  </div>
+   672→                  <div className="text-right shrink-0">
+   673→                    <p className="font-mono text-xs font-bold text-text-1">{t.currentParticipants}/{t.maxParticipants}</p>
+   674→                    <p className="text-[9px] text-text-3">players</p>
+   675→                  </div>
+   676→                </div>
+   677→
+   678→                {/* Row 2: Slots progress bar */}
+   679→                <div className="px-3 pb-1">
+   680→                  <div className="h-1 overflow-hidden rounded-full bg-overlay">
+   681→                    <div
+   682→                      className="h-full rounded-full transition-all"
+   683→                      style={{
+   684→                        width: `${fillPercent}%`,
+   685→                        backgroundColor: fillPercent >= 80 ? "#EF4444" : fillPercent >= 50 ? "#F59E0B" : t.gamePrimaryColor,
+   686→                      }}
+   687→                    />
+   688→                  </div>
+   689→                </div>
+   690→
+   691→                {/* Row 3: Action buttons */}
+   692→                <div className="flex items-center gap-1.5 border-t border-token bg-overlay/30 px-3 py-2">
+   693→                  <button
+   694→                    onClick={() => navigate("tournament-detail", { tournamentId: t.id })}
+   695→                    className="rounded-md border border-token bg-overlay px-2.5 py-1 text-[10px] font-semibold text-text-2 hover:text-text-1"
+   696→                  >
+   697→                    View Details
+   698→                  </button>
+   699→                  {(t.status === "live" || t.status === "registration_closed") && (
+   700→                    <button
+   701→                      onClick={() => setDeclareTournamentId(t.id)}
+   702→                      className="flex items-center gap-1 rounded-md bg-gold/15 px-2.5 py-1 text-[10px] font-semibold text-gold hover:bg-gold/25"
+   703→                    >
+   704→                      <Trophy className="h-2.5 w-2.5" />
+   705→                      Declare Results
+   706→                    </button>
+   707→                  )}
+   708→                  {t.status === "registration_open" && (
+   709→                    <button
+   710→                      onClick={() => {
+   711→                        cancelTournament(t.id, "Cancelled by admin");
+   712→                        pushToast({ title: "Tournament cancelled + refunds processed", variant: "info" });
+   713→                      }}
+   714→                      className="flex items-center gap-1 rounded-md bg-red-500/15 px-2.5 py-1 text-[10px] font-semibold text-red-400 hover:bg-red-500/25"
+   715→                    >
+   716→                      <XCircle className="h-2.5 w-2.5" />
+   717→                      Cancel
+   718→                    </button>
+   719→                  )}
+   720→                  <span className="ml-auto text-[10px] text-text-3">
+   721→                    Single Round · {t.winnerCount} winners
+   722→                  </span>
+   723→                </div>
+   724→
+   725→                {/* Joined users list — find the corresponding match */}
+   726→                {(() => {
+   727→                  let matchMatch: GameMatch | null = null;
+   728→                  for (const card of editableMatchCards) {
+   729→                    const found = card.matches.find((m) => m.title === t.name || m.id === `tour-${t.id}`);
+   730→                    if (found) { matchMatch = found; break; }
+   731→                  }
+   732→                  if (!matchMatch || !matchMatch.joinedUsers || matchMatch.joinedUsers.length === 0) return null;
+   733→                  return (
+   734→                    <div className="border-t border-token px-3 py-2">
+   735→                      <JoinedUsersList
+   736→                        users={matchMatch.joinedUsers}
+   737→                        maxSlots={matchMatch.slotsTotal}
+   738→                        currentUserId={user?.id}
+   739→                        variant="compact"
+   740→                      />
+   741→                    </div>
+   742→                  );
+   743→                })()}
+   744→              </div>
+   745→            );
+   746→          })}
+   747→        </div>
+   748→      )}
+   749→
+   750→      {/* Modals */}
+   751→      <AnimatePresence>
+   752→        {showCreate && (
+   753→          <CreateTournamentModal
+   754→            games={games}
+   755→            onClose={() => setShowCreate(false)}
+   756→            onCreate={(data) => {
+   757→              createTournament(data as any);
+   758→              pushToast({
+   759→                title: "Tournament created! ✓",
+   760→                description: `${data.name} — ${data.mode} · Entry ₹${data.entryFee} · Prize ₹${(data.prizePool && data.prizePool > 0 ? data.prizePool : Math.round((data.entryFee || 0) * (data.maxParticipants || 0) * (1 - (data.commissionRate || 10) / 100))).toLocaleString("en-IN")}`,
+   761→                variant: "success",
+   762→              });
+   763→              setShowCreate(false);
+   764→            }}
+   765→          />
+   766→        )}
+   767→      </AnimatePresence>
+   768→
+   769→      {declareTournamentId && (
+   770→        <ResultsDeclarationModal
+   771→          tournamentId={declareTournamentId}
+   772→          onClose={() => setDeclareTournamentId(null)}
+   773→        />
+   774→      )}
+   775→    </div>
+   776→  );
+   777→}
+   778→
+   779→// ============================================================
+   780→// USERS TAB
+   781→// ============================================================
+   782→function UsersTab() {
+   783→  const { adminUsers, banUser, unbanUser, pushToast } = useAppStore();
+   784→
+   785→  return (
+   786→    <div className="space-y-3">
+   787→      <h3 className="text-sm font-bold text-text-1">Users ({adminUsers.length})</h3>
+   788→      <div className="overflow-hidden rounded-2xl border border-token bg-raised">
+   789→        <div className="grid grid-cols-12 gap-2 border-b border-token bg-overlay/50 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-text-3">
+   790→          <div className="col-span-4">User</div>
+   791→          <div className="col-span-3 hidden sm:block">Contact</div>
+   792→          <div className="col-span-2">KYC</div>
+   793→          <div className="col-span-2">Balance</div>
+   794→          <div className="col-span-1 text-right">Action</div>
+   795→        </div>
+   796→        {adminUsers.map((u) => (
+   797→          <div key={u.id} className="grid grid-cols-12 gap-2 border-b border-token px-3 py-2.5 last:border-b-0">
+   798→            <div className="col-span-4">
+   799→              <p className="truncate text-xs font-semibold text-text-1">{u.name}</p>
+   800→              <p className="text-[10px] text-text-3">{u.tournaments} tournaments</p>
+   801→            </div>
+   802→            <div className="col-span-3 hidden sm:block">
+   803→              <p className="truncate text-[11px] text-text-2">{u.email}</p>
+   804→              <p className="text-[10px] text-text-3">+91 {u.phone}</p>
+   805→            </div>
+   806→            <div className="col-span-2">
+   807→              <span
+   808→                className={cn(
+   809→                  "rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase",
+   810→                  u.kycStatus === "approved" ? "bg-green-500/15 text-green-400" :
+   811→                  u.kycStatus === "pending" ? "bg-yellow-500/15 text-yellow-400" :
+   812→                  "bg-red-500/15 text-red-400",
+   813→                )}
+   814→              >
+   815→                {u.kycStatus}
+   816→              </span>
+   817→            </div>
+   818→            <div className="col-span-2 font-mono text-[11px] text-text-1">
+   819→              ₹{(u.mainBalance + u.winningBalance).toLocaleString("en-IN")}
+   820→            </div>
+   821→            <div className="col-span-1 flex justify-end">
+   822→              {u.isBanned ? (
+   823→                <button
+   824→                  onClick={() => { unbanUser(u.id); pushToast({ title: `${u.name} unbanned`, variant: "success" }); }}
+   825→                  className="rounded-md bg-green-500/15 px-2 py-1 text-[10px] font-bold text-green-400"
+   826→                >
+   827→                  Unban
+   828→                </button>
+   829→              ) : (
+   830→                <button
+   831→                  onClick={() => { banUser(u.id); pushToast({ title: `${u.name} banned`, variant: "destructive" }); }}
+   832→                  className="rounded-md bg-red-500/15 px-2 py-1 text-[10px] font-bold text-red-400"
+   833→                >
+   834→                  <Ban className="h-3 w-3" />
+   835→                </button>
+   836→              )}
+   837→            </div>
+   838→          </div>
+   839→        ))}
+   840→      </div>
+   841→    </div>
+   842→  );
+   843→}
+   844→
+   845→
+   846→// ============================================================
+   847→// CREATE TOURNAMENT MODAL — bottom-sheet, same style as Add Match
+   848→// ============================================================
+   849→const TOURNAMENT_MODES = ["Solo", "Duo", "Squad", "CS 1V1", "CS 2V2", "Lone Wolf", "1V1", "4P"];
+   850→
+   851→function CreateTournamentModal({
+   852→  games,
+   853→  onClose,
+   854→  onCreate,
+   855→}: {
+   856→  games: any[];
+   857→  onClose: () => void;
+   858→  onCreate: (data: any) => void;
+   859→}) {
+   860→  const [name, setName] = useState("");
+   861→  const [gameSlug, setGameSlug] = useState("free-fire-max");
+   862→  const [mode, setMode] = useState("Solo");
+   863→  const [map, setMap] = useState("");
+   864→  const [entryFee, setEntryFee] = useState("50");
+   865→  const [perKill, setPerKill] = useState("2");
+   866→  const [maxParticipants, setMaxParticipants] = useState("50");
+   867→  const [commissionRate, setCommissionRate] = useState("10");
+   868→  const [prizePool, setPrizePool] = useState("");
+   869→  const [startDateTime, setStartDateTime] = useState("");
+   870→  const [startInMinutes, setStartInMinutes] = useState("60");
+   871→  const [roomId, setRoomId] = useState("");
+   872→  const [roomPassword, setRoomPassword] = useState("");
+   873→  const [description, setDescription] = useState("");
+   874→  const [rules, setRules] = useState("");
+   875→  const [status, setStatus] = useState("registration_open");
+   876→  // Tournament type is always "single_elimination" — single-round format only.
+   877→  const type = "single_elimination";
+   878→
+   879→  const selectedGame = games.find((g) => g.slug === gameSlug) || games[0];
+   880→  const autoPrize = Math.round(
+   881→    (parseFloat(entryFee) || 0) * (parseInt(maxParticipants) || 0) * (1 - (parseInt(commissionRate) || 10) / 100),
+   882→  );
+   883→  const finalPrize = prizePool && parseInt(prizePool) > 0 ? parseInt(prizePool) : autoPrize;
+   884→
+   885→  const handleSubmit = () => {
+   886→    if (!name.trim()) return;
+   887→    const startTime = startDateTime
+   888→      ? new Date(startDateTime).toISOString()
+   889→      : new Date(Date.now() + parseInt(startInMinutes) * 60000).toISOString();
+   890→    onCreate({
+   891→      name: name.trim(),
+   892→      gameSlug,
+   893→      mode,
+   894→      map: map.trim(),
+   895→      entryFee: parseFloat(entryFee) || 0,
+   896→      perKill: parseFloat(perKill) || 0,
+   897→      maxParticipants: parseInt(maxParticipants) || 0,
+   898→      commissionRate: parseInt(commissionRate) || 10,
+   899→      prizePool: finalPrize,
+   900→      startTime,
+   901→      roomId: roomId.trim() || undefined,
+   902→      roomPassword: roomPassword.trim() || undefined,
+   903→      description: description.trim() || undefined,
+   904→      rules: rules.trim() || undefined,
+   905→      status,
+   906→      type,
+   907→    });
+   908→  };
+   909→
+   910→  return (
+   911→    <>
+   912→      <motion.div
+   913→        initial={{ opacity: 0 }}
+   914→        animate={{ opacity: 1 }}
+   915→        exit={{ opacity: 0 }}
+   916→        onClick={onClose}
+   917→        className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm"
+   918→      />
+   919→      <motion.div
+   920→        initial={{ y: "100%" }}
+   921→        animate={{ y: 0 }}
+   922→        exit={{ y: "100%" }}
+   923→        transition={{ type: "spring", stiffness: 400, damping: 30 }}
+   924→        className="fixed bottom-0 left-0 right-0 z-50 max-h-[90vh] overflow-y-auto rounded-t-3xl border-t border-token bg-raised p-6 pb-8"
+   925→      >
+   926→        <div className="mx-auto max-w-md">
+   927→          {/* Header */}
+   928→          <div className="mb-5 flex items-center justify-between">
+   929→            <div className="flex items-center gap-3">
+   930→              <div
+   931→                className="flex h-10 w-10 items-center justify-center rounded-xl text-xl"
+   932→                style={{
+   933→                  backgroundColor: `${selectedGame?.primaryColor || "#7C3AED"}22`,
+   934→                  border: `1px solid ${selectedGame?.primaryColor || "#7C3AED"}55`,
+   935→                }}
+   936→              >
+   937→                {selectedGame?.iconUrl || "🎮"}
+   938→              </div>
+   939→              <div>
+   940→                <h3 className="text-lg font-bold text-text-1">New Tournament</h3>
+   941→                <p className="text-[11px] text-text-3">Create with full pricing & credentials</p>
+   942→              </div>
+   943→            </div>
+   944→            <button onClick={onClose} className="rounded-lg p-1 text-text-3 hover:text-text-1">
+   945→              <X className="h-5 w-5" />
+   946→            </button>
+   947→          </div>
+   948→
+   949→          {/* ① Game + Mode */}
+   950→          <div className="mb-3">
+   951→            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">① Game & Mode</label>
+   952→            <div className="mt-1.5 grid grid-cols-1 gap-2">
+   953→              <select
+   954→                value={gameSlug}
+   955→                onChange={(e) => setGameSlug(e.target.value)}
+   956→                className="w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm text-text-1 focus:border-brand focus:outline-none"
+   957→              >
+   958→                {games.map((g) => (
+   959→                  <option key={g.slug} value={g.slug}>{g.iconUrl} {g.name}</option>
+   960→                ))}
+   961→              </select>
+   962→              <div className="flex flex-wrap gap-1.5">
+   963→                {TOURNAMENT_MODES.map((m) => (
+   964→                  <button
+   965→                    key={m}
+   966→                    onClick={() => setMode(m)}
+   967→                    className={cn(
+   968→                      "rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors",
+   969→                      mode === m
+   970→                        ? "border-brand bg-brand/10 text-brand"
+   971→                        : "border-token bg-overlay text-text-2",
+   972→                    )}
+   973→                  >
+   974→                    {m}
+   975→                  </button>
+   976→                ))}
+   977→              </div>
+   978→            </div>
+   979→          </div>
+   980→
+   981→          {/* ② Name & Map */}
+   982→          <div className="mb-3">
+   983→            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">② Name & Map</label>
+   984→            <div className="mt-1.5 grid grid-cols-2 gap-2">
+   985→              <input
+   986→                value={name}
+   987→                onChange={(e) => setName(e.target.value)}
+   988→                placeholder="Tournament Name *"
+   989→                className="w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+   990→              />
+   991→              <input
+   992→                value={map}
+   993→                onChange={(e) => setMap(e.target.value)}
+   994→                placeholder="Map (e.g. Bermuda)"
+   995→                className="w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+   996→              />
+   997→            </div>
+   998→            <textarea
+   999→              value={description}
+  1000→              onChange={(e) => setDescription(e.target.value)}
+  1001→              placeholder="Description (optional)"
+  1002→              rows={2}
+  1003→              className="mt-2 w-full resize-none rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+  1004→            />
+  1005→          </div>
+  1006→
+  1007→          {/* ③ Pricing */}
+  1008→          <div className="mb-3">
+  1009→            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">③ Pricing</label>
+  1010→            <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+  1011→              <div>
+  1012→                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+  1013→                  <IndianRupee className="h-2.5 w-2.5" /> Entry ₹
+  1014→                </label>
+  1015→                <input
+  1016→                  type="number"
+  1017→                  value={entryFee}
+  1018→                  onChange={(e) => setEntryFee(e.target.value)}
+  1019→                  step="1"
+  1020→                  min="0"
+  1021→                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+  1022→                />
+  1023→              </div>
+  1024→              <div>
+  1025→                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+  1026→                  <Crosshair className="h-2.5 w-2.5" /> Per Kill ₹
+  1027→                </label>
+  1028→                <input
+  1029→                  type="number"
+  1030→                  value={perKill}
+  1031→                  onChange={(e) => setPerKill(e.target.value)}
+  1032→                  step="0.25"
+  1033→                  min="0"
+  1034→                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+  1035→                />
+  1036→              </div>
+  1037→              <div>
+  1038→                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+  1039→                  <Users className="h-2.5 w-2.5" /> Players
+  1040→                </label>
+  1041→                <input
+  1042→                  type="number"
+  1043→                  value={maxParticipants}
+  1044→                  onChange={(e) => setMaxParticipants(e.target.value)}
+  1045→                  min="2"
+  1046→                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+  1047→                />
+  1048→              </div>
+  1049→              <div>
+  1050→                <label className="text-[9px] uppercase text-text-3">Commission %</label>
+  1051→                <input
+  1052→                  type="number"
+  1053→                  value={commissionRate}
+  1054→                  onChange={(e) => setCommissionRate(e.target.value)}
+  1055→                  min="0"
+  1056→                  max="50"
+  1057→                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none"
+  1058→                />
+  1059→              </div>
+  1060→            </div>
+  1061→
+  1062→            {/* Prize Pool */}
+  1063→            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+  1064→              <div>
+  1065→                <label className="text-[9px] uppercase text-text-3 flex items-center gap-0.5">
+  1066→                  <Trophy className="h-2.5 w-2.5 text-gold" /> Prize Pool ₹ (manual)
+  1067→                </label>
+  1068→                <div className="mt-1 flex gap-1">
+  1069→                  <input
+  1070→                    type="number"
+  1071→                    value={prizePool}
+  1072→                    onChange={(e) => setPrizePool(e.target.value)}
+  1073→                    placeholder={autoPrize.toString()}
+  1074→                    min="0"
+  1075→                    className="w-full rounded-lg border border-gold/30 bg-gold/5 py-2 px-2 text-sm font-mono font-bold text-gold placeholder:text-gold/40 focus:border-gold focus:outline-none"
+  1076→                  />
+  1077→                  <button
+  1078→                    onClick={() => setPrizePool(autoPrize.toString())}
+  1079→                    className="shrink-0 rounded-lg border border-token bg-overlay px-2 text-[10px] font-semibold text-text-2 hover:text-brand"
+  1080→                  >
+  1081→                    Auto
+  1082→                  </button>
+  1083→                </div>
+  1084→              </div>
+  1085→              <div className="flex items-end">
+  1086→                <div className="w-full rounded-lg border border-gold/30 bg-gold/5 p-2">
+  1087→                  <div className="flex items-center justify-between text-xs">
+  1088→                    <span className="flex items-center gap-1 text-text-2">
+  1089→                      <Trophy className="h-3 w-3 text-gold" />
+  1090→                      {prizePool && parseInt(prizePool) > 0 ? "Manual" : "Auto"}
+  1091→                    </span>
+  1092→                    <span className="font-mono font-bold text-gold">₹{finalPrize.toLocaleString("en-IN")}</span>
+  1093→                  </div>
+  1094→                  <p className="mt-0.5 text-[9px] text-text-3">
+  1095→                    ₹{entryFee} × {maxParticipants} × {100 - (parseInt(commissionRate) || 10)}% = ₹{autoPrize}
+  1096→                  </p>
+  1097→                </div>
+  1098→              </div>
+  1099→            </div>
+  1100→          </div>
+  1101→
+  1102→          {/* ④ Schedule */}
+  1103→          <div className="mb-3">
+  1104→            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">④ Schedule</label>
+  1105→            <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+  1106→              <div>
+  1107→                <label className="text-[9px] uppercase text-text-3">Start Date & Time (exact)</label>
+  1108→                <input
+  1109→                  type="datetime-local"
+  1110→                  value={startDateTime}
+  1111→                  onChange={(e) => setStartDateTime(e.target.value)}
+  1112→                  className="mt-1 w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm text-text-1 focus:border-brand focus:outline-none"
+  1113→                />
+  1114→              </div>
+  1115→              <div>
+  1116→                <label className="text-[9px] uppercase text-text-3">Or starts in (minutes)</label>
+  1117→                <input
+  1118→                  type="number"
+  1119→                  value={startInMinutes}
+  1120→                  onChange={(e) => setStartInMinutes(e.target.value)}
+  1121→                  min="1"
+  1122→                  disabled={!!startDateTime}
+  1123→                  className="mt-1 w-full rounded-xl border border-token bg-overlay py-2.5 px-3 text-sm font-mono font-bold text-text-1 focus:border-brand focus:outline-none disabled:opacity-40"
+  1124→                />
+  1125→              </div>
+  1126→            </div>
+  1127→            <div className="mt-1.5 grid grid-cols-2 gap-2">
+  1128→              <div>
+  1129→                <label className="text-[9px] uppercase text-text-3">Status</label>
+  1130→                <select
+  1131→                  value={status}
+  1132→                  onChange={(e) => setStatus(e.target.value)}
+  1133→                  className="mt-1 w-full rounded-lg border border-token bg-overlay py-2 px-2 text-xs text-text-1 focus:border-brand focus:outline-none"
+  1134→                >
+  1135→                  <option value="registration_open">Registration Open</option>
+  1136→                  <option value="draft">Draft (hidden)</option>
+  1137→                  <option value="registration_closed">Registration Closed</option>
+  1138→                </select>
+  1139→              </div>
+  1140→              <div>
+  1141→                <label className="text-[9px] uppercase text-text-3">Format</label>
+  1142→                <div className="mt-1 w-full rounded-lg border border-token bg-overlay/60 py-2 px-2 text-xs font-semibold text-text-2">
+  1143→                  Single Round Tournament
+  1144→                </div>
+  1145→              </div>
+  1146→            </div>
+  1147→          </div>
+  1148→
+  1149→          {/* ⑤ Room Credentials */}
+  1150→          <div className="mb-4">
+  1151→            <label className="text-[10px] font-bold uppercase tracking-wider text-brand">⑤ Room Credentials (optional)</label>
+  1152→            <div className="mt-1.5 grid grid-cols-2 gap-2">
+  1153→              <div>
+  1154→                <label className="text-[9px] uppercase text-text-3">Room ID</label>
+  1155→                <input
+  1156→                  value={roomId}
+  1157→                  onChange={(e) => setRoomId(e.target.value)}
+  1158→                  placeholder="e.g. 538149"
+  1159→                  className="mt-1 w-full rounded-lg border border-orange-500/20 bg-orange-500/5 py-2 px-2 text-sm font-mono text-text-1 placeholder:text-text-3 focus:border-orange-500 focus:outline-none"
+  1160→                />
+  1161→              </div>
+  1162→              <div>
+  1163→                <label className="text-[9px] uppercase text-text-3">Password</label>
+  1164→                <input
+  1165→                  value={roomPassword}
+  1166→                  onChange={(e) => setRoomPassword(e.target.value)}
+  1167→                  placeholder="e.g. P9FQZ2"
+  1168→                  className="mt-1 w-full rounded-lg border border-orange-500/20 bg-orange-500/5 py-2 px-2 text-sm font-mono text-text-1 placeholder:text-text-3 focus:border-orange-500 focus:outline-none"
+  1169→                />
+  1170→              </div>
+  1171→            </div>
+  1172→            <p className="mt-1 text-[10px] text-text-3">Visible to joined players 5 min before start. Can also set later.</p>
+  1173→          </div>
+  1174→
+  1175→          {/* Submit */}
+  1176→          <button
+  1177→            onClick={handleSubmit}
+  1178→            disabled={!name.trim()}
+  1179→            className="flex w-full items-center justify-center gap-2 rounded-xl gradient-brand py-3.5 text-sm font-bold text-white transition-transform active:scale-95 disabled:opacity-50"
+  1180→          >
+  1181→            <Trophy className="h-4 w-4" />
+  1182→            Create Tournament
+  1183→          </button>
+  1184→        </div>
+  1185→      </motion.div>
+  1186→    </>
+  1187→  );
+  1188→}
+  1189→
+  1190→// ============================================================
+  1191→// WALLETS TAB — Credit/Debit user wallets
+  1192→// ============================================================
+  1193→function WalletsTab() {
+  1194→  const { adminUsers, pushToast, freezeUserWallet, unfreezeUserWallet, transactions, adminAdjustWallet, platformSettings } = useAppStore();
+  1195→  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  1196→  const [amount, setAmount] = useState("");
+  1197→  const [walletType, setWalletType] = useState<"main" | "bonus" | "winning">("winning");
+  1198→  const [action, setAction] = useState<"credit" | "debit">("credit");
+  1199→  const [note, setNote] = useState("");
+  1200→
+  1201→  // Filters for per-user transaction panel
+  1202→  const [filterWallet, setFilterWallet] = useState<"all" | "main" | "bonus" | "winning">("all");
+  1203→  const [filterFrom, setFilterFrom] = useState("");
+  1204→  const [filterTo, setFilterTo] = useState("");
+  1205→
+  1206→  const selectedUser = adminUsers.find((u) => u.id === selectedUserId);
+  1207→
+  1208→  // ============ DEPOSIT LIMIT ENFORCEMENT ============
+  1209→  // When crediting the "main" wallet (admin-triggered deposit equivalent),
+  1210→  // enforce platformSettings.minDeposit / maxDeposit bounds.
+  1211→  const isMainCredit = action === "credit" && walletType === "main";
+  1212→  const amtNum = parseFloat(amount) || 0;
+  1213→  const depositViolation = isMainCredit
+  1214→    ? amtNum < platformSettings.minDeposit
+  1215→      ? `Below min deposit (₹${platformSettings.minDeposit})`
+  1216→      : amtNum > platformSettings.maxDeposit
+  1217→      ? `Above max deposit (₹${platformSettings.maxDeposit.toLocaleString("en-IN")})`
+  1218→      : null
+  1219→    : null;
+  1220→
+  1221→  const handleAction = () => {
+  1222→    const amt = parseFloat(amount) || 0;
+  1223→    if (amt <= 0) {
+  1224→      pushToast({ title: "Enter valid amount", variant: "destructive" });
+  1225→      return;
+  1226→    }
+  1227→    if (!selectedUserId) {
+  1228→      pushToast({ title: "Select a user first", variant: "destructive" });
+  1229→      return;
+  1230→    }
+  1231→    if (!selectedUser) {
+  1232→      pushToast({ title: "User not found", variant: "destructive" });
+  1233→      return;
+  1234→    }
+  1235→    if (selectedUser.isFrozen && action === "credit") {
+  1236→      pushToast({ title: "Cannot credit frozen wallet", description: "Unfreeze the wallet first", variant: "destructive" });
+  1237→      return;
+  1238→    }
+  1239→    if (depositViolation) {
+  1240→      pushToast({
+  1241→        title: "Deposit limit violation",
+  1242→        description: `${depositViolation}. Adjust in Super Admin → Platform Settings.`,
+  1243→        variant: "destructive",
+  1244→      });
+  1245→      return;
+  1246→    }
+  1247→
+  1248→    const result = adminAdjustWallet({
+  1249→      userId: selectedUserId,
+  1250→      walletType,
+  1251→      action,
+  1252→      amount: amt,
+  1253→      note: note.trim() || undefined,
+  1254→    });
+  1255→
+  1256→    if (!result.success) {
+  1257→      pushToast({ title: `${action === "credit" ? "Credit" : "Debit"} failed`, description: result.error, variant: "destructive" });
+  1258→      return;
+  1259→    }
+  1260→
+  1261→    pushToast({
+  1262→      title: `Wallet ${action === "credit" ? "Credited" : "Debited"} ✓`,
+  1263→      description: `${action === "credit" ? "+" : "-"}₹${amt} ${action === "credit" ? "→" : "←"} ${selectedUser.name}'s ${walletType} · New balance: ₹${result.newBalance}${note ? ` — ${note}` : ""}`,
+  1264→      variant: action === "credit" ? "success" : "warning",
+  1265→    });
+  1266→    setAmount("");
+  1267→    setNote("");
+  1268→  };
+  1269→
+  1270→  const totalMain = adminUsers.reduce((s, u) => s + u.mainBalance, 0);
+  1271→  const totalWinning = adminUsers.reduce((s, u) => s + u.winningBalance, 0);
+  1272→  const totalBonus = adminUsers.reduce((s, u) => s + (u.bonusBalance || 0), 0);
+  1273→  const frozenCount = adminUsers.filter((u) => u.isFrozen).length;
+  1274→
+  1275→  // ============ FILTERED TRANSACTIONS FOR SELECTED USER ============
+  1276→  const userTransactions = useMemo(() => {
+  1277→    if (!selectedUserId) return [];
+  1278→    return transactions
+  1279→      .filter((t) => t.userId === selectedUserId)
+  1280→      .filter((t) => (filterWallet === "all" ? true : t.walletType === filterWallet))
+  1281→      .filter((t) => {
+  1282→        if (!filterFrom && !filterTo) return true;
+  1283→        const ts = new Date(t.createdAt).getTime();
+  1284→        if (filterFrom && ts < new Date(filterFrom).getTime()) return false;
+  1285→        // filterTo inclusive of the day (end of day)
+  1286→        if (filterTo && ts > new Date(filterTo).getTime() + 24 * 3600 * 1000 - 1) return false;
+  1287→        return true;
+  1288→      })
+  1289→      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  1290→  }, [transactions, selectedUserId, filterWallet, filterFrom, filterTo]);
+  1291→
+  1292→  // ============ CHART DATA — running balance over time ============
+  1293→  const chartData = useMemo(() => {
+  1294→    if (!selectedUserId || userTransactions.length === 0) return [];
+  1295→    // Build running balance from oldest to newest, then reverse for chart
+  1296→    const sorted = [...userTransactions].sort(
+  1297→      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+  1298→    );
+  1299→    return sorted.map((t, i) => {
+  1300→      const prev = i === 0 ? 0 : sorted.slice(0, i).reduce((s, x) => s + x.amount, 0);
+  1301→      return {
+  1302→        time: new Date(t.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }),
+  1303→        timestamp: t.createdAt,
+  1304→        balance: prev + t.amount,
+  1305→        amount: t.amount,
+  1306→        walletType: t.walletType,
+  1307→        type: t.type,
+  1308→      };
+  1309→    });
+  1310→  }, [userTransactions, selectedUserId]);
+  1311→
+  1312→  // Aggregate by wallet type for bar chart
+  1313→  const walletBreakdown = useMemo(() => {
+  1314→    if (!selectedUserId) return [];
+  1315→    const map: Record<string, { credit: number; debit: number }> = {
+  1316→      main: { credit: 0, debit: 0 },
+  1317→      bonus: { credit: 0, debit: 0 },
+  1318→      winning: { credit: 0, debit: 0 },
+  1319→    };
+  1320→    userTransactions.forEach((t) => {
+  1321→      if (!map[t.walletType]) return;
+  1322→      if (t.amount > 0) map[t.walletType].credit += t.amount;
+  1323→      else map[t.walletType].debit += Math.abs(t.amount);
+  1324→    });
+  1325→    return (["main", "bonus", "winning"] as const).map((w) => ({
+  1326→      wallet: w.charAt(0).toUpperCase() + w.slice(1),
+  1327→      Credit: map[w].credit,
+  1328→      Debit: map[w].debit,
+  1329→    }));
+  1330→  }, [userTransactions, selectedUserId]);
+  1331→
+  1332→  // ============ CSV EXPORT ============
+  1333→  const exportCSV = (scope: "user" | "all") => {
+  1334→    let rows: typeof transactions;
+  1335→    let filename: string;
+  1336→    if (scope === "user") {
+  1337→      if (!selectedUserId) {
+  1338→        pushToast({ title: "Select a user first", variant: "destructive" });
+  1339→        return;
+  1340→      }
+  1341→      rows = userTransactions;
+  1342→      filename = `transactions-${selectedUser?.name?.replace(/\s+/g, "_") || selectedUserId}-${new Date().toISOString().split("T")[0]}.csv`;
+  1343→    } else {
+  1344→      rows = transactions;
+  1345→      filename = `all-transactions-${new Date().toISOString().split("T")[0]}.csv`;
+  1346→    }
+  1347→    if (rows.length === 0) {
+  1348→      pushToast({ title: "No transactions to export", variant: "destructive" });
+  1349→      return;
+  1350→    }
+  1351→    const header = ["ID", "User ID", "Wallet Type", "Type", "Amount", "Balance Before", "Balance After", "Status", "Reference", "Note", "Tournament", "Created At"];
+  1352→    const escape = (s: string | undefined) => {
+  1353→      const v = (s ?? "").toString().replace(/"/g, '""');
+  1354→      return `"${v}"`;
+  1355→    };
+  1356→    const csvLines = [header.join(",")];
+  1357→    rows.forEach((t) => {
+  1358→      csvLines.push([
+  1359→        t.id,
+  1360→        t.userId,
+  1361→        t.walletType,
+  1362→        t.type,
+  1363→        t.amount.toString(),
+  1364→        t.balanceBefore.toString(),
+  1365→        t.balanceAfter.toString(),
+  1366→        t.status,
+  1367→        t.reference,
+  1368→        t.note || "",
+  1369→        t.tournamentName || "",
+  1370→        t.createdAt,
+  1371→      ].map(escape).join(","));
+  1372→    });
+  1373→    const csv = csvLines.join("\n");
+  1374→    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  1375→    const url = URL.createObjectURL(blob);
+  1376→    const a = document.createElement("a");
+  1377→    a.href = url;
+  1378→    a.download = filename;
+  1379→    document.body.appendChild(a);
+  1380→    a.click();
+  1381→    document.body.removeChild(a);
+  1382→    URL.revokeObjectURL(url);
+  1383→    pushToast({
+  1384→      title: "CSV Exported ✓",
+  1385→      description: `${rows.length} transactions → ${filename}`,
+  1386→      variant: "success",
+  1387→    });
+  1388→  };
+  1389→
+  1390→  return (
+  1391→    <div className="space-y-4">
+  1392→      <div>
+  1393→        <h3 className="text-sm font-bold text-text-1">Wallet Management</h3>
+  1394→        <p className="text-[11px] text-text-3">Credit winning rewards, bonuses, freeze wallets, or debit</p>
+  1395→      </div>
+  1396→
+  1397→      {/* Summary Stats */}
+  1398→      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+  1399→        <SummaryStat icon={IndianRupee} label="Total Main" value={`₹${totalMain.toLocaleString("en-IN")}`} color="#7C3AED" />
+  1400→        <SummaryStat icon={Trophy} label="Total Winning" value={`₹${totalWinning.toLocaleString("en-IN")}`} color="#10B981" />
+  1401→        <SummaryStat icon={Shield} label="Total Bonus" value={`₹${totalBonus.toLocaleString("en-IN")}`} color="#3B82F6" />
+  1402→        <SummaryStat icon={Lock} label="Frozen Wallets" value={frozenCount.toString()} color="#EF4444" />
+  1403→      </div>
+  1404→
+  1405→      {/* Credit/Debit Form */}
+  1406→      <div className="rounded-2xl border border-brand/40 bg-brand/5 p-4 space-y-3">
+  1407→        <h4 className="text-xs font-bold uppercase tracking-wide text-brand">Credit / Debit Wallet</h4>
+  1408→
+  1409→        {/* User selector */}
+  1410→        <div>
+  1411→          <label className="text-[11px] uppercase tracking-wide text-text-3">Select User</label>
+  1412→          <select
+  1413→            value={selectedUserId || ""}
+  1414→            onChange={(e) => setSelectedUserId(e.target.value || null)}
+  1415→            className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 focus:border-brand focus:outline-none"
+  1416→          >
+  1417→            <option value="">— Select a user —</option>
+  1418→            {adminUsers.map((u) => (
+  1419→              <option key={u.id} value={u.id}>
+  1420→                {u.name} ({u.email}) — Main ₹{u.mainBalance} · Winning ₹{u.winningBalance}{u.isFrozen ? " · FROZEN" : ""}
+  1421→              </option>
+  1422→            ))}
+  1423→          </select>
+  1424→        </div>
+  1425→
+  1426→        {/* Selected user info */}
+  1427→        {selectedUser && (
+  1428→          <div className="rounded-lg border border-token bg-overlay/50 p-2.5">
+  1429→            <div className="flex items-center justify-between">
+  1430→              <p className="text-xs font-semibold text-text-1">{selectedUser.name}</p>
+  1431→              {selectedUser.isFrozen ? (
+  1432→                <span className="rounded-md bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-red-400">Frozen</span>
+  1433→              ) : (
+  1434→                <span className="rounded-md bg-green-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-green-400">Active</span>
+  1435→              )}
+  1436→            </div>
+  1437→            <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-[10px]">
+  1438→              <div className="rounded bg-base/50 px-1.5 py-1 text-center">
+  1439→                <p className="text-text-3">Main</p>
+  1440→                <p className="font-mono font-bold text-text-1">₹{selectedUser.mainBalance}</p>
+  1441→              </div>
+  1442→              <div className="rounded bg-base/50 px-1.5 py-1 text-center">
+  1443→                <p className="text-text-3">Bonus</p>
+  1444→                <p className="font-mono font-bold text-blue-400">₹{selectedUser.bonusBalance || 0}</p>
+  1445→              </div>
+  1446→              <div className="rounded bg-base/50 px-1.5 py-1 text-center">
+  1447→                <p className="text-text-3">Winning</p>
+  1448→                <p className="font-mono font-bold text-green-400">₹{selectedUser.winningBalance}</p>
+  1449→              </div>
+  1450→            </div>
+  1451→            {/* Freeze/Unfreeze button */}
+  1452→            <button
+  1453→              onClick={() => {
+  1454→                if (selectedUser.isFrozen) {
+  1455→                  unfreezeUserWallet(selectedUser.id);
+  1456→                  pushToast({ title: "Wallet Unfrozen ✓", description: `${selectedUser.name}'s wallet is now active`, variant: "success" });
+  1457→                } else {
+  1458→                  freezeUserWallet(selectedUser.id);
+  1459→                  pushToast({ title: "Wallet Frozen", description: `${selectedUser.name}'s wallet is now frozen — no credits or debits allowed`, variant: "warning" });
+  1460→                }
+  1461→              }}
+  1462→              className={cn(
+  1463→                "mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[11px] font-bold transition-colors",
+  1464→                selectedUser.isFrozen
+  1465→                  ? "border-green-500/30 bg-green-500/5 text-green-400 hover:bg-green-500/10"
+  1466→                  : "border-red-500/30 bg-red-500/5 text-red-400 hover:bg-red-500/10",
+  1467→              )}
+  1468→            >
+  1469→              <Lock className="h-3 w-3" />
+  1470→              {selectedUser.isFrozen ? "Unfreeze Wallet" : "Freeze Wallet"}
+  1471→            </button>
+  1472→          </div>
+  1473→        )}
+  1474→
+  1475→        {/* Action toggle */}
+  1476→        <div className="grid grid-cols-2 gap-2">
+  1477→          <button
+  1478→            onClick={() => setAction("credit")}
+  1479→            className={cn(
+  1480→              "rounded-lg border py-2.5 text-xs font-bold transition-colors",
+  1481→              action === "credit"
+  1482→                ? "border-green-500/40 bg-green-500/10 text-green-400"
+  1483→                : "border-token bg-overlay text-text-2",
+  1484→            )}
+  1485→          >
+  1486→            ↑ Credit (Add Money)
+  1487→          </button>
+  1488→          <button
+  1489→            onClick={() => setAction("debit")}
+  1490→            className={cn(
+  1491→              "rounded-lg border py-2.5 text-xs font-bold transition-colors",
+  1492→              action === "debit"
+  1493→                ? "border-red-500/40 bg-red-500/10 text-red-400"
+  1494→                : "border-token bg-overlay text-text-2",
+  1495→            )}
+  1496→          >
+  1497→            ↓ Debit (Remove Money)
+  1498→          </button>
+  1499→        </div>
+  1500→
+  1501→        {/* Wallet type selector */}
+  1502→        <div>
+  1503→          <label className="text-[11px] uppercase tracking-wide text-text-3">Wallet Type</label>
+  1504→          <div className="mt-1.5 grid grid-cols-3 gap-2">
+  1505→            {([
+  1506→              { key: "main", label: "Main", color: "#7C3AED" },
+  1507→              { key: "bonus", label: "Bonus", color: "#3B82F6" },
+  1508→              { key: "winning", label: "Winning", color: "#10B981" },
+  1509→            ] as const).map((w) => (
+  1510→              <button
+  1511→                key={w.key}
+  1512→                onClick={() => setWalletType(w.key)}
+  1513→                className={cn(
+  1514→                  "rounded-lg border py-2 text-xs font-semibold transition-colors",
+  1515→                  walletType === w.key ? "border-transparent" : "border-token bg-overlay text-text-2",
+  1516→                )}
+  1517→                style={walletType === w.key ? { backgroundColor: `${w.color}22`, color: w.color, borderColor: `${w.color}55` } : undefined}
+  1518→              >
+  1519→                {w.label}
+  1520→              </button>
+  1521→            ))}
+  1522→          </div>
+  1523→        </div>
+  1524→
+  1525→        {/* Amount */}
+  1526→        <div>
+  1527→          <label className="text-[11px] uppercase tracking-wide text-text-3">Amount ₹</label>
+  1528→          <input
+  1529→            type="number"
+  1530→            value={amount}
+  1531→            onChange={(e) => setAmount(e.target.value)}
+  1532→            placeholder="e.g. 500"
+  1533→            step="0.25"
+  1534→            min="0"
+  1535→            className={cn(
+  1536→              "mt-1.5 w-full rounded-lg border bg-overlay px-3 py-2 text-sm font-mono font-bold text-text-1 placeholder:text-text-3 focus:outline-none",
+  1537→              depositViolation ? "border-red-500/60 focus:border-red-500" : "border-token focus:border-brand",
+  1538→            )}
+  1539→          />
+  1540→          {isMainCredit && (
+  1541→            <p className="mt-1 text-[10px] text-text-3">
+  1542→              Deposit limits apply — min ₹{platformSettings.minDeposit} · max ₹{platformSettings.maxDeposit.toLocaleString("en-IN")}
+  1543→            </p>
+  1544→          )}
+  1545→          {depositViolation && (
+  1546→            <p className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-red-400">
+  1547→              <AlertCircle className="h-3 w-3" /> {depositViolation}
+  1548→            </p>
+  1549→          )}
+  1550→        </div>
+  1551→
+  1552→        {/* Note */}
+  1553→        <div>
+  1554→          <label className="text-[11px] uppercase tracking-wide text-text-3">Note (reason)</label>
+  1555→          <input
+  1556→            value={note}
+  1557→            onChange={(e) => setNote(e.target.value)}
+  1558→            placeholder="e.g. Winning reward for Match #5028"
+  1559→            className="mt-1.5 w-full rounded-lg border border-token bg-overlay px-3 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
+  1560→          />
+  1561→        </div>
+  1562→
+  1563→        {/* Submit */}
+  1564→        <button
+  1565→          onClick={handleAction}
+  1566→          disabled={!selectedUserId || !amount || (selectedUser?.isFrozen && action === "credit") || !!depositViolation}
+  1567→          className={cn(
+  1568→            "flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white transition-transform active:scale-95 disabled:opacity-50",
+  1569→            action === "credit" ? "gradient-green" : "gradient-red",
+  1570→          )}
+  1571→        >
+  1572→          <IndianRupee className="h-4 w-4" />
+  1573→          {action === "credit" ? "Credit" : "Debit"} ₹{amount || "0"} to {walletType} wallet
+  1574→        </button>
+  1575→        {selectedUser?.isFrozen && action === "credit" && (
+  1576→          <p className="text-center text-[10px] text-red-400">⚠ Cannot credit to a frozen wallet — unfreeze first</p>
+  1577→        )}
+  1578→      </div>
+  1579→
+  1580→      {/* Quick credit presets */}
+  1581→      <div>
+  1582→        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-text-2">Quick Credit Presets</p>
+  1583→        <div className="grid grid-cols-3 gap-2">
+  1584→          {[
+  1585→            { label: "Winning ₹125", amount: "125", type: "winning" as const, note: "Rank 1 winner reward" },
+  1586→            { label: "Winning ₹75", amount: "75", type: "winning" as const, note: "Rank 2 winner reward" },
+  1587→            { label: "Winning ₹40", amount: "40", type: "winning" as const, note: "Rank 3 winner reward" },
+  1588→            { label: "Bonus ₹50", amount: "50", type: "bonus" as const, note: "Referral bonus" },
+  1589→            { label: "Bonus ₹25", amount: "25", type: "bonus" as const, note: "Daily challenge reward" },
+  1590→            { label: "Main ₹100", amount: "100", type: "main" as const, note: "Refund for cancelled match" },
+  1591→          ].map((preset) => (
+  1592→            <button
+  1593→              key={preset.label}
+  1594→              onClick={() => {
+  1595→                setAmount(preset.amount);
+  1596→                setWalletType(preset.type);
+  1597→                setAction("credit");
+  1598→                setNote(preset.note);
+  1599→              }}
+  1600→              className="rounded-lg border border-token bg-overlay p-2.5 text-left text-[11px] font-semibold text-text-2 transition-colors hover:border-brand/40 hover:text-text-1"
+  1601→            >
+  1602→              <p className="text-gold">{preset.label}</p>
+  1603→              <p className="mt-0.5 text-[9px] text-text-3">{preset.note}</p>
+  1604→            </button>
+  1605→          ))}
+  1606→        </div>
+  1607→      </div>
+  1608→
+  1609→      {/* ============ PER-USER: Chart + Filters + Transactions + CSV Export ============ */}
+  1610→      {selectedUserId && (
+  1611→        <div className="space-y-3 rounded-2xl border border-token bg-raised/50 p-3">
+  1612→          <div className="flex items-center justify-between">
+  1613→            <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-text-2">
+  1614→              <BarChart3 className="h-3.5 w-3.5" />
+  1615→              Wallet Activity — {selectedUser?.name}
+  1616→            </h3>
+  1617→            <div className="flex gap-1">
+  1618→              <button
+  1619→                onClick={() => exportCSV("user")}
+  1620→                disabled={userTransactions.length === 0}
+  1621→                className="flex items-center gap-1 rounded-md bg-brand/15 px-2 py-1 text-[10px] font-bold text-brand hover:bg-brand/25 disabled:opacity-40"
+  1622→              >
+  1623→                <Download className="h-3 w-3" /> Export User CSV
+  1624→              </button>
+  1625→            </div>
+  1626→          </div>
+  1627→
+  1628→          {/* Summary row */}
+  1629→          <div className="grid grid-cols-4 gap-2">
+  1630→            <div className="rounded-lg border border-token bg-overlay/50 px-2 py-1.5 text-center">
+  1631→              <p className="text-[9px] uppercase text-text-3">Total Txns</p>
+  1632→              <p className="font-mono text-xs font-bold text-text-1">{userTransactions.length}</p>
+  1633→            </div>
+  1634→            <div className="rounded-lg border border-green-500/20 bg-green-500/5 px-2 py-1.5 text-center">
+  1635→              <p className="text-[9px] uppercase text-text-3">Credited</p>
+  1636→              <p className="font-mono text-xs font-bold text-green-400">
+  1637→                ₹{userTransactions.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0).toLocaleString("en-IN")}
+  1638→              </p>
+  1639→            </div>
+  1640→            <div className="rounded-lg border border-red-500/20 bg-red-500/5 px-2 py-1.5 text-center">
+  1641→              <p className="text-[9px] uppercase text-text-3">Debited</p>
+  1642→              <p className="font-mono text-xs font-bold text-red-400">
+  1643→                ₹{userTransactions.filter((t) => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0).toLocaleString("en-IN")}
+  1644→              </p>
+  1645→            </div>
+  1646→            <div className="rounded-lg border border-brand/20 bg-brand/5 px-2 py-1.5 text-center">
+  1647→              <p className="text-[9px] uppercase text-text-3">Net</p>
+  1648→              <p className="font-mono text-xs font-bold text-brand">
+  1649→                {(() => {
+  1650→                  const net = userTransactions.reduce((s, t) => s + t.amount, 0);
+  1651→                  return `${net >= 0 ? "+" : ""}₹${net.toLocaleString("en-IN")}`;
+  1652→                })()}
+  1653→              </p>
+  1654→            </div>
+  1655→          </div>
+  1656→
+  1657→          {/* Running balance chart (only when 2+ txns) */}
+  1658→          {chartData.length >= 2 ? (
+  1659→            <div className="rounded-lg border border-token bg-overlay/30 p-2">
+  1660→              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-text-3">Running Balance Over Time</p>
+  1661→              <div style={{ width: "100%", height: 140 }}>
+  1662→                <ResponsiveContainer width="100%" height="100%">
+  1663→                  <AreaChart data={chartData} margin={{ top: 5, right: 8, bottom: 0, left: -10 }}>
+  1664→                    <defs>
+  1665→                      <linearGradient id="balanceGradient" x1="0" y1="0" x2="0" y2="1">
+  1666→                        <stop offset="5%" stopColor="#7C3AED" stopOpacity={0.6} />
+  1667→                        <stop offset="95%" stopColor="#7C3AED" stopOpacity={0.05} />
+  1668→                      </linearGradient>
+  1669→                    </defs>
+  1670→                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+  1671→                    <XAxis dataKey="time" tick={{ fill: "#94A3B8", fontSize: 9 }} stroke="rgba(255,255,255,0.1)" />
+  1672→                    <YAxis tick={{ fill: "#94A3B8", fontSize: 9 }} stroke="rgba(255,255,255,0.1)" width={45} />
+  1673→                    <Tooltip
+  1674→                      contentStyle={{ background: "#1F2937", border: "1px solid #374151", borderRadius: 8, fontSize: 11, color: "#F1F5F9" }}
+  1675→                      formatter={(v: number) => [`₹${v.toLocaleString("en-IN")}`, "Balance"]}
+  1676→                    />
+  1677→                    <Area type="monotone" dataKey="balance" stroke="#7C3AED" strokeWidth={2} fill="url(#balanceGradient)" />
+  1678→                  </AreaChart>
+  1679→                </ResponsiveContainer>
+  1680→              </div>
+  1681→            </div>
+  1682→          ) : (
+  1683→            <div className="rounded-lg border border-dashed border-token bg-overlay/30 p-3 text-center text-[10px] text-text-3">
+  1684→              Need 2+ transactions to render balance trend chart
+  1685→            </div>
+  1686→          )}
+  1687→
+  1688→          {/* Credit/Debit breakdown bar chart */}
+  1689→          {walletBreakdown.length > 0 && userTransactions.length > 0 && (
+  1690→            <div className="rounded-lg border border-token bg-overlay/30 p-2">
+  1691→              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-text-3">Credit / Debit by Wallet Type</p>
+  1692→              <div style={{ width: "100%", height: 130 }}>
+  1693→                <ResponsiveContainer width="100%" height="100%">
+  1694→                  <BarChart data={walletBreakdown} margin={{ top: 5, right: 8, bottom: 0, left: -10 }}>
+  1695→                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+  1696→                    <XAxis dataKey="wallet" tick={{ fill: "#94A3B8", fontSize: 10 }} stroke="rgba(255,255,255,0.1)" />
+  1697→                    <YAxis tick={{ fill: "#94A3B8", fontSize: 9 }} stroke="rgba(255,255,255,0.1)" width={45} />
+  1698→                    <Tooltip
+  1699→                      contentStyle={{ background: "#1F2937", border: "1px solid #374151", borderRadius: 8, fontSize: 11, color: "#F1F5F9" }}
+  1700→                      formatter={(v: number, name: string) => [`₹${v.toLocaleString("en-IN")}`, name]}
+  1701→                    />
+  1702→                    <Bar dataKey="Credit" fill="#10B981" radius={[3, 3, 0, 0]} />
+  1703→                    <Bar dataKey="Debit" fill="#EF4444" radius={[3, 3, 0, 0]} />
+  1704→                  </BarChart>
+  1705→                </ResponsiveContainer>
+  1706→              </div>
+  1707→            </div>
+  1708→          )}
+  1709→
+  1710→          {/* Filters */}
+  1711→          <div className="rounded-lg border border-token bg-overlay/30 p-2">
+  1712→            <div className="mb-1.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-text-3">
+  1713→              <Filter className="h-3 w-3" /> Filter Transactions
+  1714→            </div>
+  1715→            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+  1716→              <div>
+  1717→                <label className="text-[9px] uppercase text-text-3">Wallet</label>
+  1718→                <select
+  1719→                  value={filterWallet}
+  1720→                  onChange={(e) => setFilterWallet(e.target.value as typeof filterWallet)}
+  1721→                  className="mt-0.5 w-full rounded-md border border-token bg-overlay px-1.5 py-1 text-[11px] text-text-1 focus:border-brand focus:outline-none"
+  1722→                >
+  1723→                  <option value="all">All</option>
+  1724→                  <option value="main">Main</option>
+  1725→                  <option value="bonus">Bonus</option>
+  1726→                  <option value="winning">Winning</option>
+  1727→                </select>
+  1728→              </div>
+  1729→              <div>
+  1730→                <label className="text-[9px] uppercase text-text-3">From</label>
+  1731→                <input
+  1732→                  type="date"
+  1733→                  value={filterFrom}
+  1734→                  onChange={(e) => setFilterFrom(e.target.value)}
+  1735→                  className="mt-0.5 w-full rounded-md border border-token bg-overlay px-1.5 py-1 text-[11px] text-text-1 focus:border-brand focus:outline-none"
+  1736→                />
+  1737→              </div>
+  1738→              <div>
+  1739→                <label className="text-[9px] uppercase text-text-3">To</label>
+  1740→                <input
+  1741→                  type="date"
+  1742→                  value={filterTo}
+  1743→                  onChange={(e) => setFilterTo(e.target.value)}
+  1744→                  className="mt-0.5 w-full rounded-md border border-token bg-overlay px-1.5 py-1 text-[11px] text-text-1 focus:border-brand focus:outline-none"
+  1745→                />
+  1746→              </div>
+  1747→              <div className="flex items-end">
+  1748→                <button
+  1749→                  onClick={() => { setFilterWallet("all"); setFilterFrom(""); setFilterTo(""); }}
+  1750→                  disabled={filterWallet === "all" && !filterFrom && !filterTo}
+  1751→                  className="w-full rounded-md border border-token bg-overlay px-1.5 py-1 text-[10px] font-semibold text-text-2 hover:text-text-1 disabled:opacity-40"
+  1752→                >
+  1753→                  Reset
+  1754→                </button>
+  1755→              </div>
+  1756→            </div>
+  1757→          </div>
+  1758→
+  1759→          {/* Transaction list */}
+  1760→          {userTransactions.length > 0 ? (
+  1761→            <div className="space-y-1.5">
+  1762→              {userTransactions.slice(0, 50).map((tx) => (
+  1763→                <div key={tx.id} className="flex items-center gap-2 rounded-lg border border-token bg-raised p-2">
+  1764→                  <div
+  1765→                    className={cn(
+  1766→                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[10px] font-bold",
+  1767→                      tx.amount > 0 ? "bg-green-500/15 text-green-400" : "bg-red-500/15 text-red-400",
+  1768→                    )}
+  1769→                  >
+  1770→                    {tx.amount > 0 ? "↓" : "↑"}
+  1771→                  </div>
+  1772→                  <div className="flex-1 min-w-0">
+  1773→                    <p className="truncate text-xs font-medium text-text-1">
+  1774→                      {tx.tournamentName || tx.note || tx.type}
+  1775→                    </p>
+  1776→                    <p className="text-[10px] text-text-3">
+  1777→                      {tx.walletType} · {tx.type} · {new Date(tx.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "2-digit" })}
+  1778→                    </p>
+  1779→                  </div>
+  1780→                  <div className="text-right">
+  1781→                    <p className={cn("font-mono text-xs font-bold", tx.amount > 0 ? "text-green-400" : "text-text-1")}>
+  1782→                      {tx.amount > 0 ? "+" : ""}₹{Math.abs(tx.amount)}
+  1783→                    </p>
+  1784→                    <p className="font-mono text-[9px] text-text-3">bal ₹{tx.balanceAfter}</p>
+  1785→                  </div>
+  1786→                </div>
+  1787→              ))}
+  1788→              {userTransactions.length > 50 && (
+  1789→                <p className="pt-1 text-center text-[10px] text-text-3">
+  1790→                  Showing 50 of {userTransactions.length} — use Export CSV for full list
+  1791→                </p>
+  1792→              )}
+  1793→            </div>
+  1794→          ) : (
+  1795→            <div className="rounded-lg border border-dashed border-token bg-overlay/30 p-4 text-center text-[11px] text-text-3">
+  1796→              No transactions match the current filters
+  1797→            </div>
+  1798→          )}
+  1799→        </div>
+  1800→      )}
+  1801→
+  1802→      {/* Users list with wallet balances */}
+  1803→      <div>
+  1804→        <div className="mb-2 flex items-center justify-between">
+  1805→          <h3 className="text-sm font-bold text-text-1">User Wallets ({adminUsers.length})</h3>
+  1806→          <button
+  1807→            onClick={() => exportCSV("all")}
+  1808→            disabled={transactions.length === 0}
+  1809→            className="flex items-center gap-1 rounded-md border border-brand/30 bg-brand/10 px-2 py-1 text-[10px] font-bold text-brand hover:bg-brand/20 disabled:opacity-40"
+  1810→          >
+  1811→            <Download className="h-3 w-3" /> Export All Transactions ({transactions.length})
+  1812→          </button>
+  1813→        </div>
+  1814→        <div className="overflow-hidden rounded-2xl border border-token bg-raised">
+  1815→          <div className="grid grid-cols-12 gap-2 border-b border-token bg-overlay/50 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-text-3">
+  1816→            <div className="col-span-3">User</div>
+  1817→            <div className="col-span-2 hidden sm:block">Contact</div>
+  1818→            <div className="col-span-2">Main ₹</div>
+  1819→            <div className="col-span-1">Bonus ₹</div>
+  1820→            <div className="col-span-2">Winning ₹</div>
+  1821→            <div className="col-span-2 text-right">Action</div>
+  1822→          </div>
+  1823→          {adminUsers.map((u) => (
+  1824→            <div key={u.id} className={cn("grid grid-cols-12 gap-2 border-b border-token px-3 py-2.5 last:border-b-0", u.isFrozen && "opacity-60")}>
+  1825→              <div className="col-span-3">
+  1826→                <div className="flex items-center gap-1">
+  1827→                  <p className="truncate text-xs font-semibold text-text-1">{u.name}</p>
+  1828→                  {u.isFrozen && <Lock className="h-2.5 w-2.5 text-red-400 shrink-0" />}
+  1829→                </div>
+  1830→                <p className="text-[10px] text-text-3">{u.tournaments} tournaments</p>
+  1831→              </div>
+  1832→              <div className="col-span-2 hidden sm:block">
+  1833→                <p className="truncate text-[11px] text-text-2">{u.email}</p>
+  1834→              </div>
+  1835→              <div className="col-span-2 font-mono text-xs text-text-1">₹{u.mainBalance}</div>
+  1836→              <div className="col-span-1 font-mono text-xs text-blue-400">₹{u.bonusBalance || 0}</div>
+  1837→              <div className="col-span-2 font-mono text-xs text-green-400">₹{u.winningBalance}</div>
+  1838→              <div className="col-span-2 flex justify-end gap-1">
+  1839→                <button
+  1840→                  onClick={() => {
+  1841→                    setSelectedUserId(u.id);
+  1842→                    setAction("credit");
+  1843→                    setWalletType("winning");
+  1844→                    setNote("");
+  1845→                    setAmount("");
+  1846→                  }}
+  1847→                  className="rounded-md bg-brand/15 px-2 py-1 text-[10px] font-bold text-brand hover:bg-brand/25"
+  1848→                >
+  1849→                  Manage
+  1850→                </button>
+  1851→                <button
+  1852→                  onClick={() => {
+  1853→                    if (u.isFrozen) {
+  1854→                      unfreezeUserWallet(u.id);
+  1855→                      pushToast({ title: "Wallet Unfrozen ✓", description: `${u.name}'s wallet is now active`, variant: "success" });
+  1856→                    } else {
+  1857→                      freezeUserWallet(u.id);
+  1858→                      pushToast({ title: "Wallet Frozen", description: `${u.name}'s wallet is now frozen`, variant: "warning" });
+  1859→                    }
+  1860→                  }}
+  1861→                  className={cn(
+  1862→                    "rounded-md px-2 py-1 text-[10px] font-bold",
+  1863→                    u.isFrozen ? "bg-green-500/15 text-green-400" : "bg-red-500/15 text-red-400",
+  1864→                  )}
+  1865→                >
+  1866→                  {u.isFrozen ? "Unfreeze" : "Freeze"}
+  1867→                </button>
+  1868→              </div>
+  1869→            </div>
+  1870→          ))}
+  1871→        </div>
+  1872→      </div>
+  1873→    </div>
+  1874→  );
+  1875→}
+  1876→
+  1877→function SummaryStat({ icon: Icon, label, value, color }: { icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; label: string; value: string; color: string }) {
+  1878→  return (
+  1879→    <div className="rounded-xl border border-token bg-raised p-2.5 text-center">
+  1880→      <Icon className="mx-auto h-3.5 w-3.5" style={{ color }} />
+  1881→      <p className="mt-1 font-mono text-sm font-bold text-text-1">{value}</p>
+  1882→      <p className="text-[9px] uppercase tracking-wide text-text-3">{label}</p>
+  1883→    </div>
+  1884→  );
+  1885→}
+  1886→
+  1887→// ============================================================
+  1888→// WITHDRAWALS TAB
+  1889→// ============================================================
+  1890→function WithdrawalsTab() {
+  1891→  const { adminWithdrawals, approveWithdrawal, rejectWithdrawal, pushToast, adminUsers } = useAppStore();
+  1892→  const [filter, setFilter] = useState<"pending" | "completed" | "rejected" | "all">("pending");
+  1893→  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  1894→  const [rejectNote, setRejectNote] = useState("");
+  1895→
+  1896→  // Stats
+  1897→  const stats = useMemo(() => {
+  1898→    const pending = adminWithdrawals.filter((w) => w.status === "pending");
+  1899→    const completed = adminWithdrawals.filter((w) => w.status === "completed");
+  1900→    const rejected = adminWithdrawals.filter((w) => w.status === "rejected");
+  1901→    return {
+  1902→      pending: pending.length,
+  1903→      completed: completed.length,
+  1904→      rejected: rejected.length,
+  1905→      pendingAmount: pending.reduce((s, w) => s + w.amount, 0),
+  1906→      completedAmount: completed.reduce((s, w) => s + w.amount, 0),
+  1907→      rejectedAmount: rejected.reduce((s, w) => s + w.amount, 0),
+  1908→    };
+  1909→  }, [adminWithdrawals]);
+  1910→
+  1911→  const filtered = useMemo(() => {
+  1912→    return adminWithdrawals
+  1913→      .filter((w) => (filter === "all" ? true : w.status === filter))
+  1914→      .sort((a, b) => new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime());
+  1915→  }, [adminWithdrawals, filter]);
+  1916→
+  1917→  const getUserName = (userId: string) => {
+  1918→    const u = adminUsers.find((x) => x.id === userId);
+  1919→    return u?.name || "Unknown User";
+  1920→  };
+  1921→
+  1922→  const getUserWallet = (userId: string) => {
+  1923→    const u = adminUsers.find((x) => x.id === userId);
+  1924→    if (!u) return null;
+  1925→    return { winning: u.winningBalance, main: u.mainBalance, isFrozen: u.isFrozen };
+  1926→  };
+  1927→
+  1928→  const handleApprove = (id: string, amount: number, userName: string) => {
+  1929→    approveWithdrawal(id);
+  1930→    pushToast({
+  1931→      title: "Withdrawal Approved ✓",
+  1932→      description: `₹${amount.toLocaleString("en-IN")} for ${userName} — will be credited within 6 hours`,
+  1933→      variant: "success",
+  1934→    });
+  1935→  };
+  1936→
+  1937→  const handleReject = (id: string, amount: number, userName: string) => {
+  1938→    rejectWithdrawal(id, rejectNote.trim() || undefined);
+  1939→    pushToast({
+  1940→      title: "Withdrawal Rejected",
+  1941→      description: `₹${amount.toLocaleString("en-IN")} for ${userName} refunded to wallet${rejectNote ? ` — ${rejectNote}` : ""}`,
+  1942→      variant: "warning",
+  1943→    });
+  1944→    setRejectingId(null);
+  1945→    setRejectNote("");
+  1946→  };
+  1947→
+  1948→  return (
+  1949→    <div className="space-y-4">
+  1950→      <div>
+  1951→        <h3 className="text-sm font-bold text-text-1">Withdrawal Requests</h3>
+  1952→        <p className="text-[11px] text-text-3">Review user withdrawal requests — approve to release funds, reject to refund</p>
+  1953→      </div>
+  1954→
+  1955→      {/* Stats */}
+  1956→      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+  1957→        <SummaryStat icon={Hourglass} label="Pending" value={stats.pending.toString()} color="#F59E0B" />
+  1958→        <SummaryStat icon={CheckCircle2} label="Completed" value={stats.completed.toString()} color="#10B981" />
+  1959→        <SummaryStat icon={XCircle} label="Rejected" value={stats.rejected.toString()} color="#EF4444" />
+  1960→        <SummaryStat icon={IndianRupee} label="Pending ₹" value={`₹${stats.pendingAmount.toLocaleString("en-IN")}`} color="#7C3AED" />
+  1961→      </div>
+  1962→
+  1963→      {/* Pending liability callout */}
+  1964→      {stats.pendingAmount > 0 && (
+  1965→        <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-3 flex items-center justify-between">
+  1966→          <div>
+  1967→            <p className="text-[10px] uppercase tracking-wide text-text-3">Pending withdrawal liability</p>
+  1968→            <p className="font-mono text-lg font-bold text-yellow-400">₹{stats.pendingAmount.toLocaleString("en-IN")}</p>
+  1969→          </div>
+  1970→          <p className="text-[10px] text-text-3">{stats.pending} request{stats.pending !== 1 ? "s" : ""} awaiting review</p>
+  1971→        </div>
+  1972→      )}
+  1973→
+  1974→      {/* Filter pills */}
+  1975→      <div className="flex flex-wrap gap-2">
+  1976→        {([
+  1977→          { key: "pending", label: `Pending (${stats.pending})` },
+  1978→          { key: "completed", label: `Completed (${stats.completed})` },
+  1979→          { key: "rejected", label: `Rejected (${stats.rejected})` },
+  1980→          { key: "all", label: `All (${adminWithdrawals.length})` },
+  1981→        ] as const).map((f) => (
+  1982→          <button
+  1983→            key={f.key}
+  1984→            onClick={() => setFilter(f.key)}
+  1985→            className={cn(
+  1986→              "rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+  1987→              filter === f.key
+  1988→                ? "border-brand bg-brand/15 text-brand"
+  1989→                : "border-token bg-overlay text-text-2 hover:text-text-1",
+  1990→            )}
+  1991→          >
+  1992→            {f.label}
+  1993→          </button>
+  1994→        ))}
+  1995→      </div>
+  1996→
+  1997→      {/* Withdrawal list */}
+  1998→      {filtered.length === 0 ? (
+  1999→        <div className="rounded-2xl border border-dashed border-token bg-overlay/30 p-8 text-center">
+  2000→          <Wallet className="mx-auto h-8 w-8 text-text-3" />
+
+[showing lines 1-2000 of 3287; use offset=2001 with limit to continue reading]

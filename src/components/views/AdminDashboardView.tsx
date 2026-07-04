@@ -846,7 +846,7 @@ function UsersTab() {
 // ============================================================
 // CREATE TOURNAMENT MODAL — bottom-sheet, same style as Add Match
 // ============================================================
-const TOURNAMENT_MODES = ["Solo", "Duo", "Squad", "CS 1V1", "CS 2V2", "Lone Wolf", "1V1", "4P"];
+const TOURNAMENT_MODES = ["FF Solo", "FF Duo", "LW 1V1", "CS 1V1", "CS 2V2", "LW 2V2"];
 
 function CreateTournamentModal({
   games,
@@ -859,7 +859,7 @@ function CreateTournamentModal({
 }) {
   const [name, setName] = useState("");
   const [gameSlug, setGameSlug] = useState("free-fire-max");
-  const [mode, setMode] = useState("Solo");
+  const [mode, setMode] = useState("FF Solo");
   const [map, setMap] = useState("");
   const [entryFee, setEntryFee] = useState("50");
   const [perKill, setPerKill] = useState("2");

@@ -1,0 +1,2002 @@
+     1→"use client";
+     2→
+     3→import { create } from "zustand";
+     4→import { persist, createJSONStorage } from "zustand/middleware";
+     5→import type {
+     6→  Banner,
+     7→  NotificationItem,
+     8→  Tournament,
+     9→  Transaction,
+    10→  TransactionType,
+    11→  User,
+    12→  Wallet,
+    13→  WalletType,
+    14→  ViewKey,
+    15→  NavParams,
+    16→  WithdrawRequest,
+    17→  GameCategory,
+    18→  GameMatch,
+    19→  GameMatchCard,
+    20→  FraudAlert,
+    21→  AuditLogEntry,
+    22→  PlatformSettings,
+    23→  Achievement,
+    24→  ProfileCustomization,
+    25→  DailyChallenge,
+    26→  KillSubmission,
+    27→  KycDetails,
+    28→  AdminUser,
+    29→} from "./types";
+    30→import {
+    31→  ADMIN_METRICS,
+    32→  ADMIN_USERS_LIST,
+    33→  ADMIN_WITHDRAWALS,
+    34→  ADMIN_ACTIVITY_FEED,
+    35→  CURRENT_USER,
+    36→  CURRENT_WALLET,
+    37→  GAME_CATEGORIES,
+    38→  INITIAL_BANNERS,
+    39→  NOTIFICATIONS,
+    40→  TOURNAMENTS,
+    41→  TRANSACTIONS,
+    42→  REVENUE_CHART_DATA,
+    43→  GLOBAL_LEADERBOARD,
+    44→  QUICK_ALERT_PRESETS,
+    45→  FRAUD_ALERTS,
+    46→  AUDIT_LOGS,
+    47→  PLATFORM_SETTINGS,
+    48→  ADMINS_LIST,
+    49→  REVENUE_BY_GAME,
+    50→  ACHIEVEMENTS,
+    51→  computeUserLevel,
+    52→  DEFAULT_PROFILE_CUSTOMIZATION,
+    53→  DAILY_CHALLENGES,
+    54→} from "./mock-data";
+    55→import { genId, genReference } from "./utils";
+    56→import { findMatchById, GAMING_ADDA_CARDS, getLiveMatchStatus } from "./gaming-adda-data";
+    57→
+    58→interface Toast {
+    59→  id: string;
+    60→  title: string;
+    61→  description?: string;
+    62→  variant: "default" | "success" | "destructive" | "warning" | "info";
+    63→}
+    64→
+    65→interface AppState {
+    66→  // Auth
+    67→  user: User | null;
+    68→  isAuthenticated: boolean;
+    69→  login: (user?: User) => void;
+    70→  logout: () => void;
+    71→
+    72→  // Navigation
+    73→  currentView: ViewKey;
+    74→  navParams: NavParams;
+    75→  navigate: (view: ViewKey, params?: NavParams) => void;
+    76→  goBack: () => void;
+    77→  history: { view: ViewKey; params: NavParams }[];
+    78→
+    79→  // Games
+    80→  games: GameCategory[];
+    81→
+    82→  // Tournaments
+    83→  tournaments: Tournament[];
+    84→  joinTournament: (tournamentId: string) => { success: boolean; error?: string };
+    85→  joinedTournamentIds: string[];
+    86→
+    87→  // Wallet
+    88→  wallet: Wallet;
+    89→  transactions: Transaction[];
+    90→  addMoney: (amount: number, walletType: "main" | "bonus" | "winning") => void;
+    91→  requestWithdrawal: (amount: number, upiId: string, accountName: string, walletType: "main" | "winning") => { success: boolean; error?: string };
+    92→
+    93→  // Banners
+    94→  banners: Banner[];
+    95→  dismissBanner: (bannerId: string) => void;
+    96→  createBanner: (banner: Partial<Banner>) => void;
+    97→  deactivateBanner: (bannerId: string) => void;
+    98→  trackBannerImpression: (bannerId: string) => void;
+    99→  trackBannerClick: (bannerId: string) => void;
+   100→  pushQuickAlert: (presetId: string) => void;
+   101→
+   102→  // Notifications
+   103→  notifications: NotificationItem[];
+   104→  markNotificationRead: (id: string) => void;
+   105→  markAllNotificationsRead: () => void;
+   106→  pushNotification: (n: Omit<NotificationItem, "id" | "userId" | "isRead" | "createdAt">) => void;
+   107→
+   108→  // Toasts
+   109→  toasts: Toast[];
+   110→  pushToast: (toast: Omit<Toast, "id">) => void;
+   111→  dismissToast: (id: string) => void;
+   112→
+   113→  // Admin data
+   114→  adminMetrics: typeof ADMIN_METRICS;
+   115→  adminUsers: AdminUser[];
+   116→  adminWithdrawals: WithdrawRequest[];
+   117→  adminActivity: typeof ADMIN_ACTIVITY_FEED;
+   118→  revenueChart: typeof REVENUE_CHART_DATA;
+   119→  leaderboard: typeof GLOBAL_LEADERBOARD;
+   120→  quickAlertPresets: typeof QUICK_ALERT_PRESETS;
+   121→
+   122→  // Admin actions
+   123→  approveWithdrawal: (id: string, adminNote?: string) => void;
+   124→  rejectWithdrawal: (id: string, adminNote?: string) => void;
+   125→  /** Mark a pending withdrawal as "processing" — admin has started payout but hasn't completed it yet */
+   126→  markWithdrawalProcessing: (id: string) => void;
+   127→  /** Bulk approve all pending withdrawals */
+   128→  bulkApproveWithdrawals: () => { success: boolean; approvedCount?: number; totalAmount?: number };
+   129→  banUser: (userId: string) => void;
+   130→  unbanUser: (userId: string) => void;
+   131→  freezeUserWallet: (userId: string) => void;
+   132→  unfreezeUserWallet: (userId: string) => void;
+   133→  // KYC actions
+   134→  submitKyc: (details: Omit<KycDetails, "status" | "submittedAt" | "approvedAt" | "rejectionReason">) => { success: boolean; error?: string };
+   135→  approveKyc: (userId: string) => void;
+   136→  rejectKyc: (userId: string, rejectionReason: string) => void;
+   137→  adminAdjustWallet: (params: {
+   138→    userId: string;
+   139→    walletType: WalletType;
+   140→    action: "credit" | "debit";
+   141→    amount: number;
+   142→    note?: string;
+   143→    /** Override the transaction type. Defaults to admin_credit/admin_debit. Use "kill_reward" for per-kill rewards so they show as "Kill Reward" in wallet history. */
+   144→    transactionType?: TransactionType;
+   145→  }) => { success: boolean; error?: string; newBalance?: number };
+   146→  createTournament: (data: Partial<Tournament>) => void;
+   147→  cancelTournament: (tournamentId: string, reason: string) => void;
+   148→  declareTournamentResults: (tournamentId: string, rankings: { userId: string; userName: string; rank: number; prizeWon: number }[]) => { success: boolean; error?: string; creditedCount?: number };
+   149→
+   150→  // ============ PER-KILL REWARD SUBMISSIONS ============
+   151→  killSubmissions: KillSubmission[];
+   152→  /** User submits their kill count + screenshot for a joined match */
+   153→  submitKillSubmission: (params: {
+   154→    matchId: string;
+   155→    kills: number;
+   156→    imagePreview: string;
+   157→    imageName?: string;
+   158→  }) => { success: boolean; error?: string; submissionId?: string };
+   159→  /** Admin approves — auto-credits kills × perKillRate to user's winning wallet */
+   160→  approveKillSubmission: (submissionId: string, adminNote?: string) => { success: boolean; error?: string; newBalance?: number };
+   161→  /** Approve a kill submission with an overridden reward amount (admin discretion) */
+   162→  approveKillSubmissionWithOverride: (submissionId: string, overrideAmount: number, kills?: number, adminNote?: string) => { success: boolean; error?: string; newBalance?: number };
+   163→  /** Admin rejects — no credit issued, marked with note */
+   164→  rejectKillSubmission: (submissionId: string, adminNote?: string) => { success: boolean; error?: string };
+   165→  /** Bulk approve all pending submissions for a match */
+   166→  bulkApproveByMatch: (matchId: string) => { success: boolean; approvedCount?: number; totalCredited?: number; error?: string };
+   167→  /** Admin manually credits a kill reward for a joined user who didn't submit */
+   168→  adminManualCreditKill: (params: {
+   169→    matchId: string;
+   170→    userId: string;
+   171→    userName: string;
+   172→    userAvatar?: string;
+   173→    kills: number;
+   174→    perKillRate: number;
+   175→    adminNote?: string;
+   176→  }) => { success: boolean; error?: string; submissionId?: string; newBalance?: number };
+   177→
+   178→  // ============ SUPER ADMIN ============
+   179→  fraudAlerts: FraudAlert[];
+   180→  auditLogs: AuditLogEntry[];
+   181→  platformSettings: PlatformSettings;
+   182→  adminsList: typeof ADMINS_LIST;
+   183→  revenueByGame: typeof REVENUE_BY_GAME;
+   184→  resolveFraudAlert: (id: string, status: "resolved" | "dismissed") => void;
+   185→  updatePlatformSettings: (settings: Partial<PlatformSettings>) => void;
+   186→  toggleAdminStatus: (adminId: string) => void;
+   187→  createAdmin: (data: { name: string; email: string; role: "admin" | "superadmin"; permissions: string[] }) => { success: boolean; error?: string };
+   188→
+   189→  // ============ REAL-TIME (simulated slot updates) ============
+   190→  simulateSlotJoin: () => void;
+   191→  /** Simulate other users joining matches in real-time (slot updates) */
+   192→  simulateMatchSlotJoin: () => void;
+   193→
+   194→  // ============ GAMING ADDA MATCHES ============
+   195→  joinedMatchIds: string[];
+   196→  joinMatch: (matchId: string) => { success: boolean; error?: string };
+   197→  leaveMatch: (matchId: string) => { success: boolean; error?: string };
+   198→
+   199→  // ============ ACHIEVEMENTS ============
+   200→  achievements: Achievement[];
+   201→  unlockedAchievementToast: Achievement | null;
+   202→  dismissAchievementToast: () => void;
+   203→  /** Internal: check & unlock any achievements matching the given event */
+   204→  checkAndUnlockAchievements: (event: {
+   205→    type: "tournament_joined" | "tournament_won" | "deposit" | "withdrawal" | "referral";
+   206→    value?: number;
+   207→  }) => void;
+   208→
+   209→  // ============ PROFILE CUSTOMIZATION ============
+   210→  profileCustomization: ProfileCustomization;
+   211→  updateProfileCustomization: (data: Partial<ProfileCustomization>) => void;
+   212→
+   213→  // ============ DAILY CHALLENGES ============
+   214→  dailyChallenges: DailyChallenge[];
+   215→  updateChallengeProgress: (type: string, value: number) => void;
+   216→  claimChallengeReward: (challengeId: string) => void;
+   217→
+   218→  // ============ EDITABLE MATCH PRICING (admin) ============
+   219→  editableMatchCards: typeof GAMING_ADDA_CARDS;
+   220→  updateMatchPricing: (matchId: string, entryFee: number, perKill: number, prizePool?: number) => void;
+   221→  updateRoomCredentials: (matchId: string, roomId: string, roomPassword: string) => void;
+   222→  createNewMatch: (cardId: string, data: { mode: string; map: string; entryFee: number; perKill: number; slotsTotal: number; startTime: string; prizePool?: number; roomId?: string; roomPassword?: string; matchName?: string }) => void;
+   223→  deleteMatch: (matchId: string) => void;
+   224→}
+   225→
+   226→export const useAppStore = create<AppState>()(
+   227→  persist(
+   228→    (set, get) => ({
+   229→  // ============ AUTH ============
+   230→  user: null,
+   231→  isAuthenticated: false,
+   232→  login: (user) =>
+   233→    set({
+   234→      user: user || CURRENT_USER,
+   235→      isAuthenticated: true,
+   236→      currentView: "home",
+   237→      history: [],
+   238→    }),
+   239→  logout: () =>
+   240→    set({
+   241→      user: null,
+   242→      isAuthenticated: false,
+   243→      currentView: "auth-login",
+   244→      history: [],
+   245→    }),
+   246→
+   247→  // ============ NAVIGATION ============
+   248→  currentView: "splash",
+   249→  navParams: {},
+   250→  history: [],
+   251→  navigate: (view, params = {}) =>
+   252→    set((state) => ({
+   253→      currentView: view,
+   254→      navParams: params,
+   255→      history: [...state.history, { view: state.currentView, params: state.navParams }],
+   256→    })),
+   257→  goBack: () =>
+   258→    set((state) => {
+   259→      if (state.history.length === 0) return state;
+   260→      const prev = state.history[state.history.length - 1];
+   261→      return {
+   262→        currentView: prev.view,
+   263→        navParams: prev.params,
+   264→        history: state.history.slice(0, -1),
+   265→      };
+   266→    }),
+   267→
+   268→  // ============ GAMES ============
+   269→  games: GAME_CATEGORIES,
+   270→
+   271→  // ============ TOURNAMENTS ============
+   272→  tournaments: TOURNAMENTS,
+   273→  joinedTournamentIds: [],
+   274→  joinTournament: (tournamentId) => {
+   275→    const state = get();
+   276→    const tournament = state.tournaments.find((t) => t.id === tournamentId);
+   277→    if (!tournament) return { success: false, error: "Tournament not found" };
+   278→    if (tournament.status !== "registration_open")
+   279→      return { success: false, error: "Registration is not open" };
+   280→    if (tournament.currentParticipants >= tournament.maxParticipants)
+   281→      return { success: false, error: "Tournament is full" };
+   282→    if (state.joinedTournamentIds.includes(tournamentId))
+   283→      return { success: false, error: "You're already registered" };
+   284→
+   285→    const totalBalance =
+   286→      state.wallet.mainBalance + state.wallet.bonusBalance;
+   287→    if (totalBalance < tournament.entryFee)
+   288→      return { success: false, error: "Insufficient balance. Add money to your wallet." };
+   289→
+   290→    // Determine which wallet to debit (bonus first, then main)
+   291→    const bonusUsed = Math.min(tournament.entryFee, state.wallet.bonusBalance);
+   292→    const mainUsed = tournament.entryFee - bonusUsed;
+   293→
+   294→    const newTournaments = state.tournaments.map((t) =>
+   295→      t.id === tournamentId
+   296→        ? {
+   297→            ...t,
+   298→            currentParticipants: t.currentParticipants + 1,
+   299→            status:
+   300→              t.currentParticipants + 1 >= t.maxParticipants
+   301→                ? ("registration_closed" as const)
+   302→                : t.status,
+   303→          }
+   304→        : t,
+   305→    );
+   306→
+   307→    const newTransactions = [...state.transactions];
+   308→    if (bonusUsed > 0) {
+   309→      newTransactions.unshift({
+   310→        id: genId("tx"),
+   311→        userId: "u1",
+   312→        walletId: "w1",
+   313→        type: "entry_fee",
+   314→        walletType: "bonus",
+   315→        amount: -bonusUsed,
+   316→        balanceBefore: state.wallet.bonusBalance,
+   317→        balanceAfter: state.wallet.bonusBalance - bonusUsed,
+   318→        status: "success",
+   319→        reference: genReference("TXN"),
+   320→        tournamentId,
+   321→        tournamentName: tournament.name,
+   322→        note: `Entry fee for ${tournament.name} (bonus wallet)`,
+   323→        createdAt: new Date().toISOString(),
+   324→      });
+   325→    }
+   326→    if (mainUsed > 0) {
+   327→      newTransactions.unshift({
+   328→        id: genId("tx"),
+   329→        userId: "u1",
+   330→        walletId: "w1",
+   331→        type: "entry_fee",
+   332→        walletType: "main",
+   333→        amount: -mainUsed,
+   334→        balanceBefore: state.wallet.mainBalance,
+   335→        balanceAfter: state.wallet.mainBalance - mainUsed,
+   336→        status: "success",
+   337→        reference: genReference("TXN"),
+   338→        tournamentId,
+   339→        tournamentName: tournament.name,
+   340→        note: `Entry fee for ${tournament.name}`,
+   341→        createdAt: new Date().toISOString(),
+   342→      });
+   343→    }
+   344→
+   345→    set({
+   346→      tournaments: newTournaments,
+   347→      joinedTournamentIds: [...state.joinedTournamentIds, tournamentId],
+   348→      wallet: {
+   349→        ...state.wallet,
+   350→        bonusBalance: state.wallet.bonusBalance - bonusUsed,
+   351→        mainBalance: state.wallet.mainBalance - mainUsed,
+   352→      },
+   353→      transactions: newTransactions,
+   354→      notifications: [
+   355→        {
+   356→          id: genId("n"),
+   357→          userId: "u1",
+   358→          type: "tournament",
+   359→          title: "Tournament Joined",
+   360→          body: `You've successfully registered for ${tournament.name}. Be online 10 minutes before start.`,
+   361→          isRead: false,
+   362→          createdAt: new Date().toISOString(),
+   363→          actionLabel: "View",
+   364→          actionView: "tournament-detail",
+   365→          actionParams: { tournamentId },
+   366→        },
+   367→        ...state.notifications,
+   368→      ],
+   369→      user: state.user
+   370→        ? { ...state.user, tournamentsPlayed: state.user.tournamentsPlayed + 1 }
+   371→        : state.user,
+   372→    });
+   373→
+   374→    // Check achievements (tournament_joined event)
+   375→    get().checkAndUnlockAchievements({ type: "tournament_joined" });
+   376→
+   377→    return { success: true };
+   378→  },
+   379→
+   380→  // ============ WALLET ============
+   381→  wallet: CURRENT_WALLET,
+   382→  transactions: TRANSACTIONS,
+   383→  addMoney: (amount, walletType) => {
+   384→    const state = get();
+   385→    const balanceBefore =
+   386→      walletType === "main"
+   387→        ? state.wallet.mainBalance
+   388→        : walletType === "bonus"
+   389→          ? state.wallet.bonusBalance
+   390→          : state.wallet.winningBalance;
+   391→    const newTransaction: Transaction = {
+   392→      id: genId("tx"),
+   393→      userId: "u1",
+   394→      walletId: "w1",
+   395→      type: "deposit",
+   396→      walletType,
+   397→      amount,
+   398→      balanceBefore,
+   399→      balanceAfter: balanceBefore + amount,
+   400→      status: "success",
+   401→      reference: genReference("TXN"),
+   402→      note: `SpacePay UPI deposit · UTR: ${Math.floor(Math.random() * 9000000 + 1000000)}`,
+   403→      createdAt: new Date().toISOString(),
+   404→    };
+   405→    set({
+   406→      wallet: {
+   407→        ...state.wallet,
+   408→        mainBalance:
+   409→          walletType === "main" ? state.wallet.mainBalance + amount : state.wallet.mainBalance,
+   410→        bonusBalance:
+   411→          walletType === "bonus" ? state.wallet.bonusBalance + amount : state.wallet.bonusBalance,
+   412→        winningBalance:
+   413→          walletType === "winning"
+   414→            ? state.wallet.winningBalance + amount
+   415→            : state.wallet.winningBalance,
+   416→        totalDeposited: walletType === "main" ? state.wallet.totalDeposited + amount : state.wallet.totalDeposited,
+   417→      },
+   418→      // Also reflect the deposit in adminUsers so admin sees up-to-date balances
+   419→      adminUsers: state.adminUsers.map((u) =>
+   420→        u.id === (state.user?.id || "u1")
+   421→          ? {
+   422→              ...u,
+   423→              mainBalance: walletType === "main" ? u.mainBalance + amount : u.mainBalance,
+   424→              bonusBalance: walletType === "bonus" ? (u.bonusBalance || 0) + amount : (u.bonusBalance || 0),
+   425→              winningBalance: walletType === "winning" ? u.winningBalance + amount : u.winningBalance,
+   426→            }
+   427→          : u,
+   428→      ),
+   429→      transactions: [newTransaction, ...state.transactions],
+   430→      notifications: [
+   431→        {
+   432→          id: genId("n"),
+   433→          userId: "u1",
+   434→          type: "wallet",
+   435→          title: "Deposit Successful",
+   436→          body: `₹${amount.toLocaleString("en-IN")} added to your ${walletType} wallet via UPI.`,
+   437→          isRead: false,
+   438→          createdAt: new Date().toISOString(),
+   439→          actionLabel: "View",
+   440→          actionView: "wallet",
+   441→        },
+   442→        ...state.notifications,
+   443→      ],
+   444→    });
+   445→
+   446→    // Check achievements (deposit event)
+   447→    if (walletType === "main") {
+   448→      get().checkAndUnlockAchievements({ type: "deposit", value: amount });
+   449→      // Update daily challenges: deposit
+   450→      get().updateChallengeProgress("deposit", amount);
+   451→    }
+   452→  },
+   453→  requestWithdrawal: (amount, upiId, accountName, walletType) => {
+   454→    const state = get();
+   455→    const availableBalance =
+   456→      walletType === "main" ? state.wallet.mainBalance : state.wallet.winningBalance;
+   457→    if (amount < 100) return { success: false, error: "Minimum withdrawal is ₹100" };
+   458→    if (amount > 50000) return { success: false, error: "Daily withdrawal limit is ₹50,000" };
+   459→    if (walletType === "winning" && state.user?.kycStatus !== "approved")
+   460→      return { success: false, error: "KYC required to withdraw from winning wallet" };
+   461→    if (amount > availableBalance)
+   462→      return { success: false, error: "Insufficient balance in selected wallet" };
+   463→
+   464→    const balanceBefore = availableBalance;
+   465→    const withdrawalId = genId("wd");
+   466→    const txnId = genId("tx");
+   467→    const now = new Date().toISOString();
+   468→    const newTransaction: Transaction = {
+   469→      id: txnId,
+   470→      userId: state.user?.id || "u1",
+   471→      walletId: "w1",
+   472→      type: "withdrawal",
+   473→      walletType,
+   474→      amount: -amount,
+   475→      balanceBefore,
+   476→      balanceAfter: balanceBefore - amount,
+   477→      // Mark as PENDING — admin must approve before the money is actually sent
+   478→      status: "pending",
+   479→      reference: genReference("WD"),
+   480→      note: `Withdrawal to ${upiId} · ${accountName} (pending admin approval)`,
+   481→      createdAt: now,
+   482→    };
+   483→
+   484→    // Create a matching admin withdrawal request entry
+   485→    const newWithdrawal: WithdrawRequest = {
+   486→      id: withdrawalId,
+   487→      userId: state.user?.id || "u1",
+   488→      amount,
+   489→      walletType,
+   490→      upiId,
+   491→      accountName,
+   492→      status: "pending",
+   493→      requestedAt: now,
+   494→      transactionId: txnId,
+   495→    };
+   496→
+   497→    set({
+   498→      // Hold the money immediately (deduct from user's wallet)
+   499→      wallet: {
+   500→        ...state.wallet,
+   501→        mainBalance:
+   502→          walletType === "main" ? state.wallet.mainBalance - amount : state.wallet.mainBalance,
+   503→        winningBalance:
+   504→          walletType === "winning"
+   505→            ? state.wallet.winningBalance - amount
+   506→            : state.wallet.winningBalance,
+   507→        // NOTE: totalWithdrawn is NOT incremented here — only on actual approval.
+   508→        //       If admin rejects, the held amount is refunded back. Counting at
+   509→        //       request time would inflate the lifetime-withdrawn stat while
+   510→        //       a request is still pending.
+   511→      },
+   512→      // Also reflect the deduction in adminUsers so admin sees the up-to-date balance
+   513→      adminUsers: state.adminUsers.map((u) =>
+   514→        u.id === (state.user?.id || "u1")
+   515→          ? {
+   516→              ...u,
+   517→              mainBalance: walletType === "main" ? u.mainBalance - amount : u.mainBalance,
+   518→              winningBalance: walletType === "winning" ? u.winningBalance - amount : u.winningBalance,
+   519→            }
+   520→          : u,
+   521→      ),
+   522→      transactions: [newTransaction, ...state.transactions],
+   523→      // Add to admin queue for approval
+   524→      adminWithdrawals: [newWithdrawal, ...state.adminWithdrawals],
+   525→      adminMetrics: {
+   526→        ...state.adminMetrics,
+   527→        pendingWithdrawals: state.adminMetrics.pendingWithdrawals + 1,
+   528→        pendingWithdrawalsAmount: state.adminMetrics.pendingWithdrawalsAmount + amount,
+   529→      },
+   530→      notifications: [
+   531→        {
+   532→          id: genId("n"),
+   533→          userId: state.user?.id || "u1",
+   534→          type: "withdrawal",
+   535→          title: "Withdrawal Requested",
+   536→          body: `₹${amount.toLocaleString("en-IN")} to ${upiId} — pending admin approval. Funds held until processed.`,
+   537→          isRead: false,
+   538→          createdAt: now,
+   539→          actionLabel: "View",
+   540→          actionView: "wallet",
+   541→        },
+   542→        ...state.notifications,
+   543→      ],
+   544→    });
+   545→
+   546→    // Check achievements (withdrawal event)
+   547→    get().checkAndUnlockAchievements({ type: "withdrawal", value: amount });
+   548→
+   549→    return { success: true };
+   550→  },
+   551→
+   552→  // ============ BANNERS ============
+   553→  banners: INITIAL_BANNERS,
+   554→  dismissBanner: (bannerId) =>
+   555→    set((state) => ({
+   556→      banners: state.banners.map((b) =>
+   557→        b.id === bannerId ? { ...b, dismissedByMe: true } : b,
+   558→      ),
+   559→    })),
+   560→  createBanner: (banner) => {
+   561→    const state = get();
+   562→    const newBanner: Banner = {
+   563→      id: genId("b"),
+   564→      type: banner.type || "info",
+   565→      title: banner.title || "New Banner",
+   566→      subtitle: banner.subtitle,
+   567→      ctaText: banner.ctaText,
+   568→      ctaAction: banner.ctaAction,
+   569→      targetScreen: banner.targetScreen || "all",
+   570→      targetRole: banner.targetRole || "all",
+   571→      isDismissible: banner.isDismissible ?? true,
+   572→      isActive: true,
+   573→      priority: banner.priority || 5,
+   574→      expiresAt: banner.expiresAt,
+   575→      createdAt: new Date().toISOString(),
+   576→      impressionCount: 0,
+   577→      clickCount: 0,
+   578→    };
+   579→    set({
+   580→      banners: [newBanner, ...state.banners],
+   581→      adminMetrics: {
+   582→        ...state.adminMetrics,
+   583→        activeBanners: state.adminMetrics.activeBanners + 1,
+   584→      },
+   585→      notifications: [
+   586→        {
+   587→          id: genId("n"),
+   588→          userId: "u1",
+   589→          type: "banner",
+   590→          title: newBanner.title,
+   591→          body: newBanner.subtitle || "New platform update.",
+   592→          isRead: false,
+   593→          createdAt: new Date().toISOString(),
+   594→        },
+   595→        ...state.notifications,
+   596→      ],
+   597→    });
+   598→  },
+   599→  deactivateBanner: (bannerId) =>
+   600→    set((state) => ({
+   601→      banners: state.banners.map((b) =>
+   602→        b.id === bannerId ? { ...b, isActive: false } : b,
+   603→      ),
+   604→      adminMetrics: {
+   605→        ...state.adminMetrics,
+   606→        activeBanners: Math.max(0, state.adminMetrics.activeBanners - 1),
+   607→      },
+   608→    })),
+   609→  trackBannerImpression: (bannerId) =>
+   610→    set((state) => ({
+   611→      banners: state.banners.map((b) =>
+   612→        b.id === bannerId ? { ...b, impressionCount: b.impressionCount + 1 } : b,
+   613→      ),
+   614→    })),
+   615→  trackBannerClick: (bannerId) =>
+   616→    set((state) => ({
+   617→      banners: state.banners.map((b) =>
+   618→        b.id === bannerId ? { ...b, clickCount: b.clickCount + 1 } : b,
+   619→      ),
+   620→    })),
+   621→  pushQuickAlert: (presetId) => {
+   622→    const state = get();
+   623→    const preset = state.quickAlertPresets.find((p) => p.id === presetId);
+   624→    if (!preset) return;
+   625→    const newBanner: Banner = {
+   626→      id: genId("b"),
+   627→      type: preset.type,
+   628→      title: preset.title,
+   629→      subtitle: preset.subtitle,
+   630→      targetScreen: "all",
+   631→      targetRole: "all",
+   632→      isDismissible: true,
+   633→      isActive: true,
+   634→      priority: preset.priority,
+   635→      createdAt: new Date().toISOString(),
+   636→      impressionCount: 0,
+   637→      clickCount: 0,
+   638→    };
+   639→    set({
+   640→      banners: [newBanner, ...state.banners],
+   641→      adminMetrics: {
+   642→        ...state.adminMetrics,
+   643→        activeBanners: state.adminMetrics.activeBanners + 1,
+   644→      },
+   645→    });
+   646→  },
+   647→
+   648→  // ============ NOTIFICATIONS ============
+   649→  notifications: NOTIFICATIONS,
+   650→  markNotificationRead: (id) =>
+   651→    set((state) => ({
+   652→      notifications: state.notifications.map((n) =>
+   653→        n.id === id ? { ...n, isRead: true } : n,
+   654→      ),
+   655→    })),
+   656→  markAllNotificationsRead: () =>
+   657→    set((state) => ({
+   658→      notifications: state.notifications.map((n) => ({ ...n, isRead: true })),
+   659→    })),
+   660→  pushNotification: (n) =>
+   661→    set((state) => ({
+   662→      notifications: [
+   663→        { ...n, id: genId("n"), userId: "u1", isRead: false, createdAt: new Date().toISOString() },
+   664→        ...state.notifications,
+   665→      ],
+   666→    })),
+   667→
+   668→  // ============ TOASTS ============
+   669→  toasts: [],
+   670→  pushToast: (toast) => {
+   671→    const id = genId("toast");
+   672→    set((state) => ({ toasts: [...state.toasts, { ...toast, id }] }));
+   673→    // Play sound effect based on variant
+   674→    if (typeof window !== "undefined") {
+   675→      import("./sounds").then(({ playSound }) => {
+   676→        switch (toast.variant) {
+   677→          case "success":
+   678→            playSound("success");
+   679→            break;
+   680→          case "destructive":
+   681→            playSound("error");
+   682→            break;
+   683→          case "warning":
+   684→            playSound("warning");
+   685→            break;
+   686→          default:
+   687→            playSound("notification");
+   688→        }
+   689→      }).catch(() => {});
+   690→    }
+   691→    setTimeout(() => {
+   692→      set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
+   693→    }, 3500);
+   694→  },
+   695→  dismissToast: (id) =>
+   696→    set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
+   697→
+   698→  // ============ ADMIN DATA ============
+   699→  adminMetrics: ADMIN_METRICS,
+   700→  adminUsers: ADMIN_USERS_LIST,
+   701→  adminWithdrawals: ADMIN_WITHDRAWALS,
+   702→  adminActivity: ADMIN_ACTIVITY_FEED,
+   703→  revenueChart: REVENUE_CHART_DATA,
+   704→  leaderboard: GLOBAL_LEADERBOARD,
+   705→  quickAlertPresets: QUICK_ALERT_PRESETS,
+   706→  killSubmissions: [] as KillSubmission[],
+   707→
+   708→  // ============ ADMIN ACTIONS ============
+   709→  approveWithdrawal: (id, adminNote) => {
+   710→    const state = get();
+   711→    const w = state.adminWithdrawals.find((x) => x.id === id);
+   712→    if (!w) return;
+   713→    if (w.status !== "pending") return; // already processed
+   714→
+   715→    const now = new Date().toISOString();
+   716→    const adminName = "Super Admin";
+   717→
+   718→    // Update the linked transaction from "pending" → "success"
+   719→    const updatedTransactions = w.transactionId
+   720→      ? state.transactions.map((t) =>
+   721→          t.id === w.transactionId
+   722→            ? {
+   723→                ...t,
+   724→                status: "success" as const,
+   725→                note: `Withdrawal to ${w.upiId} · ${w.accountName} — approved${adminNote ? ` (${adminNote})` : ""}`,
+   726→              }
+   727→            : t,
+   728→        )
+   729→      : state.transactions;
+   730→
+   731→    // Notify user
+   732→    const userNotification: NotificationItem = {
+   733→      id: genId("n"),
+   734→      userId: w.userId,
+   735→      type: "withdrawal",
+   736→      title: "Withdrawal Approved ✓",
+   737→      body: `₹${w.amount.toLocaleString("en-IN")} to ${w.upiId} has been approved. Will be credited within 6 hours.`,
+   738→      isRead: false,
+   739→      createdAt: now,
+   740→      actionLabel: "View",
+   741→      actionView: "wallet",
+   742→    };
+   743→
+   744→    // Audit log
+   745→    const auditLog: AuditLogEntry = {
+   746→      id: genId("audit"),
+   747→      adminId: "admin-1",
+   748→      adminName,
+   749→      action: "WITHDRAWAL_APPROVE",
+   750→      entity: "WithdrawRequest",
+   751→      entityId: id,
+   752→      summary: `Approved ₹${w.amount} withdrawal for ${w.accountName} → ${w.upiId} (${w.walletType})${adminNote ? ` — ${adminNote}` : ""}`,
+   753→      ip: "192.168.1.1",
+   754→      createdAt: now,
+   755→    };
+   756→
+   757→    set((s) => ({
+   758→      adminWithdrawals: s.adminWithdrawals.map((x) =>
+   759→        x.id === id
+   760→          ? { ...x, status: "completed" as const, adminNote, reviewedAt: now, reviewedBy: adminName }
+   761→          : x,
+   762→      ),
+   763→      transactions: updatedTransactions,
+   764→      notifications: [userNotification, ...s.notifications],
+   765→      auditLogs: [auditLog, ...s.auditLogs],
+   766→      adminMetrics: {
+   767→        ...s.adminMetrics,
+   768→        pendingWithdrawals: Math.max(0, s.adminMetrics.pendingWithdrawals - 1),
+   769→        pendingWithdrawalsAmount: Math.max(0, s.adminMetrics.pendingWithdrawalsAmount - w.amount),
+   770→      },
+   771→      // Increment totalWithdrawn ONLY on approval — money has now truly left the
+   772→      // platform. (At request time, funds were merely HELD — refundable on reject.)
+   773→      wallet: s.user?.id === w.userId
+   774→        ? {
+   775→            ...s.wallet,
+   776→            totalWithdrawn: s.wallet.totalWithdrawn + w.amount,
+   777→          }
+   778→        : s.wallet,
+   779→    }));
+   780→  },
+   781→  rejectWithdrawal: (id, adminNote) => {
+   782→    const state = get();
+   783→    const w = state.adminWithdrawals.find((x) => x.id === id);
+   784→    if (!w) return;
+   785→    if (w.status !== "pending") return; // already processed
+   786→
+   787→    const now = new Date().toISOString();
+   788→    const adminName = "Super Admin";
+   789→
+   790→    // REFUND the user — money was held at request time
+   791→    // 1. If the user is the current logged-in user, refund their live wallet state
+   792→    // 2. Always refund in adminUsers (so admin list stays accurate)
+   793→    const isCurrentUser = state.user?.id === w.userId;
+   794→
+   795→    // Reverse the original transaction (status: pending → reversed)
+   796→    const updatedTransactions = w.transactionId
+   797→      ? state.transactions.map((t) =>
+   798→          t.id === w.transactionId
+   799→            ? {
+   800→                ...t,
+   801→                status: "reversed" as const,
+   802→                note: `Withdrawal to ${w.upiId} REJECTED — ₹${w.amount} refunded${adminNote ? ` (${adminNote})` : ""}`,
+   803→              }
+   804→            : t,
+   805→        )
+   806→      : state.transactions;
+   807→
+   808→    // Create a refund transaction (admin_credit) — only if user is current user (we don't track other users' transaction history)
+   809→    let refundTxn: Transaction | null = null;
+   810→    if (isCurrentUser) {
+   811→      const currentBalance =
+   812→        w.walletType === "main" ? state.wallet.mainBalance : state.wallet.winningBalance;
+   813→      refundTxn = {
+   814→        id: genId("tx"),
+   815→        userId: w.userId,
+   816→        walletId: "w1",
+   817→        type: "admin_credit",
+   818→        walletType: w.walletType,
+   819→        amount: w.amount,
+   820→        balanceBefore: currentBalance,
+   821→        balanceAfter: currentBalance + w.amount,
+   822→        status: "success",
+   823→        reference: genReference("REF"),
+   824→        note: `Withdrawal refund — ${w.upiId} request rejected${adminNote ? ` (${adminNote})` : ""}`,
+   825→        createdAt: now,
+   826→      };
+   827→    }
+   828→
+   829→    // Notify user
+   830→    const userNotification: NotificationItem = {
+   831→      id: genId("n"),
+   832→      userId: w.userId,
+   833→      type: "withdrawal",
+   834→      title: "Withdrawal Rejected",
+   835→      body: `Your ₹${w.amount.toLocaleString("en-IN")} withdrawal to ${w.upiId} was rejected. ₹${w.amount.toLocaleString("en-IN")} has been refunded to your ${w.walletType} wallet.${adminNote ? ` Reason: ${adminNote}` : ""}`,
+   836→      isRead: false,
+   837→      createdAt: now,
+   838→      actionLabel: "View",
+   839→      actionView: "wallet",
+   840→    };
+   841→
+   842→    // Audit log
+   843→    const auditLog: AuditLogEntry = {
+   844→      id: genId("audit"),
+   845→      adminId: "admin-1",
+   846→      adminName,
+   847→      action: "WITHDRAWAL_REJECT",
+   848→      entity: "WithdrawRequest",
+   849→      entityId: id,
+   850→      summary: `Rejected ₹${w.amount} withdrawal for ${w.accountName} → ${w.upiId} (${w.walletType}). Refunded to user.${adminNote ? ` — ${adminNote}` : ""}`,
+   851→      ip: "192.168.1.1",
+   852→      createdAt: now,
+   853→    };
+   854→
+   855→    set((s) => ({
+   856→      adminWithdrawals: s.adminWithdrawals.map((x) =>
+   857→        x.id === id
+   858→          ? { ...x, status: "rejected" as const, adminNote, reviewedAt: now, reviewedBy: adminName }
+   859→          : x,
+   860→      ),
+   861→      // Refund the live wallet if this is the current user
+   862→      wallet: isCurrentUser
+   863→        ? {
+   864→            ...s.wallet,
+   865→            mainBalance:
+   866→              w.walletType === "main" ? s.wallet.mainBalance + w.amount : s.wallet.mainBalance,
+   867→            winningBalance:
+   868→              w.walletType === "winning" ? s.wallet.winningBalance + w.amount : s.wallet.winningBalance,
+   869→            // NOTE: totalWithdrawn was never incremented at request time, so
+   870→            //       nothing to reverse here. Keeping the field untouched.
+   871→          }
+   872→        : s.wallet,
+   873→      // Also refund in adminUsers (so the admin user list stays accurate)
+   874→      adminUsers: s.adminUsers.map((u) =>
+   875→        u.id === w.userId
+   876→          ? {
+   877→              ...u,
+   878→              mainBalance: w.walletType === "main" ? u.mainBalance + w.amount : u.mainBalance,
+   879→              winningBalance: w.walletType === "winning" ? u.winningBalance + w.amount : u.winningBalance,
+   880→            }
+   881→          : u,
+   882→      ),
+   883→      // Add the refund txn (if current user) + update the original txn to "reversed"
+   884→      transactions: refundTxn ? [refundTxn, ...updatedTransactions] : updatedTransactions,
+   885→      notifications: [userNotification, ...s.notifications],
+   886→      auditLogs: [auditLog, ...s.auditLogs],
+   887→      adminMetrics: {
+   888→        ...s.adminMetrics,
+   889→        pendingWithdrawals: Math.max(0, s.adminMetrics.pendingWithdrawals - 1),
+   890→        pendingWithdrawalsAmount: Math.max(0, s.adminMetrics.pendingWithdrawalsAmount - w.amount),
+   891→      },
+   892→    }));
+   893→  },
+   894→  markWithdrawalProcessing: (id) => {
+   895→    set((s) => {
+   896→      const w = s.adminWithdrawals.find((x) => x.id === id);
+   897→      if (!w) return s;
+   898→      if (w.status !== "pending") return s;
+   899→      return {
+   900→        ...s,
+   901→        adminWithdrawals: s.adminWithdrawals.map((x) =>
+   902→          x.id === id
+   903→            ? {
+   904→                ...x,
+   905→                status: "processing" as const,
+   906→                reviewedAt: new Date().toISOString(),
+   907→                reviewedBy: "Super Admin",
+   908→              }
+   909→            : x,
+   910→        ),
+   911→      };
+   912→    });
+   913→  },
+   914→  bulkApproveWithdrawals: () => {
+   915→    const state = get();
+   916→    const pending = state.adminWithdrawals.filter((w) => w.status === "pending");
+   917→    if (pending.length === 0) return { success: false };
+   918→    let approvedCount = 0;
+   919→    let totalAmount = 0;
+   920→    for (const w of pending) {
+   921→      const before = get().adminWithdrawals.find((x) => x.id === w.id);
+   922→      get().approveWithdrawal(w.id, "Bulk approved");
+   923→      const after = get().adminWithdrawals.find((x) => x.id === w.id);
+   924→      if (before && after && after.status === "completed" && before.status === "pending") {
+   925→        approvedCount++;
+   926→        totalAmount += w.amount;
+   927→      }
+   928→    }
+   929→    if (approvedCount === 0) return { success: false };
+   930→    return { success: true, approvedCount, totalAmount };
+   931→  },
+   932→  banUser: (userId) =>
+   933→    set((state) => ({
+   934→      adminUsers: state.adminUsers.map((u) =>
+   935→        u.id === userId ? { ...u, isBanned: true } : u,
+   936→      ),
+   937→    })),
+   938→  unbanUser: (userId) =>
+   939→    set((state) => ({
+   940→      adminUsers: state.adminUsers.map((u) =>
+   941→        u.id === userId ? { ...u, isBanned: false } : u,
+   942→      ),
+   943→    })),
+   944→  freezeUserWallet: (userId) =>
+   945→    set((state) => ({
+   946→      adminUsers: state.adminUsers.map((u) =>
+   947→        u.id === userId ? { ...u, isFrozen: true } : u,
+   948→      ),
+   949→    })),
+   950→  unfreezeUserWallet: (userId) =>
+   951→    set((state) => ({
+   952→      adminUsers: state.adminUsers.map((u) =>
+   953→        u.id === userId ? { ...u, isFrozen: false } : u,
+   954→      ),
+   955→    })),
+   956→
+   957→  // ============ KYC ACTIONS ============
+   958→  submitKyc: (details) => {
+   959→    const state = get();
+   960→    if (!state.user) return { success: false, error: "Not logged in" };
+   961→    // Validate required fields
+   962→    if (!details.panNumber || !details.aadhaarNumber || !details.fullName || !details.upiId) {
+   963→      return { success: false, error: "PAN, Aadhaar, Full Name, and UPI are required" };
+   964→    }
+   965→    // PAN format: 5 letters + 4 digits + 1 letter
+   966→    if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(details.panNumber)) {
+   967→      return { success: false, error: "Invalid PAN format (e.g. ABCDE1234F)" };
+   968→    }
+   969→    // Aadhaar: 12 digits, optionally formatted as XXXX-XXXX-XXXX
+   970→    const aadhaarDigits = details.aadhaarNumber.replace(/[^0-9]/g, "");
+   971→    if (aadhaarDigits.length !== 12) {
+   972→      return { success: false, error: "Aadhaar must be 12 digits" };
+   973→    }
+   974→    // IFSC: 4 letters + 0 + 6 alphanumeric
+   975→    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(details.ifscCode)) {
+   976→      return { success: false, error: "Invalid IFSC format (e.g. HDFC0001234)" };
+   977→    }
+   978→    // UPI: name@bank
+   979→    if (!/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(details.upiId)) {
+   980→      return { success: false, error: "Invalid UPI ID (format: name@bank)" };
+   981→    }
+   982→    // Bank account number: at least 9 digits
+   983→    if (details.bankAccountNumber.replace(/[^0-9]/g, "").length < 9) {
+   984→      return { success: false, error: "Bank account number must be at least 9 digits" };
+   985→    }
+   986→
+   987→    const now = new Date().toISOString();
+   988→    const kycRecord: KycDetails = {
+   989→      ...details,
+   990→      status: "pending",
+   991→      submittedAt: now,
+   992→      approvedAt: undefined,
+   993→      rejectionReason: undefined,
+   994→    };
+   995→
+   996→    set((s) => ({
+   997→      // Update current user
+   998→      user: s.user ? { ...s.user, kycStatus: "pending" as const, kycDetails: kycRecord } : s.user,
+   999→      // Mirror to adminUsers so admin sees the submission
+  1000→      adminUsers: s.adminUsers.map((u) =>
+  1001→        u.id === s.user?.id
+  1002→          ? { ...u, kycStatus: "pending" as const, kycDetails: kycRecord }
+  1003→          : u,
+  1004→      ),
+  1005→      notifications: [
+  1006→        {
+  1007→          id: genId("n"),
+  1008→          userId: s.user?.id || "u1",
+  1009→          type: "kyc",
+  1010→          title: "KYC Submitted",
+  1011→          body: `Your KYC verification is under review. PAN: ${details.panNumber}. Approval takes 24-48 hours.`,
+  1012→          isRead: false,
+  1013→          createdAt: now,
+  1014→          actionLabel: "View",
+  1015→          actionView: "kyc",
+  1016→        },
+  1017→        ...s.notifications,
+  1018→      ],
+  1019→    }));
+  1020→    return { success: true };
+  1021→  },
+  1022→  approveKyc: (userId) => {
+  1023→    const state = get();
+  1024→    const user = state.adminUsers.find((u) => u.id === userId);
+  1025→    if (!user) return;
+  1026→    if (user.kycStatus !== "pending") return;
+  1027→    const now = new Date().toISOString();
+  1028→    const adminName = "Super Admin";
+  1029→
+  1030→    set((s) => ({
+  1031→      adminUsers: s.adminUsers.map((u) =>
+  1032→        u.id === userId
+  1033→          ? {
+  1034→              ...u,
+  1035→              kycStatus: "approved" as const,
+  1036→              kycDetails: u.kycDetails
+  1037→                ? { ...u.kycDetails, status: "approved" as const, approvedAt: now, rejectionReason: undefined }
+  1038→                : u.kycDetails,
+  1039→            }
+  1040→          : u,
+  1041→      ),
+  1042→      // If this is the current user, update live user state too
+  1043→      user: s.user?.id === userId
+  1044→        ? { ...s.user, kycStatus: "approved" as const, kycDetails: s.user.kycDetails ? { ...s.user.kycDetails, status: "approved" as const, approvedAt: now, rejectionReason: undefined } : s.user.kycDetails }
+  1045→        : s.user,
+  1046→      notifications: [
+  1047→        {
+  1048→          id: genId("n"),
+  1049→          userId,
+  1050→          type: "kyc",
+  1051→          title: "KYC Approved ✓",
+  1052→          body: `Your KYC verification has been approved. You can now withdraw from your winning wallet.`,
+  1053→          isRead: false,
+  1054→          createdAt: now,
+  1055→          actionLabel: "View",
+  1056→          actionView: "wallet",
+  1057→        },
+  1058→        ...s.notifications,
+  1059→      ],
+  1060→      auditLogs: [
+  1061→        {
+  1062→          id: genId("audit"),
+  1063→          adminId: "admin-1",
+  1064→          adminName,
+  1065→          action: "KYC_APPROVE",
+  1066→          entity: "User",
+  1067→          entityId: userId,
+  1068→          summary: `Approved KYC for ${user.name} (PAN: ${user.kycDetails?.panNumber || "N/A"})`,
+  1069→          ip: "192.168.1.1",
+  1070→          createdAt: now,
+  1071→        },
+  1072→        ...s.auditLogs,
+  1073→      ],
+  1074→    }));
+  1075→  },
+  1076→  rejectKyc: (userId, rejectionReason) => {
+  1077→    const state = get();
+  1078→    const user = state.adminUsers.find((u) => u.id === userId);
+  1079→    if (!user) return;
+  1080→    if (user.kycStatus !== "pending") return;
+  1081→    const now = new Date().toISOString();
+  1082→    const adminName = "Super Admin";
+  1083→
+  1084→    set((s) => ({
+  1085→      adminUsers: s.adminUsers.map((u) =>
+  1086→        u.id === userId
+  1087→          ? {
+  1088→              ...u,
+  1089→              kycStatus: "rejected" as const,
+  1090→              kycDetails: u.kycDetails
+  1091→                ? { ...u.kycDetails, status: "rejected" as const, rejectionReason, approvedAt: undefined }
+  1092→                : u.kycDetails,
+  1093→            }
+  1094→          : u,
+  1095→      ),
+  1096→      user: s.user?.id === userId
+  1097→        ? { ...s.user, kycStatus: "rejected" as const, kycDetails: s.user.kycDetails ? { ...s.user.kycDetails, status: "rejected" as const, rejectionReason, approvedAt: undefined } : s.user.kycDetails }
+  1098→        : s.user,
+  1099→      notifications: [
+  1100→        {
+  1101→          id: genId("n"),
+  1102→          userId,
+  1103→          type: "kyc",
+  1104→          title: "KYC Rejected",
+  1105→          body: `Your KYC verification was rejected. Reason: ${rejectionReason}. Please update your details and resubmit.`,
+  1106→          isRead: false,
+  1107→          createdAt: now,
+  1108→          actionLabel: "View",
+  1109→          actionView: "kyc",
+  1110→        },
+  1111→        ...s.notifications,
+  1112→      ],
+  1113→      auditLogs: [
+  1114→        {
+  1115→          id: genId("audit"),
+  1116→          adminId: "admin-1",
+  1117→          adminName,
+  1118→          action: "KYC_REJECT",
+  1119→          entity: "User",
+  1120→          entityId: userId,
+  1121→          summary: `Rejected KYC for ${user.name}. Reason: ${rejectionReason}`,
+  1122→          ip: "192.168.1.1",
+  1123→          createdAt: now,
+  1124→        },
+  1125→        ...s.auditLogs,
+  1126→      ],
+  1127→    }));
+  1128→  },
+  1129→
+  1130→  adminAdjustWallet: ({ userId, walletType, action, amount, note, transactionType }) => {
+  1131→    const state = get();
+  1132→    const user = state.adminUsers.find((u) => u.id === userId);
+  1133→    if (!user) return { success: false, error: "User not found" };
+  1134→    if (user.isFrozen && action === "credit") {
+  1135→      return { success: false, error: "Cannot credit to a frozen wallet" };
+  1136→    }
+  1137→    if (amount <= 0) return { success: false, error: "Amount must be greater than 0" };
+  1138→
+  1139→    const currentBalance =
+  1140→      walletType === "main" ? user.mainBalance
+  1141→      : walletType === "bonus" ? (user.bonusBalance || 0)
+  1142→      : user.winningBalance;
+  1143→
+  1144→    let newBalance: number;
+  1145→    if (action === "credit") {
+  1146→      newBalance = currentBalance + amount;
+  1147→    } else {
+  1148→      // debit
+  1149→      if (currentBalance < amount) {
+  1150→        return { success: false, error: `Insufficient balance (current: ₹${currentBalance})` };
+  1151→      }
+  1152→      newBalance = currentBalance - amount;
+  1153→    }
+  1154→
+  1155→    const txId = genId("tx");
+  1156→    const ref = genReference(action === "credit" ? "AC" : "AD");
+  1157→    const now = new Date().toISOString();
+  1158→    const adminName = "Super Admin";
+  1159→
+  1160→    // Use the override transaction type if provided (e.g. "kill_reward"), otherwise default to admin_credit/admin_debit
+  1161→    const txType: TransactionType = transactionType
+  1162→      || (action === "credit" ? "admin_credit" : "admin_debit");
+  1163→
+  1164→    const newTx: Transaction = {
+  1165→      id: txId,
+  1166→      userId,
+  1167→      walletId: `w-${userId}-${walletType}`,
+  1168→      type: txType,
+  1169→      walletType,
+  1170→      amount: action === "credit" ? amount : -amount,
+  1171→      balanceBefore: currentBalance,
+  1172→      balanceAfter: newBalance,
+  1173→      status: "success",
+  1174→      reference: ref,
+  1175→      note: note || (action === "credit" ? "Admin credit" : "Admin debit"),
+  1176→      createdAt: now,
+  1177→    };
+  1178→
+  1179→    const auditLog: AuditLogEntry = {
+  1180→      id: genId("audit"),
+  1181→      adminId: "admin-1",
+  1182→      adminName,
+  1183→      action: action === "credit" ? "WALLET_CREDIT" : "WALLET_DEBIT",
+  1184→      entity: "UserWallet",
+  1185→      entityId: userId,
+  1186→      summary: `${action === "credit" ? "Credited" : "Debited"} ₹${amount} ${action === "credit" ? "to" : "from"} ${user.name}'s ${walletType} wallet (₹${currentBalance} → ₹${newBalance})${note ? ` — ${note}` : ""}`,
+  1187→      ip: "192.168.1.1",
+  1188→      createdAt: now,
+  1189→    };
+  1190→
+  1191→    set((s) => ({
+  1192→      adminUsers: s.adminUsers.map((u) =>
+  1193→        u.id === userId
+  1194→          ? {
+  1195→              ...u,
+  1196→              mainBalance: walletType === "main" ? newBalance : u.mainBalance,
+  1197→              bonusBalance: walletType === "bonus" ? newBalance : (u.bonusBalance || 0),
+  1198→              winningBalance: walletType === "winning" ? newBalance : u.winningBalance,
+  1199→            }
+  1200→          : u,
+  1201→      ),
+  1202→      // ALSO update the live wallet if this action targets the current logged-in user.
+  1203→      // Without this, kill-reward approvals / admin credits show in transaction history
+  1204→      // but the user's wallet balance doesn't actually change.
+  1205→      wallet: s.user?.id === userId
+  1206→        ? {
+  1207→            ...s.wallet,
+  1208→            mainBalance: walletType === "main" ? newBalance : s.wallet.mainBalance,
+  1209→            bonusBalance: walletType === "bonus" ? newBalance : s.wallet.bonusBalance,
+  1210→            winningBalance: walletType === "winning" ? newBalance : s.wallet.winningBalance,
+  1211→            // Track totals for credits
+  1212→            totalWon: action === "credit" && walletType === "winning" ? s.wallet.totalWon + amount : s.wallet.totalWon,
+  1213→          }
+  1214→        : s.wallet,
+  1215→      transactions: [newTx, ...s.transactions],
+  1216→      auditLogs: [auditLog, ...s.auditLogs],
+  1217→    }));
+  1218→
+  1219→    return { success: true, newBalance };
+  1220→  },
+  1221→  createTournament: (data) =>
+  1222→    set((state) => {
+  1223→      const game = state.games.find((g) => g.slug === data.gameSlug) || state.games[0];
+  1224→      const maxP = data.maxParticipants || 50;
+  1225→      const entryFee = data.entryFee || 50;
+  1226→      const commissionRate = (data as any).commissionRate ? (data as any).commissionRate / 100 : 0.1;
+  1227→      const manualPrizePool = (data as any).prizePool;
+  1228→      const autoPrizePool = Math.round(entryFee * maxP * (1 - commissionRate));
+  1229→      const prizePool = manualPrizePool && manualPrizePool > 0 ? manualPrizePool : autoPrizePool;
+  1230→      const winnerCount = (data as any).winnerCount || 3;
+  1231→      const distribution = Array.from({ length: winnerCount }, (_, i) => {
+  1232→        const rank = i + 1;
+  1233→        const percentage =
+  1234→          rank === 1 ? 0.5 : rank === 2 ? 0.25 : rank === 3 ? 0.12 : rank === 4 ? 0.06 : 0.02;
+  1235→        return {
+  1236→          rank,
+  1237→          amount: Math.round((prizePool * percentage) / 10) * 10,
+  1238→          percentage: Math.round(percentage * 100),
+  1239→        };
+  1240→      });
+  1241→      const startTime = data.startTime || new Date(Date.now() + 3600 * 1000).toISOString();
+  1242→      const tournamentId = genId("t");
+  1243→      const newTournament: Tournament = {
+  1244→        id: tournamentId,
+  1245→        name: data.name || "Untitled Tournament",
+  1246→        game: game.name,
+  1247→        gameSlug: game.slug,
+  1248→        gameCategoryId: game.id,
+  1249→        gameIcon: game.iconUrl,
+  1250→        gamePrimaryColor: game.primaryColor,
+  1251→        bannerUrl: (data as any).bannerUrl,
+  1252→        description: (data as any).description || `${data.name} — ${game.name} tournament. ${maxP} players compete for a prize pool of ₹${prizePool.toLocaleString("en-IN")}.`,
+  1253→        rules: (data as any).rules || [
+  1254→          `1. Entry fee ₹${entryFee} is non-refundable once the tournament starts.`,
+  1255→          `2. Be online 10 minutes before the start time. Late joiners will be disqualified.`,
+  1256→          `3. Room ID and password will be shared 5 minutes before start via in-app notification.`,
+  1257→          `4. Use of hacks, mods, or third-party tools results in permanent ban + forfeit.`,
+  1258→          `5. Disconnections mid-match count as elimination — no remakes.`,
+  1259→          `6. Top ${winnerCount} players win prizes credited to winning wallet within 30 minutes.`,
+  1260→          `7. Tournament organizers reserve the right to reschedule or cancel with full refund.`,
+  1261→        ].join("\n"),
+  1262→        entryFee,
+  1263→        prizePool,
+  1264→        commissionRate,
+  1265→        prizeDistribution: distribution,
+  1266→        type: data.type || "single_elimination",
+  1267→        maxParticipants: maxP,
+  1268→        currentParticipants: 0,
+  1269→        winnerCount,
+  1270→        status: (data as any).status || "registration_open",
+  1271→        startTime,
+  1272→        endTime: new Date(new Date(startTime).getTime() + 3 * 3600 * 1000).toISOString(),
+  1273→        registrationCloseTime: new Date(new Date(startTime).getTime() - 15 * 60 * 1000).toISOString(),
+  1274→        createdAt: new Date().toISOString(),
+  1275→      };
+  1276→
+  1277→      // ── ALSO create a match in editableMatchCards so the tournament
+  1278→      //    appears in game categories (Home → Game → Mode → Matches) ──
+  1279→      const newMatch = {
+  1280→        id: `tour-${tournamentId}`,
+  1281→        title: data.name || "Untitled Match",
+  1282→        mode: ((data as any).mode || "Solo") as any,
+  1283→        map: (data as any).map || "TBD",
+  1284→        entryFee,
+  1285→        prizePool,
+  1286→        perKill: (data as any).perKill || 0,
+  1287→        slotsFilled: 0,
+  1288→        slotsTotal: maxP,
+  1289→        startTime,
+  1290→        status: "upcoming" as const,
+  1291→        roomId: (data as any).roomId,
+  1292→        roomPassword: (data as any).roomPassword,
+  1293→      };
+  1294→
+  1295→      return {
+  1296→        tournaments: [newTournament, ...state.tournaments],
+  1297→        // Also add the match to the correct game card
+  1298→        editableMatchCards: state.editableMatchCards.map((card) =>
+  1299→          card.gameSlug === game.slug
+  1300→            ? { ...card, matches: [...card.matches, newMatch], totalMatches: card.matches.length + 1 }
+  1301→            : card,
+  1302→        ),
+  1303→        adminMetrics: {
+  1304→          ...state.adminMetrics,
+  1305→          activeTournaments: state.adminMetrics.activeTournaments + 1,
+  1306→        },
+  1307→      };
+  1308→    }),
+  1309→  cancelTournament: (tournamentId, reason) =>
+  1310→    set((state) => ({
+  1311→      tournaments: state.tournaments.map((t) =>
+  1312→        t.id === tournamentId ? { ...t, status: "cancelled", cancelReason: reason } : t,
+  1313→      ),
+  1314→      adminMetrics: {
+  1315→        ...state.adminMetrics,
+  1316→        activeTournaments: Math.max(0, state.adminMetrics.activeTournaments - 1),
+  1317→      },
+  1318→    })),
+  1319→  declareTournamentResults: (tournamentId, rankings) => {
+  1320→    const state = get();
+  1321→    const tournament = state.tournaments.find((t) => t.id === tournamentId);
+  1322→    if (!tournament) return { success: false, error: "Tournament not found" };
+  1323→    if (tournament.status === "completed")
+  1324→      return { success: false, error: "Results already declared" };
+  1325→    if (tournament.status === "cancelled")
+  1326→      return { success: false, error: "Cannot declare results for cancelled tournament" };
+  1327→
+  1328→    // ── NEW BEHAVIOUR ──────────────────────────────────────────────
+  1329→    // Result declaration NO LONGER credits rank-based prizes.
+  1330→    // Credit is ONLY based on approved kill submissions (kills × perKill),
+  1331→    // which happens via the Kill Rewards approval flow.
+  1332→    //
+  1333→    // When result is declared we:
+  1334→    //   1. Auto-approve ALL pending kill submissions (so users get credited)
+  1335→    //   2. Mark the tournament as completed
+  1336→    //   3. Log to audit trail
+  1337→    //   4. Notify all users whose submissions were auto-approved
+  1338→    // ────────────────────────────────────────────────────────────────
+  1339→
+  1340→    // Auto-approve all pending kill submissions
+  1341→    const pendingSubs = state.killSubmissions.filter((s) => s.status === "pending");
+  1342→    let autoApprovedCount = 0;
+  1343→    let totalAutoCredited = 0;
+  1344→
+  1345→    for (const sub of pendingSubs) {
+  1346→      const r = get().approveKillSubmission(sub.id, "Auto-approved on result declaration");
+  1347→      if (r.success) {
+  1348→        autoApprovedCount++;
+  1349→        totalAutoCredited += sub.rewardAmount;
+  1350→      }
+  1351→    }
+  1352→
+  1353→    const now = new Date().toISOString();
+  1354→
+  1355→    set((s) => ({
+  1356→      tournaments: s.tournaments.map((t) =>
+  1357→        t.id === tournamentId ? { ...t, status: "completed" as const } : t,
+  1358→      ),
+  1359→      adminMetrics: {
+  1360→        ...s.adminMetrics,
+  1361→        activeTournaments: Math.max(0, s.adminMetrics.activeTournaments - 1),
+  1362→        completedTournaments: s.adminMetrics.completedTournaments + 1,
+  1363→      },
+  1364→      auditLogs: [
+  1365→        {
+  1366→          id: genId("al"),
+  1367→          adminId: "a1",
+  1368→          adminName: "TournamentHub Admin",
+  1369→          action: "DECLARE_RESULTS",
+  1370→          entity: "Tournament",
+  1371→          entityId: tournamentId,
+  1372→          summary: `Declared results for ${tournament.name}. No rank-based prizes credited. Auto-approved ${autoApprovedCount} kill submissions (₹${totalAutoCredited} total kill rewards already credited via Kill Rewards approval).`,
+  1373→          ip: "13.232.45.12",
+  1374→          createdAt: now,
+  1375→        },
+  1376→        ...s.auditLogs,
+  1377→      ],
+  1378→    }));
+  1379→
+  1380→    return { success: true, creditedCount: autoApprovedCount };
+  1381→  },
+  1382→
+  1383→  // ============ PER-KILL REWARD SUBMISSIONS ============
+  1384→  submitKillSubmission: ({ matchId, kills, imagePreview, imageName }) => {
+  1385→    const state = get();
+  1386→    if (!state.user) return { success: false, error: "Not logged in" };
+  1387→    if (kills < 0) return { success: false, error: "Kills must be 0 or more" };
+  1388→    if (!imagePreview) return { success: false, error: "Screenshot required" };
+  1389→    if (!state.joinedMatchIds.includes(matchId)) {
+  1390→      return { success: false, error: "You haven't joined this match" };
+  1391→    }
+  1392→    // Find the match + card across all editable match cards
+  1393→    let matchInfo: { match: any; card: any } | null = null;
+  1394→    for (const card of state.editableMatchCards) {
+  1395→      const m = card.matches.find((mm: any) => mm.id === matchId);
+  1396→      if (m) { matchInfo = { match: m, card }; break; }
+  1397→    }
+  1398→    if (!matchInfo) return { success: false, error: "Match not found" };
+  1399→    // Prevent duplicate pending submissions for the same match
+  1400→    const existing = state.killSubmissions.find(
+  1401→      (s) => s.matchId === matchId && s.userId === state.user!.id && s.status === "pending",
+  1402→    );
+  1403→    if (existing) {
+  1404→      return { success: false, error: "You already have a pending submission for this match" };
+  1405→    }
+  1406→
+  1407→    const { match, card } = matchInfo;
+  1408→    const perKillRate = match.perKill ?? 0;
+  1409→    const rewardAmount = kills * perKillRate;
+  1410→    const submission: KillSubmission = {
+  1411→      id: genId("ks"),
+  1412→      matchId,
+  1413→      matchName: card.gameName,
+  1414→      matchTitle: match.title,
+  1415→      gameName: card.gameName,
+  1416→      gameSlug: card.gameSlug,
+  1417→      mode: match.mode,
+  1418→      map: match.map,
+  1419→      userId: state.user.id,
+  1420→      userName: state.user.name,
+  1421→      userAvatar: state.profileCustomization?.avatarEmoji,
+  1422→      kills,
+  1423→      perKillRate,
+  1424→      rewardAmount,
+  1425→      imagePreview,
+  1426→      imageName,
+  1427→      status: "pending",
+  1428→      submittedAt: new Date().toISOString(),
+  1429→    };
+  1430→    set((s) => ({ killSubmissions: [submission, ...s.killSubmissions] }));
+  1431→    return { success: true, submissionId: submission.id };
+  1432→  },
+  1433→
+  1434→  approveKillSubmission: (submissionId, adminNote) => {
+  1435→    const state = get();
+  1436→    const sub = state.killSubmissions.find((s) => s.id === submissionId);
+  1437→    if (!sub) return { success: false, error: "Submission not found" };
+  1438→    if (sub.status !== "pending") return { success: false, error: `Already ${sub.status}` };
+  1439→
+  1440→    // Credit reward to user's winning wallet via existing adminAdjustWallet
+  1441→    const credit = get().adminAdjustWallet({
+  1442→      userId: sub.userId,
+  1443→      walletType: "winning",
+  1444→      action: "credit",
+  1445→      amount: sub.rewardAmount,
+  1446→      note: `Kill reward — ${sub.matchTitle} (${sub.kills} kills × ₹${sub.perKillRate})`,
+  1447→      transactionType: "kill_reward",
+  1448→    });
+  1449→    if (!credit.success) {
+  1450→      return { success: false, error: credit.error };
+  1451→    }
+  1452→
+  1453→    // Find the linked transaction (most recent kill_reward for this user)
+  1454→    const linkedTx = get().transactions.find(
+  1455→      (t) => t.userId === sub.userId && t.type === "kill_reward" && t.amount === sub.rewardAmount,
+  1456→    );
+  1457→
+  1458→    set((s) => ({
+  1459→      killSubmissions: s.killSubmissions.map((x) =>
+  1460→        x.id === submissionId
+  1461→          ? {
+  1462→              ...x,
+  1463→              status: "approved",
+  1464→              reviewedAt: new Date().toISOString(),
+  1465→              reviewedBy: "Super Admin",
+  1466→              adminNote,
+  1467→              creditedWallet: "winning",
+  1468→              transactionId: linkedTx?.id,
+  1469→            }
+  1470→          : x,
+  1471→      ),
+  1472→    }));
+  1473→    return { success: true, newBalance: credit.newBalance };
+  1474→  },
+  1475→
+  1476→  rejectKillSubmission: (submissionId, adminNote) => {
+  1477→    const state = get();
+  1478→    const sub = state.killSubmissions.find((s) => s.id === submissionId);
+  1479→    if (!sub) return { success: false, error: "Submission not found" };
+  1480→    if (sub.status !== "pending") return { success: false, error: `Already ${sub.status}` };
+  1481→
+  1482→    set((s) => ({
+  1483→      killSubmissions: s.killSubmissions.map((x) =>
+  1484→        x.id === submissionId
+  1485→          ? {
+  1486→              ...x,
+  1487→              status: "rejected",
+  1488→              reviewedAt: new Date().toISOString(),
+  1489→              reviewedBy: "Super Admin",
+  1490→              adminNote,
+  1491→            }
+  1492→          : x,
+  1493→      ),
+  1494→    }));
+  1495→    return { success: true };
+  1496→  },
+  1497→
+  1498→  bulkApproveByMatch: (matchId) => {
+  1499→    const state = get();
+  1500→    const pending = state.killSubmissions.filter(
+  1501→      (s) => s.matchId === matchId && s.status === "pending",
+  1502→    );
+  1503→    if (pending.length === 0) {
+  1504→      return { success: false, error: "No pending submissions for this match" };
+  1505→    }
+  1506→    let approvedCount = 0;
+  1507→    let totalCredited = 0;
+  1508→    for (const sub of pending) {
+  1509→      const r = get().approveKillSubmission(sub.id);
+  1510→      if (r.success) {
+  1511→        approvedCount++;
+  1512→        totalCredited += sub.rewardAmount;
+  1513→      }
+  1514→    }
+  1515→    return { success: true, approvedCount, totalCredited };
+  1516→  },
+  1517→
+  1518→  approveKillSubmissionWithOverride: (submissionId, overrideAmount, kills, adminNote) => {
+  1519→    const state = get();
+  1520→    const sub = state.killSubmissions.find((s) => s.id === submissionId);
+  1521→    if (!sub) return { success: false, error: "Submission not found" };
+  1522→    if (sub.status !== "pending") return { success: false, error: `Already ${sub.status}` };
+  1523→    if (overrideAmount < 0) return { success: false, error: "Amount must be ≥ 0" };
+  1524→
+  1525→    // Credit the OVERRIDDEN reward to the user's winning wallet
+  1526→    const credit = get().adminAdjustWallet({
+  1527→      userId: sub.userId,
+  1528→      walletType: "winning",
+  1529→      action: "credit",
+  1530→      amount: overrideAmount,
+  1531→      note: `Kill reward (admin override) — ${sub.matchTitle} (${kills ?? sub.kills} kills, ₹${overrideAmount} total)`,
+  1532→      transactionType: "kill_reward",
+  1533→    });
+  1534→    if (!credit.success) return { success: false, error: credit.error };
+  1535→
+  1536→    const linkedTx = get().transactions.find(
+  1537→      (t) => t.userId === sub.userId && t.type === "kill_reward" && t.amount === overrideAmount,
+  1538→    );
+  1539→
+  1540→    set((s) => ({
+  1541→      killSubmissions: s.killSubmissions.map((x) =>
+  1542→        x.id === submissionId
+  1543→          ? {
+  1544→              ...x,
+  1545→              status: "approved" as const,
+  1546→              kills: kills ?? x.kills,
+  1547→              rewardAmount: overrideAmount,
+  1548→              reviewedAt: new Date().toISOString(),
+  1549→              reviewedBy: "Super Admin",
+  1550→              adminNote: adminNote || `Admin override: ₹${overrideAmount} total`,
+  1551→              creditedWallet: "winning" as const,
+  1552→              transactionId: linkedTx?.id,
+  1553→            }
+  1554→          : x,
+  1555→      ),
+  1556→    }));
+  1557→    return { success: true, newBalance: credit.newBalance };
+  1558→  },
+  1559→
+  1560→  adminManualCreditKill: ({ matchId, userId, userName, userAvatar, kills, perKillRate, adminNote }) => {
+  1561→    const state = get();
+  1562→    if (kills < 0) return { success: false, error: "Kills must be ≥ 0" };
+  1563→    if (perKillRate < 0) return { success: false, error: "Per-kill rate must be ≥ 0" };
+  1564→
+  1565→    // Locate the match to pull canonical title / mode / map / game info
+  1566→    let matchInfo: { match: GameMatch; card: GameMatchCard } | null = null;
+  1567→    for (const card of state.editableMatchCards) {
+  1568→      const m = card.matches.find((mm) => mm.id === matchId);
+  1569→      if (m) { matchInfo = { match: m, card }; break; }
+  1570→    }
+  1571→    if (!matchInfo) return { success: false, error: "Match not found" };
+  1572→    const { match, card } = matchInfo;
+  1573→
+  1574→    const rewardAmount = kills * perKillRate;
+  1575→
+  1576→    // Credit the reward to the user's winning wallet
+  1577→    const credit = get().adminAdjustWallet({
+  1578→      userId,
+  1579→      walletType: "winning",
+  1580→      action: "credit",
+  1581→      amount: rewardAmount,
+  1582→      note: `Kill reward (admin-entered) — ${match.title} (${kills} kills × ₹${perKillRate})`,
+  1583→      transactionType: "kill_reward",
+  1584→    });
+  1585→    if (!credit.success) return { success: false, error: credit.error };
+  1586→
+  1587→    const linkedTx = get().transactions.find(
+  1588→      (t) => t.userId === userId && t.type === "kill_reward" && t.amount === rewardAmount,
+  1589→    );
+  1590→
+  1591→    // Record a new submission entry so it shows up in the audit trail
+  1592→    const submission: KillSubmission = {
+  1593→      id: genId("ks"),
+  1594→      matchId,
+  1595→      matchName: card.gameName,
+  1596→      matchTitle: match.title,
+  1597→      gameName: card.gameName,
+  1598→      gameSlug: card.gameSlug,
+  1599→      mode: match.mode,
+  1600→      map: match.map,
+  1601→      userId,
+  1602→      userName,
+  1603→      userAvatar,
+  1604→      kills,
+  1605→      perKillRate,
+  1606→      rewardAmount,
+  1607→      imagePreview: "", // admin-entered — no screenshot
+  1608→      imageName: undefined,
+  1609→      status: "approved",
+  1610→      submittedAt: new Date().toISOString(),
+  1611→      reviewedAt: new Date().toISOString(),
+  1612→      reviewedBy: "Super Admin",
+  1613→      adminNote: adminNote || "Manually credited by admin (no screenshot submitted)",
+  1614→      creditedWallet: "winning",
+  1615→      transactionId: linkedTx?.id,
+  1616→    };
+  1617→
+  1618→    set((s) => ({ killSubmissions: [submission, ...s.killSubmissions] }));
+  1619→    return { success: true, submissionId: submission.id, newBalance: credit.newBalance };
+  1620→  },
+  1621→
+  1622→  // ============ SUPER ADMIN ============
+  1623→  fraudAlerts: FRAUD_ALERTS,
+  1624→  auditLogs: AUDIT_LOGS,
+  1625→  platformSettings: PLATFORM_SETTINGS,
+  1626→  adminsList: ADMINS_LIST,
+  1627→  revenueByGame: REVENUE_BY_GAME,
+  1628→  resolveFraudAlert: (id, status) =>
+  1629→    set((state) => ({
+  1630→      fraudAlerts: state.fraudAlerts.map((f) =>
+  1631→        f.id === id ? { ...f, status } : f,
+  1632→      ),
+  1633→      auditLogs: [
+  1634→        {
+  1635→          id: genId("al"),
+  1636→          adminId: "a1",
+  1637→          adminName: "TournamentHub Admin",
+  1638→          action: "RESOLVE_FRAUD",
+  1639→          entity: "FraudAlert",
+  1640→          entityId: id,
+  1641→          summary: `Marked fraud alert ${id} as ${status}`,
+  1642→          ip: "13.232.45.12",
+  1643→          createdAt: new Date().toISOString(),
+  1644→        },
+  1645→        ...state.auditLogs,
+  1646→      ],
+  1647→    })),
+  1648→  updatePlatformSettings: (settings) =>
+  1649→    set((state) => ({
+  1650→      platformSettings: { ...state.platformSettings, ...settings },
+  1651→      auditLogs: [
+  1652→        {
+  1653→          id: genId("al"),
+  1654→          adminId: "a1",
+  1655→          adminName: "TournamentHub Admin",
+  1656→          action: "UPDATE_SETTINGS",
+  1657→          entity: "PlatformSettings",
+  1658→          entityId: "global",
+  1659→          summary: `Updated platform settings: ${Object.keys(settings).join(", ")}`,
+  1660→          ip: "13.232.45.12",
+  1661→          createdAt: new Date().toISOString(),
+  1662→        },
+  1663→        ...state.auditLogs,
+  1664→      ],
+  1665→    })),
+  1666→  toggleAdminStatus: (adminId) =>
+  1667→    set((state) => ({
+  1668→      adminsList: state.adminsList.map((a) =>
+  1669→        a.id === adminId ? { ...a, isActive: !a.isActive } : a,
+  1670→      ),
+  1671→    })),
+  1672→  createAdmin: (data) => {
+  1673→    const state = get();
+  1674→    // Validation
+  1675→    if (!data.name.trim()) return { success: false, error: "Name is required" };
+  1676→    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))
+  1677→      return { success: false, error: "Invalid email format" };
+  1678→    if (state.adminsList.some((a) => a.email.toLowerCase() === data.email.toLowerCase()))
+  1679→      return { success: false, error: "An admin with this email already exists" };
+  1680→    if (data.permissions.length === 0 && data.role === "admin")
+  1681→      return { success: false, error: "Select at least one permission" };
+  1682→
+  1683→    const newAdmin = {
+  1684→      id: genId("a"),
+  1685→      name: data.name.trim(),
+  1686→      email: data.email.trim().toLowerCase(),
+  1687→      role: data.role,
+  1688→      isActive: true,
+  1689→      permissions: data.role === "superadmin" ? ["*"] : data.permissions,
+  1690→      lastLoginAt: new Date().toISOString(),
+  1691→      createdAt: new Date().toISOString(),
+  1692→    };
+  1693→
+  1694→    set({
+  1695→      adminsList: [...state.adminsList, newAdmin],
+  1696→      auditLogs: [
+  1697→        {
+  1698→          id: genId("al"),
+  1699→          adminId: "a1",
+  1700→          adminName: "TournamentHub Admin",
+  1701→          action: "CREATE_ADMIN",
+  1702→          entity: "Admin",
+  1703→          entityId: newAdmin.id,
+  1704→          summary: `Created ${newAdmin.role} account for ${newAdmin.name} (${newAdmin.email}) with permissions: ${newAdmin.permissions.join(", ")}`,
+  1705→          ip: "13.232.45.12",
+  1706→          createdAt: new Date().toISOString(),
+  1707→        },
+  1708→        ...state.auditLogs,
+  1709→      ],
+  1710→    });
+  1711→    return { success: true };
+  1712→  },
+  1713→
+  1714→  // ============ REAL-TIME ============
+  1715→  simulateSlotJoin: () => {
+  1716→    const state = get();
+  1717→    // Pick a random open tournament with slots available
+  1718→    const candidates = state.tournaments.filter(
+  1719→      (t) =>
+  1720→        t.status === "registration_open" &&
+  1721→        t.currentParticipants < t.maxParticipants,
+  1722→    );
+  1723→    if (candidates.length === 0) return;
+  1724→    const target = candidates[Math.floor(Math.random() * candidates.length)];
+  1725→    const newCount = target.currentParticipants + 1;
+  1726→    const newStatus =
+  1727→      newCount >= target.maxParticipants ? "registration_closed" : target.status;
+  1728→    set({
+  1729→      tournaments: state.tournaments.map((t) =>
+  1730→        t.id === target.id
+  1731→          ? { ...t, currentParticipants: newCount, status: newStatus }
+  1732→          : t,
+  1733→      ),
+  1734→    });
+  1735→  },
+  1736→  simulateMatchSlotJoin: () => {
+  1737→    const state = get();
+  1738→    // Pick a random upcoming match with available slots
+  1739→    const candidates: { cardId: string; matchId: string }[] = [];
+  1740→    state.editableMatchCards.forEach((card) => {
+  1741→      card.matches.forEach((m) => {
+  1742→        const liveStatus = getLiveMatchStatus(m);
+  1743→        if (liveStatus === "upcoming" && m.slotsFilled < m.slotsTotal) {
+  1744→          candidates.push({ cardId: card.id, matchId: m.id });
+  1745→        }
+  1746→      });
+  1747→    });
+  1748→    if (candidates.length === 0) return;
+  1749→    const target = candidates[Math.floor(Math.random() * candidates.length)];
+  1750→
+  1751→    // Generate a random fake user name
+  1752→    const prefixes = ["Phoenix", "Ghost", "Venom", "Shadow", "Dragon", "Noob", "Ace", "Iron", "Crimson", "Night", "Thunder", "Frost", "Mystic", "Silver", "Blaze", "Storm", "Rapid", "Toxic", "Savage", "Elite"];
+  1753→    const suffixes = ["AK", "Sniper", "X", "Queen", "Slayer", "Master", "Pilot", "Wolf", "Arrow", "Owl", "Bolt", "Blade", "Rider", "Fox", "Runner", "Strike", "Fury", "King", "Legend", "Pro"];
+  1754→    const fakeName = prefixes[Math.floor(Math.random() * prefixes.length)] + suffixes[Math.floor(Math.random() * suffixes.length)] + Math.floor(Math.random() * 99);
+  1755→    const fakeId = `bot-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  1756→    const fakeAvatar = fakeName.charAt(0);
+  1757→
+  1758→    set((s) => ({
+  1759→      editableMatchCards: s.editableMatchCards.map((card) =>
+  1760→        card.id === target.cardId
+  1761→          ? {
+  1762→              ...card,
+  1763→              matches: card.matches.map((m) => {
+  1764→                if (m.id !== target.matchId) return m;
+  1765→                const existing = m.joinedUsers || [];
+  1766→                return {
+  1767→                  ...m,
+  1768→                  slotsFilled: Math.min(m.slotsFilled + 1, m.slotsTotal),
+  1769→                  joinedUsers: [...existing, { id: fakeId, name: fakeName, avatar: fakeAvatar, joinedAt: new Date().toISOString() }],
+  1770→                };
+  1771→              }),
+  1772→            }
+  1773→          : card,
+  1774→      ),
+  1775→    }));
+  1776→  },
+  1777→
+  1778→  // ============ GAMING ADDA MATCHES ============
+  1779→  joinedMatchIds: [],
+  1780→  joinMatch: (matchId) => {
+  1781→    const state = get();
+  1782→    if (state.joinedMatchIds.includes(matchId))
+  1783→      return { success: false, error: "Already joined" };
+  1784→
+  1785→    // Find the match across all game cards
+  1786→    let matchInfo: { match: GameMatch; card: GameMatchCard } | null = null;
+  1787→    for (const card of state.editableMatchCards) {
+  1788→      const m = card.matches.find((mm) => mm.id === matchId);
+  1789→      if (m) { matchInfo = { match: m, card }; break; }
+  1790→    }
+  1791→    if (!matchInfo) return { success: false, error: "Match not found" };
+  1792→
+  1793→    const { match, card } = matchInfo;
+  1794→    if (match.slotsFilled >= match.slotsTotal)
+  1795→      return { success: false, error: "Match is full" };
+  1796→
+  1797→    const entryFee = match.entryFee;
+  1798→    const totalBalance = state.wallet.mainBalance + state.wallet.bonusBalance;
+  1799→    if (totalBalance < entryFee)
+  1800→      return { success: false, error: `Insufficient balance. Need ₹${entryFee}, have ₹${totalBalance}. Add money to your wallet.` };
+  1801→
+  1802→    // Bonus-first debit — use bonus wallet first, then main wallet
+  1803→    const bonusUsed = Math.min(entryFee, state.wallet.bonusBalance);
+  1804→    const mainUsed = entryFee - bonusUsed;
+  1805→
+  1806→    const user = state.user;
+  1807→    const userId = user?.id || "u1";
+  1808→    const userName = user?.name || "You";
+  1809→    const userAvatar = state.profileCustomization?.avatarEmoji || user?.name?.charAt(0) || "U";
+  1810→    const now = new Date().toISOString();
+  1811→
+  1812→    // Build entry-fee transactions (one per wallet debited)
+  1813→    const newTransactions: Transaction[] = [];
+  1814→    if (bonusUsed > 0) {
+  1815→      newTransactions.unshift({
+  1816→        id: genId("tx"),
+  1817→        userId,
+  1818→        walletId: "w1",
+  1819→        type: "entry_fee",
+  1820→        walletType: "bonus",
+  1821→        amount: -bonusUsed,
+  1822→        balanceBefore: state.wallet.bonusBalance,
+  1823→        balanceAfter: state.wallet.bonusBalance - bonusUsed,
+  1824→        status: "success",
+  1825→        reference: genReference("TXN"),
+  1826→        note: `Entry fee for ${card.gameName} · ${match.title} (bonus wallet)`,
+  1827→        createdAt: now,
+  1828→      });
+  1829→    }
+  1830→    if (mainUsed > 0) {
+  1831→      newTransactions.unshift({
+  1832→        id: genId("tx"),
+  1833→        userId,
+  1834→        walletId: "w1",
+  1835→        type: "entry_fee",
+  1836→        walletType: "main",
+  1837→        amount: -mainUsed,
+  1838→        balanceBefore: state.wallet.mainBalance,
+  1839→        balanceAfter: state.wallet.mainBalance - mainUsed,
+  1840→        status: "success",
+  1841→        reference: genReference("TXN"),
+  1842→        note: `Entry fee for ${card.gameName} · ${match.title}`,
+  1843→        createdAt: now,
+  1844→      });
+  1845→    }
+  1846→
+  1847→    set((s) => ({
+  1848→      joinedMatchIds: [...s.joinedMatchIds, matchId],
+  1849→      // Deduct entry fee (bonus-first)
+  1850→      wallet: {
+  1851→        ...s.wallet,
+  1852→        bonusBalance: s.wallet.bonusBalance - bonusUsed,
+  1853→        mainBalance: s.wallet.mainBalance - mainUsed,
+  1854→      },
+  1855→      // Mirror deduction in adminUsers so admin sees up-to-date balance
+  1856→      adminUsers: s.adminUsers.map((u) =>
+  1857→        u.id === userId
+  1858→          ? {
+  1859→              ...u,
+  1860→              bonusBalance: u.bonusBalance - bonusUsed,
+  1861→              mainBalance: u.mainBalance - mainUsed,
+  1862→            }
+  1863→          : u,
+  1864→      ),
+  1865→      // Log entry-fee transactions
+  1866→      transactions: [...newTransactions, ...s.transactions],
+  1867→      // Add user to match's joinedUsers list + increment slotsFilled
+  1868→      editableMatchCards: s.editableMatchCards.map((c) => ({
+  1869→        ...c,
+  1870→        matches: c.matches.map((m) => {
+  1871→          if (m.id !== matchId) return m;
+  1872→          const existing = m.joinedUsers || [];
+  1873→          // Don't add duplicate
+  1874→          if (existing.some((u) => u.id === userId)) return m;
+  1875→          return {
+  1876→            ...m,
+  1877→            slotsFilled: Math.min(m.slotsFilled + 1, m.slotsTotal),
+  1878→            joinedUsers: [...existing, { id: userId, name: userName, avatar: userAvatar, joinedAt: now }],
+  1879→          };
+  1880→        }),
+  1881→      })),
+  1882→    }));
+  1883→
+  1884→    // Update daily challenges: join_matches + spend (entry fee)
+  1885→    get().updateChallengeProgress("join_matches", 1);
+  1886→    get().updateChallengeProgress("spend", entryFee);
+  1887→
+  1888→    // Check achievements (tournament_joined event)
+  1889→    get().checkAndUnlockAchievements({ type: "tournament_joined", value: entryFee });
+  1890→
+  1891→    return { success: true };
+  1892→  },
+  1893→  leaveMatch: (matchId) => {
+  1894→    const state = get();
+  1895→    if (!state.joinedMatchIds.includes(matchId))
+  1896→      return { success: false, error: "Not joined" };
+  1897→
+  1898→    // Find the match to know the entry fee
+  1899→    let matchInfo: { match: GameMatch; card: GameMatchCard } | null = null;
+  1900→    for (const card of state.editableMatchCards) {
+  1901→      const m = card.matches.find((mm) => mm.id === matchId);
+  1902→      if (m) { matchInfo = { match: m, card }; break; }
+  1903→    }
+  1904→    if (!matchInfo) return { success: false, error: "Match not found" };
+  1905→
+  1906→    const { match, card } = matchInfo;
+  1907→    const entryFee = match.entryFee;
+  1908→    const userId = state.user?.id || "u1";
+  1909→    const now = new Date().toISOString();
+  1910→
+  1911→    // Refund the entry fee — credit bonus wallet first (up to original bonusUsed),
+  1912→    // then main wallet for the remainder. We don't track the original split per-join,
+  1913→    // so we use a simple heuristic: refund to main wallet (the "real money" wallet).
+  1914→    // This is the safest refund path — bonus is promotional and non-refundable in most
+  1915→    // real-money gaming platforms. If you want exact split tracking, store bonusUsed/mainUsed
+  1916→    // on the joinedUsers entry at join time.
+  1917→    const refundTxn: Transaction = {
+  1918→      id: genId("tx"),
+  1919→      userId,
+  1920→      walletId: "w1",
+  1921→      type: "refund",
+  1922→      walletType: "main",
+  1923→      amount: entryFee,
+  1924→      balanceBefore: state.wallet.mainBalance,
+  1925→      balanceAfter: state.wallet.mainBalance + entryFee,
+  1926→      status: "success",
+  1927→      reference: genReference("REF"),
+  1928→      note: `Refund — left ${card.gameName} · ${match.title}`,
+  1929→      createdAt: now,
+  1930→    };
+  1931→
+  1932→    set((s) => ({
+  1933→      joinedMatchIds: s.joinedMatchIds.filter((id) => id !== matchId),
+  1934→      // Refund entry fee to main wallet
+  1935→      wallet: {
+  1936→        ...s.wallet,
+  1937→        mainBalance: s.wallet.mainBalance + entryFee,
+  1938→      },
+  1939→      // Mirror refund in adminUsers
+  1940→      adminUsers: s.adminUsers.map((u) =>
+  1941→        u.id === userId
+  1942→          ? { ...u, mainBalance: u.mainBalance + entryFee }
+  1943→          : u,
+  1944→      ),
+  1945→      // Log refund transaction
+  1946→      transactions: [refundTxn, ...s.transactions],
+  1947→      // Remove user from match's joinedUsers list + decrement slotsFilled
+  1948→      editableMatchCards: s.editableMatchCards.map((c) => ({
+  1949→        ...c,
+  1950→        matches: c.matches.map((m) => {
+  1951→          if (m.id !== matchId) return m;
+  1952→          const existing = m.joinedUsers || [];
+  1953→          const wasJoined = existing.some((u) => u.id === userId);
+  1954→          return {
+  1955→            ...m,
+  1956→            slotsFilled: Math.max(0, m.slotsFilled - (wasJoined ? 1 : 0)),
+  1957→            joinedUsers: existing.filter((u) => u.id !== userId),
+  1958→          };
+  1959→        }),
+  1960→      })),
+  1961→    }));
+  1962→
+  1963→    return { success: true };
+  1964→  },
+  1965→
+  1966→  // ============ ACHIEVEMENTS ============
+  1967→  achievements: ACHIEVEMENTS,
+  1968→  unlockedAchievementToast: null,
+  1969→  dismissAchievementToast: () => set({ unlockedAchievementToast: null }),
+  1970→  checkAndUnlockAchievements: (event) => {
+  1971→    const state = get();
+  1972→    const user = state.user;
+  1973→    if (!user) return;
+  1974→
+  1975→    // Compute current user stats for threshold-based achievements
+  1976→    const tournamentsPlayed = user.tournamentsPlayed + (event.type === "tournament_joined" ? 1 : 0);
+  1977→    const tournamentsWon = user.tournamentsWon + (event.type === "tournament_won" ? 1 : 0);
+  1978→    const totalDeposited = state.wallet.totalDeposited + (event.type === "deposit" ? (event.value || 0) : 0);
+  1979→    const totalWon = state.wallet.totalWon + (event.type === "tournament_won" ? (event.value || 0) : 0);
+  1980→    // Referrals — derived from referral history count (mock: 3 + new)
+  1981→    const referralCount = 3 + (event.type === "referral" ? 1 : 0);
+  1982→    // Win streak — mock: increment on win, reset on loss (we don't track losses here, so use mock)
+  1983→    const winStreak = 2 + (event.type === "tournament_won" ? 1 : 0);
+  1984→
+  1985→    const updates: Achievement[] = [];
+  1986→    const newNotifications: NotificationItem[] = [];
+  1987→    let toastAchievement: Achievement | null = null;
+  1988→
+  1989→    const checkAchievement = (
+  1990→      id: string,
+  1991→      currentProgress: number,
+  1992→    ) => {
+  1993→      const ach = state.achievements.find((a) => a.id === id);
+  1994→      if (!ach || ach.unlockedAt) return; // already unlocked or not found
+  1995→      const clamped = Math.min(currentProgress, ach.maxProgress);
+  1996→      if (clamped > ach.currentProgress) {
+  1997→        const unlocked = clamped >= ach.maxProgress;
+  1998→        const updated: Achievement = {
+  1999→          ...ach,
+  2000→          currentProgress: clamped,
+
+[showing lines 1-2000 of 2360; use offset=2001 with limit to continue reading]
