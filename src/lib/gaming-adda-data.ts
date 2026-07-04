@@ -65,7 +65,7 @@ function genLeaderboard(matchId: string, perKill: number, maxSlots: number): Mat
 
 function makeMatch(
   id: string,
-  number: number,
+  title: string,
   mode: "FF Solo" | "FF Duo" | "LW 1V1" | "CS 1V1" | "CS 2V2" | "LW 2V2" | "1V1" | "4P",
   map: string,
   entryFee: number,
@@ -78,8 +78,7 @@ function makeMatch(
 ): GameMatch {
   const match: GameMatch = {
     id,
-    matchNumber: number,
-    title: `Match #${number}`,
+    title,
     mode,
     map,
     entryFee,
@@ -120,14 +119,14 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
     totalMatches: 6,
     matches: [
       // Starts 5 min ago → LIVE now (within 30-min match window)
-      makeMatch("ff-1", 1001, "FF Solo", "Bermuda", 2, 250, 2, 3, 20, inMinutes(-5), "ongoing"),
+      makeMatch("ff-1", "Free Fire Solo Tournament", "FF Solo", "Bermuda", 2, 250, 2, 3, 20, inMinutes(-5), "ongoing"),
       // Starts in 1 min → will auto-transition to LIVE in ~60 seconds
-      makeMatch("ff-2", 1002, "FF Solo", "Bermuda", 2, 250, 2, 5, 20, inMinutes(1), "upcoming"),
-      makeMatch("ff-3", 1003, "FF Duo", "Bermuda", 5, 500, 2, 8, 24, inHours(2), "upcoming"),
-      makeMatch("ff-4", 1004, "LW 1V1", "Lone wolf", 10, 1000, 2, 12, 24, inHours(3), "upcoming"),
-      makeMatch("ff-5", 1005, "CS 1V1", "Clash squad", 5, 125, 0, 1, 2, inMinutes(30), "upcoming"),
-      makeMatch("ff-6", 1006, "LW 2V2", "Lone wolf", 10, 250, 0, 1, 2, inHours(4), "upcoming"),
-      makeMatch("ff-7", 1007, "CS 2V2", "Clash squad", 10, 250, 0, 2, 4, inHours(5), "upcoming"),
+      makeMatch("ff-2", "Free Fire Solo Showdown", "FF Solo", "Bermuda", 2, 250, 2, 5, 20, inMinutes(1), "upcoming"),
+      makeMatch("ff-3", "Free Fire Duo Battle", "FF Duo", "Bermuda", 5, 500, 2, 8, 24, inHours(2), "upcoming"),
+      makeMatch("ff-4", "Lone Wolf 1V1 Ranked", "LW 1V1", "Lone wolf", 10, 1000, 2, 12, 24, inHours(3), "upcoming"),
+      makeMatch("ff-5", "Clash Squad 1V1 Duel", "CS 1V1", "Clash squad", 5, 125, 0, 1, 2, inMinutes(30), "upcoming"),
+      makeMatch("ff-6", "Lone Wolf 2V2 Ranked", "LW 2V2", "Lone wolf", 10, 250, 0, 1, 2, inHours(4), "upcoming"),
+      makeMatch("ff-7", "Clash Squad 2V2 Tactical", "CS 2V2", "Clash squad", 10, 250, 0, 2, 4, inHours(5), "upcoming"),
     ],
   },
 ];
@@ -209,22 +208,3 @@ export function findMatchById(matchId: string, cards?: GameMatchCard[]): { match
   return null;
 }
 
-/**
- * Compute the next sequential match number across ALL game cards.
- * Returns max(existing matchNumbers) + 1, or a base of 1001 if no matches exist.
- *
- * Used by `createNewMatch` and `createTournament` so that every new match
- * gets the next sequential #number (1001, 1002, 1003, ...) regardless of
- * which game card it belongs to.
- */
-export function getNextMatchNumber(cards: GameMatchCard[]): number {
-  let max = 1000; // base — first match will be #1001
-  for (const card of cards) {
-    for (const match of card.matches) {
-      if (match.matchNumber > max) {
-        max = match.matchNumber;
-      }
-    }
-  }
-  return max + 1;
-}

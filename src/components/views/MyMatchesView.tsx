@@ -242,7 +242,7 @@ function MyMatchCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="rounded-md bg-brand/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand shrink-0">
-              #{match.matchNumber}
+              {match.title}
             </span>
             <p className="text-sm font-bold text-text-1 truncate">
               {card.gameName} · {match.mode}

@@ -130,7 +130,7 @@ export function SubmitKillsButton({
               )}
             />
             <p className="flex-1 text-[10px] font-semibold text-text-2 truncate">
-              <span className="text-text-3">#{match.matchNumber}</span> ₹{match.perKill}/kill
+              <span className="text-text-3">{match.title}</span> ₹{match.perKill}/kill
             </p>
 
             {latestSubmission && (
@@ -238,7 +238,7 @@ export function SubmitKillsButton({
             <Crosshair className="h-3.5 w-3.5 text-brand" />
             <p className="text-xs font-bold text-text-1">Submit Your Kills</p>
             <span className="rounded bg-overlay px-1.5 py-0.5 text-[9px] font-bold text-text-3">
-              #{match.matchNumber}
+              {match.title}
             </span>
           </div>
           <p className="text-[10px] text-text-3">

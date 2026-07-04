@@ -53,7 +53,7 @@ import {
   DAILY_CHALLENGES,
 } from "./mock-data";
 import { genId, genReference } from "./utils";
-import { findMatchById, GAMING_ADDA_CARDS, getLiveMatchStatus, getNextMatchNumber } from "./gaming-adda-data";
+import { findMatchById, GAMING_ADDA_CARDS, getLiveMatchStatus } from "./gaming-adda-data";
 
 interface Toast {
   id: string;
@@ -1276,11 +1276,9 @@ export const useAppStore = create<AppState>()(
 
       // ── ALSO create a match in editableMatchCards so the tournament
       //    appears in game categories (Home → Game → Mode → Matches) ──
-      const matchNumber = getNextMatchNumber(state.editableMatchCards);
       const newMatch = {
         id: `tour-${tournamentId}`,
-        matchNumber,
-        title: data.name || `Match #${matchNumber}`,
+        title: data.name || "Untitled Match",
         mode: ((data as any).mode || "Solo") as any,
         map: (data as any).map || "TBD",
         entryFee,
@@ -2198,7 +2196,6 @@ export const useAppStore = create<AppState>()(
     })),
   createNewMatch: (cardId, data) => {
     const state = get();
-    const matchNumber = getNextMatchNumber(state.editableMatchCards);
     const newMatchId = `admin-${Date.now().toString(36)}`;
     const autoPrize = Math.round(data.entryFee * data.slotsTotal * 0.9);
     const prizePool = data.prizePool && data.prizePool > 0 ? data.prizePool : autoPrize;
@@ -2211,8 +2208,7 @@ export const useAppStore = create<AppState>()(
 
     const newMatch = {
       id: newMatchId,
-      matchNumber,
-      title: data.matchName || `Match #${matchNumber}`,
+      title: data.matchName || "Untitled Match",
       mode: data.mode as any,
       map: data.map,
       entryFee: data.entryFee,
@@ -2241,13 +2237,13 @@ export const useAppStore = create<AppState>()(
     });
     const newTournament: Tournament = {
       id: tournamentId,
-      name: data.matchName || `Match #${matchNumber}`,
+      name: data.matchName || "Untitled Match",
       game: game.name,
       gameSlug: game.slug,
       gameCategoryId: game.id,
       gameIcon: game.iconUrl,
       gamePrimaryColor: game.primaryColor,
-      description: `${data.matchName || `Match #${matchNumber}`} — ${game.name} · ${data.mode} · ${data.map}. ${data.slotsTotal} players compete for a prize pool of ₹${prizePool.toLocaleString("en-IN")}.`,
+      description: `${data.matchName || "Untitled Match"} — ${game.name} · ${data.mode} · ${data.map}. ${data.slotsTotal} players compete for a prize pool of ₹${prizePool.toLocaleString("en-IN")}.`,
       rules: [
         `1. Entry fee ₹${data.entryFee} is non-refundable once the match starts.`,
         `2. Be online 10 minutes before the start time. Late joiners will be disqualified.`,

@@ -2169,7 +2169,6 @@ function KillRewardsTab() {
   };
   type MatchGroup = {
     matchId: string;
-    matchNumber: number;
     matchTitle: string;
     gameName: string;
     gameSlug: string;
@@ -2250,7 +2249,7 @@ function KillRewardsTab() {
 
         groups.push({
           matchId: match.id,
-          matchNumber: match.matchNumber,
+          
           matchTitle: match.title,
           gameName: card.gameName,
           gameSlug: card.gameSlug,
@@ -2558,7 +2557,6 @@ function KillRewardsTab() {
 // ============================================================
 type MatchGroup = {
   matchId: string;
-  matchNumber: number;
   matchTitle: string;
   gameName: string;
   gameSlug: string;
@@ -2654,7 +2652,7 @@ function MatchKillCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="rounded-md bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand shrink-0">
-              #{g.matchNumber}
+              {g.matchTitle}
             </span>
             <p className="truncate text-sm font-bold text-text-1">{g.matchTitle}</p>
             <LiveStatusBadge status={g.liveStatus} />

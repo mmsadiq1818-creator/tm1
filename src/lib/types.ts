@@ -335,8 +335,7 @@ export interface NavParams {
 
 export interface GameMatch {
   id: string;
-  matchNumber: number;
-  title: string; // e.g. "Match #5028"
+  title: string; // Admin-entered match name
   mode: "FF Solo" | "FF Duo" | "LW 1V1" | "CS 1V1" | "CS 2V2" | "LW 2V2" | "1V1" | "4P";
   map: string; // e.g. "Bermuda", "Erangel", "Classic"
   entryFee: number;
