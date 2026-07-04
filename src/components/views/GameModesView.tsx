@@ -21,19 +21,21 @@ import { useNow } from "@/lib/useNow";
 // ============================================================
 const MODE_META: Record<
   string,
-  { icon: string; color: string; description: string; teamSize: string }
+  { icon: string; color: string; description: string; teamSize: string; image?: string }
 > = {
   Solo: {
     icon: "🎯",
     color: "#F59E0B",
     description: "1 vs all · Last player standing",
     teamSize: "1 player",
+    image: "/solo.png",
   },
   Duo: {
     icon: "👥",
     color: "#3B82F6",
     description: "2-player teams · Coordinate to win",
     teamSize: "2 players",
+    image: "/duo.png",
   },
   Squad: {
     icon: "🛡️",
@@ -249,13 +251,21 @@ export function GameModesView() {
             onClick={() => navigate("game-matches", { gameSlug: card.gameSlug, mode: group.mode })}
             className="group flex flex-col items-center justify-center rounded-xl border border-token bg-raised p-4 text-center transition-colors hover:border-brand/40"
           >
-            {/* Mode icon — large, centered */}
-            <div
-              className="flex h-14 w-14 items-center justify-center rounded-2xl text-3xl"
-              style={{ backgroundColor: `${group.meta.color}18` }}
-            >
-              {group.meta.icon}
-            </div>
+            {/* Mode icon/image — large, centered */}
+            {group.meta.image ? (
+              <img
+                src={group.meta.image}
+                alt={group.mode}
+                className="h-16 w-16 rounded-2xl object-cover"
+              />
+            ) : (
+              <div
+                className="flex h-14 w-14 items-center justify-center rounded-2xl text-3xl"
+                style={{ backgroundColor: `${group.meta.color}18` }}
+              >
+                {group.meta.icon}
+              </div>
+            )}
 
             {/* Mode name */}
             <p className="mt-3 text-sm font-bold text-text-1">{group.mode}</p>
