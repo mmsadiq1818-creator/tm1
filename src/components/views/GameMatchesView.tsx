@@ -12,10 +12,11 @@ import {
   Bomb,
   IndianRupee,
   Gamepad2,
+  Crown,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import type { GameMatch, GameMatchCard } from "@/lib/types";
+import type { GameMatch, GameMatchCard, KillSubmission } from "@/lib/types";
 import { JoinedUsersList } from "@/components/game/JoinedUsersList";
 import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
 import { useNow } from "@/lib/useNow";
@@ -25,10 +26,10 @@ import { useNow } from "@/lib/useNow";
 // e.g. Free Fire MAX → Solo → all Solo matches
 // ============================================================
 
-type TabFilter = "all" | "ongoing" | "upcoming";
+type TabFilter = "all" | "ongoing" | "upcoming" | "completed";
 
 export function GameMatchesView() {
-  const { navigate, navParams, editableMatchCards, joinMatch, pushToast, wallet, joinedMatchIds, user } = useAppStore();
+  const { navigate, navParams, editableMatchCards, joinMatch, pushToast, wallet, joinedMatchIds, user, killSubmissions } = useAppStore();
   useNow(30000); // re-render every 30s so match status stays live
   const gameSlug = navParams?.gameSlug;
   const mode = navParams?.mode;
@@ -221,6 +222,7 @@ export function GameMatchesView() {
           { key: "all" as const, label: `All (${visibleMatches.length})` },
           { key: "ongoing" as const, label: `Live (${visibleMatches.filter((m) => getLiveMatchStatus(m) === "ongoing").length})` },
           { key: "upcoming" as const, label: `Upcoming (${visibleMatches.filter((m) => getLiveMatchStatus(m) === "upcoming").length})` },
+          { key: "completed" as const, label: `Results (${visibleMatches.filter((m) => getLiveMatchStatus(m) === "completed").length})` },
         ]).map((t) => (
           <button
             key={t.key}
@@ -241,8 +243,22 @@ export function GameMatchesView() {
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-token bg-raised py-16">
           <Gamepad2 className="h-10 w-10 text-text-3" />
-          <p className="mt-3 text-sm font-medium text-text-2">No {tab} matches</p>
+          <p className="mt-3 text-sm font-medium text-text-2">No {tab === "completed" ? "results" : tab} matches</p>
           <p className="mt-1 text-xs text-text-3">Try a different filter or check back later</p>
+        </div>
+      ) : tab === "completed" ? (
+        /* Results view — shows kills + prize distribution per user */
+        <div className="space-y-4">
+          {filtered.map((match, idx) => (
+            <ResultsCard
+              key={match.id}
+              match={match}
+              card={card}
+              delay={idx * 0.05}
+              killSubmissions={killSubmissions.filter((s) => s.matchId === match.id)}
+              currentUserId={user?.id}
+            />
+          ))}
         </div>
       ) : (
         <div className="space-y-3">
@@ -450,6 +466,199 @@ function MatchRow({
           />
         )}
       </div>
+    </motion.div>
+  );
+}
+
+// ============================================================
+// RESULTS CARD — shows completed match with kills + prize distribution
+// ============================================================
+function ResultsCard({
+  match,
+  card,
+  delay,
+  killSubmissions,
+  currentUserId,
+}: {
+  match: GameMatch;
+  card: GameMatchCard;
+  delay: number;
+  killSubmissions: KillSubmission[];
+  currentUserId?: string;
+}) {
+  const schedule = new Date(match.startTime);
+  const dateStr = schedule.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  const timeStr = schedule.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
+
+  // Sort submissions by kills descending (top killers first)
+  const sortedSubs = [...killSubmissions]
+    .filter((s) => s.status === "approved")
+    .sort((a, b) => b.kills - a.kills);
+
+  const totalKills = sortedSubs.reduce((s, x) => s + x.kills, 0);
+  const totalPrize = sortedSubs.reduce((s, x) => s + x.rewardAmount, 0);
+  const joinedCount = match.joinedUsers?.length || 0;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay }}
+      className="overflow-hidden rounded-2xl border bg-raised"
+      style={{ borderLeftWidth: "3px", borderLeftColor: card.primaryColor }}
+    >
+      {/* Banner image for Solo mode */}
+      {match.mode === "Solo" && (
+        <div className="relative">
+          <img
+            src="/solo-match-banner.png"
+            alt="Solo Tournament"
+            className="h-36 w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
+          <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between">
+            <span className="rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white backdrop-blur-sm">
+              #{match.matchNumber}
+            </span>
+            <span className="rounded-md bg-slate-500/80 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white backdrop-blur-sm">
+              Completed
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Header for non-Solo modes */}
+      {match.mode !== "Solo" && (
+        <div
+          className="flex items-center gap-2 p-3"
+          style={{ background: `linear-gradient(135deg, ${card.primaryColor}15 0%, transparent 100%)` }}
+        >
+          <span className="rounded-md bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand shrink-0">
+            #{match.matchNumber}
+          </span>
+          <p className="text-sm font-bold text-text-1 flex-1 truncate">{match.title}</p>
+          <span className="rounded-md bg-slate-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-400">
+            Completed
+          </span>
+        </div>
+      )}
+
+      {/* Match summary bar */}
+      <div className="flex items-center gap-3 border-b border-token bg-overlay/30 px-3 py-2 text-[10px]">
+        <span className="text-text-3">{dateStr} · {timeStr}</span>
+        <span className="text-text-3">·</span>
+        <span className="flex items-center gap-0.5 text-text-2">
+          <Users className="h-2.5 w-2.5" /> {joinedCount}/{match.slotsTotal} played
+        </span>
+        <span className="text-text-3">·</span>
+        <span className="flex items-center gap-0.5 text-gold">
+          <Trophy className="h-2.5 w-2.5" /> ₹{match.prizePool.toLocaleString("en-IN")} pool
+        </span>
+        {match.perKill > 0 && (
+          <>
+            <span className="text-text-3">·</span>
+            <span className="flex items-center gap-0.5 text-blue-400">
+              <Crosshair className="h-2.5 w-2.5" /> ₹{match.perKill}/kill
+            </span>
+          </>
+        )}
+      </div>
+
+      {/* Results header */}
+      <div className="px-3 pt-3">
+        <h3 className="flex items-center gap-1.5 text-sm font-bold text-text-1">
+          <Trophy className="h-4 w-4 text-gold" />
+          Match Results — Kill Distribution
+        </h3>
+        <p className="mt-0.5 text-[10px] text-text-3">
+          {sortedSubs.length} players rewarded · {totalKills} total kills · ₹{totalPrize.toLocaleString("en-IN")} distributed
+        </p>
+      </div>
+
+      {/* Results table */}
+      {sortedSubs.length > 0 ? (
+        <div className="p-3">
+          {/* Table header */}
+          <div className="grid grid-cols-12 gap-2 border-b border-token pb-1.5 text-[9px] font-bold uppercase tracking-wide text-text-3">
+            <div className="col-span-1">Rank</div>
+            <div className="col-span-4">Player</div>
+            <div className="col-span-2 text-center">Kills</div>
+            <div className="col-span-2 text-center">Per Kill</div>
+            <div className="col-span-3 text-right">Prize Won</div>
+          </div>
+
+          {/* Player rows */}
+          <div className="mt-1 space-y-1">
+            {sortedSubs.map((sub, idx) => {
+              const isMe = sub.userId === currentUserId;
+              const isFirst = idx === 0;
+              return (
+                <div
+                  key={sub.id}
+                  className={cn(
+                    "grid grid-cols-12 gap-2 items-center rounded-lg px-2 py-2 text-[11px]",
+                    isMe ? "bg-brand/10 border border-brand/20" : "bg-overlay/30",
+                  )}
+                >
+                  {/* Rank */}
+                  <div className="col-span-1 flex items-center gap-0.5">
+                    {isFirst ? (
+                      <Crown className="h-3 w-3 text-gold" />
+                    ) : (
+                      <span className="font-mono text-text-3">#{idx + 1}</span>
+                    )}
+                  </div>
+
+                  {/* Player name + avatar */}
+                  <div className="col-span-4 flex items-center gap-1.5 min-w-0">
+                    <div
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white"
+                      style={{ backgroundColor: isFirst ? "#F59E0B" : card.primaryColor }}
+                    >
+                      {sub.userAvatar || sub.userName.charAt(0)}
+                    </div>
+                    <span className="truncate font-semibold text-text-1">
+                      {sub.userName}
+                      {isMe && <span className="ml-1 text-[9px] text-brand">(You)</span>}
+                    </span>
+                  </div>
+
+                  {/* Kills */}
+                  <div className="col-span-2 text-center">
+                    <span className="font-mono font-bold text-blue-400">{sub.kills}</span>
+                  </div>
+
+                  {/* Per-kill rate */}
+                  <div className="col-span-2 text-center">
+                    <span className="font-mono text-text-3">₹{sub.perKillRate}</span>
+                  </div>
+
+                  {/* Prize won */}
+                  <div className="col-span-3 text-right">
+                    <span className="font-mono font-bold text-green-400">+₹{sub.rewardAmount}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Totals footer */}
+          <div className="mt-2 grid grid-cols-12 gap-2 border-t border-token pt-2 text-[10px] font-bold">
+            <div className="col-span-5 text-text-3">TOTALS</div>
+            <div className="col-span-2 text-center font-mono text-blue-400">{totalKills}</div>
+            <div className="col-span-2"></div>
+            <div className="col-span-3 text-right font-mono text-green-400">₹{totalPrize.toLocaleString("en-IN")}</div>
+          </div>
+        </div>
+      ) : (
+        <div className="p-6 text-center">
+          <Crosshair className="mx-auto h-8 w-8 text-text-3" />
+          <p className="mt-2 text-sm font-medium text-text-2">No kill submissions approved yet</p>
+          <p className="mt-1 text-[11px] text-text-3">
+            Results will appear here once the admin approves kill submissions for this match.
+          </p>
+        </div>
+      )}
     </motion.div>
   );
 }
