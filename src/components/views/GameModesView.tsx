@@ -71,6 +71,7 @@ const MODE_META: Record<
     color: "#F59E0B",
     description: "Head-to-head · Quick match",
     teamSize: "1 vs 1",
+    image: "/cs-1v1.png",
   },
   "4P": {
     icon: "🎲",
