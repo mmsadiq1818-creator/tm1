@@ -250,7 +250,7 @@ export function GameModesView() {
             whileHover={{ y: -2 }}
             whileTap={{ scale: 0.98 }}
             onClick={() => navigate("game-matches", { gameSlug: card.gameSlug, mode: group.mode })}
-            className="group relative aspect-square overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
+            className="group relative aspect-[3/4] overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
           >
             {/* Full-card background image for Solo/Duo */}
             {group.meta.image && (
