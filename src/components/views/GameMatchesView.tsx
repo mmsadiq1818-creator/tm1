@@ -296,35 +296,67 @@ function MatchRow({
       className="overflow-hidden rounded-2xl border bg-raised"
       style={{ borderLeftWidth: "3px", borderLeftColor: card.primaryColor }}
     >
-      {/* Header */}
-      <div
-        className="flex items-center gap-2 p-3"
-        style={{ background: `linear-gradient(135deg, ${card.primaryColor}15 0%, transparent 100%)` }}
-      >
-        <Bomb className="h-3.5 w-3.5 text-text-3 shrink-0" />
-        <span className="rounded-md bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand shrink-0">
-          #{match.matchNumber}
-        </span>
-        <p className="text-sm font-bold text-text-1 flex-1 truncate">
-          {card.gameName.split(" ")[0]} – {match.title}
-        </p>
-        <span className="rounded-md bg-overlay px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-text-2">
-          {match.map}
-        </span>
-        {isOngoing ? (
-          <span className="flex items-center gap-1 rounded-md bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-red-400">
-            <span className="relative flex h-1.5 w-1.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
+      {/* Banner image for Solo mode matches */}
+      {match.mode === "Solo" && (
+        <div className="relative">
+          <img
+            src="/solo-match-banner.png"
+            alt="Solo Tournament"
+            className="h-32 w-full object-cover"
+          />
+          {/* Overlay match number + status on top of the banner */}
+          <div className="absolute inset-0 flex items-start justify-between p-2">
+            <span className="rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white backdrop-blur-sm">
+              #{match.matchNumber}
             </span>
-            LIVE
+            {isOngoing ? (
+              <span className="flex items-center gap-1 rounded-md bg-red-500/80 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white backdrop-blur-sm">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
+                </span>
+                LIVE
+              </span>
+            ) : (
+              <span className="rounded-md bg-green-500/80 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white backdrop-blur-sm">
+                Upcoming
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Header — hidden for Solo (info is on the banner) */}
+      {match.mode !== "Solo" && (
+        <div
+          className="flex items-center gap-2 p-3"
+          style={{ background: `linear-gradient(135deg, ${card.primaryColor}15 0%, transparent 100%)` }}
+        >
+          <Bomb className="h-3.5 w-3.5 text-text-3 shrink-0" />
+          <span className="rounded-md bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand shrink-0">
+            #{match.matchNumber}
           </span>
-        ) : (
-          <span className="rounded-md bg-green-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-green-400">
-            Upcoming
+          <p className="text-sm font-bold text-text-1 flex-1 truncate">
+            {card.gameName.split(" ")[0]} – {match.title}
+          </p>
+          <span className="rounded-md bg-overlay px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-text-2">
+            {match.map}
           </span>
-        )}
-      </div>
+          {isOngoing ? (
+            <span className="flex items-center gap-1 rounded-md bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-red-400">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
+              </span>
+              LIVE
+            </span>
+          ) : (
+            <span className="rounded-md bg-green-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-green-400">
+              Upcoming
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Details */}
       <div className="p-3 space-y-3">
