@@ -38,11 +38,11 @@ const MODE_META: Record<
     teamSize: "2 players",
     image: "/duo.png",
   },
-  Squad: {
+  "LW 1V1": {
     icon: "🛡️",
     color: "#10B981",
-    description: "4-player teams · Tactical squad battles",
-    teamSize: "4 players",
+    description: "Lone Wolf · 1 vs 1 ranked",
+    teamSize: "1 player",
     image: "/squad.png",
   },
   "CS 1V1": {
@@ -58,11 +58,11 @@ const MODE_META: Record<
     description: "Clash Squad · 2v2 tactical",
     teamSize: "2 vs 2",
   },
-  "Lone Wolf": {
+  "LW 2V2": {
     icon: "🐺",
     color: "#8B5CF6",
-    description: "Solo ranked · Hardcore survival",
-    teamSize: "1 player",
+    description: "Lone Wolf · 2 vs 2 ranked",
+    teamSize: "2 vs 2",
     image: "/lone-wolf.png",
   },
   "1V1": {

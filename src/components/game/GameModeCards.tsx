@@ -14,10 +14,10 @@ import { useNow } from "@/lib/useNow";
 const MODE_META: Record<string, { icon: string; color: string; image?: string }> = {
   Solo: { icon: "🎯", color: "#F59E0B", image: "/solo.png" },
   Duo: { icon: "👥", color: "#3B82F6", image: "/duo.png" },
-  Squad: { icon: "🛡️", color: "#10B981", image: "/squad.png" },
+  "LW 1V1": { icon: "🛡️", color: "#10B981", image: "/squad.png" },
   "CS 1V1": { icon: "⚔️", color: "#EF4444", image: "/cs-1v1.png" },
   "CS 2V2": { icon: "⚔️", color: "#EF4444" },
-  "Lone Wolf": { icon: "🐺", color: "#8B5CF6", image: "/lone-wolf.png" },
+  "LW 2V2": { icon: "🐺", color: "#8B5CF6", image: "/lone-wolf.png" },
   "1V1": { icon: "🎯", color: "#F59E0B" },
   "4P": { icon: "🎲", color: "#E74C3C" },
 };
