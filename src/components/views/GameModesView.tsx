@@ -217,15 +217,15 @@ export function GameModesView() {
             onClick={() => navigate("game-matches", { gameSlug: card.gameSlug, mode: group.mode })}
             className="group flex flex-col overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
           >
-            {/* Image on top */}
+            {/* Image on top — object-contain so the ENTIRE image fits (no cropping) */}
             {group.meta.image ? (
               <img
                 src={group.meta.image}
                 alt={group.mode}
-                className="aspect-[3/4] w-full object-cover"
+                className="aspect-[4/5] w-full object-contain"
               />
             ) : (
-              <div className="flex aspect-[3/4] w-full items-center justify-center">
+              <div className="flex aspect-[4/5] w-full items-center justify-center">
                 <div
                   className="flex h-14 w-14 items-center justify-center rounded-2xl text-3xl"
                   style={{ backgroundColor: `${group.meta.color}18` }}
