@@ -2,8 +2,6 @@
 
 import { motion } from "framer-motion";
 import {
-  ChevronRight,
-  Trophy,
   Gamepad2,
   CheckCircle2,
 } from "lucide-react";
@@ -12,9 +10,21 @@ import type { GameMatchCard } from "@/lib/types";
 import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
 import { useNow } from "@/lib/useNow";
 
+// Mode metadata — must match GameModesView's MODE_META
+const MODE_META: Record<string, { icon: string; color: string; image?: string }> = {
+  Solo: { icon: "🎯", color: "#F59E0B", image: "/solo.png" },
+  Duo: { icon: "👥", color: "#3B82F6", image: "/duo.png" },
+  Squad: { icon: "🛡️", color: "#10B981", image: "/squad.png" },
+  "CS 1V1": { icon: "⚔️", color: "#EF4444", image: "/cs-1v1.png" },
+  "CS 2V2": { icon: "⚔️", color: "#EF4444" },
+  "Lone Wolf": { icon: "🐺", color: "#8B5CF6", image: "/lone-wolf.png" },
+  "1V1": { icon: "🎯", color: "#F59E0B" },
+  "4P": { icon: "🎲", color: "#E74C3C" },
+};
+
 export function GameModeCards() {
   const { navigate, editableMatchCards, joinedMatchIds } = useAppStore();
-  useNow(30000); // re-render every 30s so live counts stay accurate
+  useNow(30000);
   const cards = editableMatchCards;
 
   return (
@@ -22,9 +32,6 @@ export function GameModeCards() {
       <div className="flex items-center gap-2">
         <Gamepad2 className="h-4 w-4 text-brand" />
         <h2 className="text-lg font-bold text-text-1">Tournament Matches</h2>
-        <span className="text-[11px] text-text-3 hidden sm:block">
-          {cards.length} games · {cards.reduce((s, c) => s + c.matches.length, 0)} matches
-        </span>
         <div className="ml-auto flex items-center gap-2">
           <button
             onClick={() => navigate("my-matches")}
@@ -41,14 +48,14 @@ export function GameModeCards() {
         </div>
       </div>
 
-      {/* Game cards — collapsed, click to open sub-categories page */}
+      {/* Show modes directly on the home page — no collapsed game card */}
       {cards.map((card, cardIdx) => (
-        <GameCardCollapsed
+        <ModeGrid
           key={card.id}
           card={card}
           cardIdx={cardIdx}
           joinedMatchIds={joinedMatchIds}
-          onClick={() => navigate("game-modes", { gameSlug: card.gameSlug })}
+          onModeClick={(mode) => navigate("game-matches", { gameSlug: card.gameSlug, mode })}
         />
       ))}
     </div>
@@ -56,88 +63,103 @@ export function GameModeCards() {
 }
 
 // ============================================================
-// COLLAPSED GAME CARD — shows game summary, click navigates to modes page
+// MODE GRID — shows all modes for a game directly on home page
 // ============================================================
-function GameCardCollapsed({
+function ModeGrid({
   card,
   cardIdx,
   joinedMatchIds,
-  onClick,
+  onModeClick,
 }: {
   card: GameMatchCard;
   cardIdx: number;
   joinedMatchIds: string[];
-  onClick: () => void;
+  onModeClick: (mode: string) => void;
 }) {
-  const totalPrize = card.matches.reduce((s, m) => s + m.prizePool, 0);
-  // Live matches only visible to joined users — count only those the user joined
-  const liveCount = card.matches.filter(
-    (m) => getLiveMatchStatus(m) === "ongoing" && joinedMatchIds.includes(m.id),
-  ).length;
-  const modeCount = new Set(card.matches.map((m) => m.mode)).size;
+  // Group matches by mode
+  const modes = Array.from(new Set(card.matches.map((m) => m.mode)));
 
   return (
-    <motion.button
+    <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: cardIdx * 0.08 }}
-      whileHover={{ y: -3 }}
-      whileTap={{ scale: 0.98 }}
-      onClick={onClick}
-      className="group relative w-full overflow-hidden rounded-2xl border bg-raised p-4 text-left transition-colors hover:border-brand/40"
-      style={{ borderColor: `${card.primaryColor}40` }}
     >
-      {/* Gradient background glow */}
-      <div
-        className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full opacity-30 blur-2xl transition-opacity group-hover:opacity-50"
-        style={{ backgroundColor: card.primaryColor }}
-      />
-
-      <div className="relative flex items-center gap-3">
-        {/* Game icon */}
-        <div
-          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-3xl"
-          style={{
-            backgroundColor: `${card.primaryColor}22`,
-            border: `1px solid ${card.primaryColor}44`,
-          }}
-        >
-          {card.icon}
-        </div>
-
-        {/* Game name + stats */}
-        <div className="flex-1 min-w-0">
-          <h3 className="text-base font-bold text-text-1">{card.gameName}</h3>
-          <p className="text-[11px] text-text-3">
-            {card.matches.length} matches · {modeCount} modes
-          </p>
-          <div className="mt-1.5 flex items-center gap-3 text-[11px]">
-            <span className="flex items-center gap-1 text-gold">
-              <Trophy className="h-3 w-3" />
-              <span className="font-mono font-bold">₹{totalPrize.toLocaleString("en-IN")}</span>
-              <span className="text-text-3">prize</span>
-            </span>
-            {liveCount > 0 && (
-              <span className="flex items-center gap-1 text-red-400">
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
-                </span>
-                {liveCount} live
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Chevron right — indicates clickable to open sub-categories */}
-        <motion.div
-          animate={{ x: 0 }}
-          whileHover={{ x: 4 }}
-          className="shrink-0"
-        >
-          <ChevronRight className="h-5 w-5 text-text-3 transition-colors group-hover:text-brand" />
-        </motion.div>
+      {/* Game name header */}
+      <div className="mb-2 flex items-center gap-2">
+        <span className="text-xl">{card.icon}</span>
+        <h3 className="text-sm font-bold text-text-1">{card.gameName}</h3>
       </div>
-    </motion.button>
+
+      {/* Mode cards — 3 per row */}
+      <div className="grid grid-cols-3 gap-3">
+        {modes.map((mode, idx) => {
+          const meta = MODE_META[mode] || { icon: "🎮", color: "#7C3AED" };
+          const modeMatches = card.matches.filter((m) => m.mode === mode);
+          const liveCount = modeMatches.filter(
+            (m) => getLiveMatchStatus(m) === "ongoing" && joinedMatchIds.includes(m.id),
+          ).length;
+
+          return (
+            <motion.button
+              key={mode}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: idx * 0.05 }}
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={() => onModeClick(mode)}
+              className="group relative aspect-[3/4] overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
+            >
+              {/* Background image for modes that have one */}
+              {meta.image ? (
+                <img
+                  src={meta.image}
+                  alt={mode}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              ) : (
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <div
+                    className="flex h-14 w-14 items-center justify-center rounded-2xl text-3xl"
+                    style={{ backgroundColor: `${meta.color}18` }}
+                  >
+                    {meta.icon}
+                  </div>
+                </div>
+              )}
+
+              {/* Dark gradient overlay for image modes */}
+              {meta.image && (
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+              )}
+
+              {/* Mode name at bottom */}
+              <div className="absolute bottom-2 left-0 right-0 text-center">
+                <p className={cn("font-bold", meta.image ? "text-sm text-white drop-shadow" : "text-sm text-text-1")}>
+                  {mode}
+                </p>
+                <p className={cn("text-[10px]", meta.image ? "text-white/70" : "text-text-3")}>
+                  {modeMatches.length} match{modeMatches.length !== 1 ? "es" : ""}
+                </p>
+                {liveCount > 0 && (
+                  <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-red-500/80 px-1.5 py-0.5 text-[8px] font-bold uppercase text-white">
+                    <span className="relative flex h-1.5 w-1.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
+                    </span>
+                    {liveCount} LIVE
+                  </span>
+                )}
+              </div>
+            </motion.button>
+          );
+        })}
+      </div>
+    </motion.div>
   );
+}
+
+function cn(...args: (string | undefined | false)[]) {
+  return args.filter(Boolean).join(" ");
 }
