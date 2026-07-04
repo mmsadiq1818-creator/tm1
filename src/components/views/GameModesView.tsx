@@ -250,7 +250,7 @@ export function GameModesView() {
             whileHover={{ y: -2 }}
             whileTap={{ scale: 0.98 }}
             onClick={() => navigate("game-matches", { gameSlug: card.gameSlug, mode: group.mode })}
-            className="group relative overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
+            className="group relative aspect-square overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
           >
             {/* Full-card background image for Solo/Duo */}
             {group.meta.image && (
@@ -267,7 +267,7 @@ export function GameModesView() {
             )}
 
             {/* Content layer */}
-            <div className="relative flex flex-col items-center justify-center p-4 text-center" style={{ minHeight: group.meta.image ? "120px" : undefined }}>
+            <div className="relative flex h-full flex-col items-center justify-center p-4 text-center">
               {/* Mode icon — only for modes without an image */}
               {!group.meta.image && (
                 <div
