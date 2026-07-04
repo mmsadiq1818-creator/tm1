@@ -302,7 +302,7 @@ function MatchRow({
           <img
             src="/solo-match-banner.png"
             alt="Solo Tournament"
-            className="h-32 w-full object-cover"
+            className="h-36 w-full object-cover"
           />
           {/* Overlay match number + status on top of the banner */}
           <div className="absolute inset-0 flex items-start justify-between p-2">
