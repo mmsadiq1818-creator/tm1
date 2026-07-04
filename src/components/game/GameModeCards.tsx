@@ -111,12 +111,12 @@ function ModeGrid({
               onClick={() => onModeClick(mode)}
               className="group flex flex-col overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
             >
-              {/* Image on top — object-contain so the ENTIRE image fits (no cropping) */}
+              {/* Image — natural height, no empty space */}
               {meta.image ? (
                 <img
                   src={meta.image}
                   alt={mode}
-                  className="aspect-[4/5] w-full object-contain"
+                  className="block w-full"
                 />
               ) : (
                 <div className="flex aspect-[4/5] w-full items-center justify-center">
