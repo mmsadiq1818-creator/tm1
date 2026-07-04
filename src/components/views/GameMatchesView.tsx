@@ -263,15 +263,20 @@ export function GameMatchesView() {
       ) : (
         <div className="space-y-3">
           {filtered.map((match, idx) => (
-            <MatchRow
+            <div
               key={match.id}
-              match={match}
-              card={card}
-              delay={idx * 0.05}
-              isJoined={joinedMatchIds.includes(match.id)}
-              currentUserId={user?.id}
-              onJoin={() => handleJoin(match)}
-            />
+              onClick={() => navigate("match-detail", { matchId: match.id })}
+              className="cursor-pointer"
+            >
+              <MatchRow
+                match={match}
+                card={card}
+                delay={idx * 0.05}
+                isJoined={joinedMatchIds.includes(match.id)}
+                currentUserId={user?.id}
+                onJoin={() => handleJoin(match)}
+              />
+            </div>
           ))}
         </div>
       )}
@@ -432,7 +437,7 @@ function MatchRow({
           </div>
 
           <button
-            onClick={onJoin}
+            onClick={(e) => { e.stopPropagation(); onJoin(); }}
             disabled={isJoined || match.slotsFilled >= match.slotsTotal}
             className={cn(
               "flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition-all active:scale-95",

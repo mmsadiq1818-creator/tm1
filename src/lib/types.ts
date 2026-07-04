@@ -155,6 +155,9 @@ export interface User {
   tournamentsWon: number;
   totalEarnings: number;
   createdAt: string;
+  selectedGame?: string;
+  inGameName?: string;
+  inGameUid?: string;
 }
 
 export interface LeaderboardEntry {
@@ -308,6 +311,7 @@ export type ViewKey =
   | "gaming-adda"
   | "my-matches"
   | "match-results"
+  | "match-detail"
   | "profile-customize"
   | "daily-challenges"
   | "admin-match-pricing"

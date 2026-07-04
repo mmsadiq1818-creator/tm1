@@ -33,6 +33,7 @@ import { AchievementsView } from "@/components/views/AchievementsView";
 import { GamingAddaView } from "@/components/views/GamingAddaView";
 import { MyMatchesView } from "@/components/views/MyMatchesView";
 import { MatchResultsView } from "@/components/views/MatchResultsView";
+import { MatchDetailView } from "@/components/views/MatchDetailView";
 import { ProfileCustomizeView } from "@/components/views/ProfileCustomizeView";
 import { DailyChallengesView } from "@/components/views/DailyChallengesView";
 import { AdminMatchPricingView } from "@/components/views/AdminMatchPricingView";
@@ -214,6 +215,8 @@ function CurrentView() {
       return <MyMatchesView />;
     case "match-results":
       return <MatchResultsView />;
+    case "match-detail":
+      return <MatchDetailView />;
     case "profile-customize":
       return <ProfileCustomizeView />;
     case "daily-challenges":
