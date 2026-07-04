@@ -109,17 +109,17 @@ function ModeGrid({
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => onModeClick(mode)}
-              className="group relative aspect-[3/4] overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
+              className="group flex flex-col overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
             >
-              {/* Background image for modes that have one */}
+              {/* Image on top */}
               {meta.image ? (
                 <img
                   src={meta.image}
                   alt={mode}
-                  className="absolute inset-0 h-full w-full object-cover"
+                  className="aspect-[3/4] w-full object-cover"
                 />
               ) : (
-                <div className="absolute inset-0 flex items-center justify-center">
+                <div className="flex aspect-[3/4] w-full items-center justify-center">
                   <div
                     className="flex h-14 w-14 items-center justify-center rounded-2xl text-3xl"
                     style={{ backgroundColor: `${meta.color}18` }}
@@ -129,13 +129,8 @@ function ModeGrid({
                 </div>
               )}
 
-              {/* Dark gradient overlay for image modes */}
-              {meta.image && (
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
-              )}
-
-              {/* Mode name — centered in a dark bar at the very bottom */}
-              <div className="absolute bottom-0 left-0 right-0 bg-black/60 px-2 py-1.5 text-center backdrop-blur-sm">
+              {/* Mode name — below the image */}
+              <div className="bg-black/60 px-2 py-1.5 text-center">
                 <p className={cn("font-bold text-sm", meta.image ? "text-white" : "text-text-1")}>
                   {mode}
                 </p>

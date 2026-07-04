@@ -215,45 +215,32 @@ export function GameModesView() {
             whileHover={{ y: -2 }}
             whileTap={{ scale: 0.98 }}
             onClick={() => navigate("game-matches", { gameSlug: card.gameSlug, mode: group.mode })}
-            className="group relative aspect-[3/4] overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
+            className="group flex flex-col overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
           >
-            {/* Card with image — image fills the card, mode name in dark bar at bottom */}
+            {/* Image on top */}
             {group.meta.image ? (
-              <>
-                <img
-                  src={group.meta.image}
-                  alt={group.mode}
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
-                <div className="absolute bottom-0 left-0 right-0 bg-black/60 px-2 py-1.5 text-center backdrop-blur-sm">
-                  <p className="font-bold text-sm text-white">{group.mode}</p>
-                </div>
-              </>
+              <img
+                src={group.meta.image}
+                alt={group.mode}
+                className="aspect-[3/4] w-full object-cover"
+              />
             ) : (
-              /* Card without image — emoji icon + text */
-              <div className="flex h-full flex-col items-center justify-center p-4 text-center">
+              <div className="flex aspect-[3/4] w-full items-center justify-center">
                 <div
                   className="flex h-14 w-14 items-center justify-center rounded-2xl text-3xl"
                   style={{ backgroundColor: `${group.meta.color}18` }}
                 >
                   {group.meta.icon}
                 </div>
-                <p className="mt-3 text-sm font-bold text-text-1">{group.mode}</p>
-                <p className="mt-1 text-[10px] text-text-3">
-                  {group.matches.length} match{group.matches.length !== 1 ? "es" : ""}
-                </p>
-                {group.liveCount > 0 && (
-                  <span className="mt-1.5 flex items-center gap-1 rounded-full bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-red-400">
-                    <span className="relative flex h-1.5 w-1.5">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
-                    </span>
-                    {group.liveCount} LIVE
-                  </span>
-                )}
               </div>
             )}
+
+            {/* Mode name — below the image */}
+            <div className="bg-black/60 px-2 py-1.5 text-center">
+              <p className={cn("font-bold text-sm", group.meta.image ? "text-white" : "text-text-1")}>
+                {group.mode}
+              </p>
+            </div>
           </motion.button>
         ))}
       </div>
