@@ -283,19 +283,16 @@ function MatchRow({
       className="overflow-hidden rounded-2xl border bg-raised"
       style={{ borderLeftWidth: "3px", borderLeftColor: card.primaryColor }}
     >
-      {/* Banner image — for all modes with banner images */}
+      {/* Banner image */}
       <div className="relative">
         <img
           src="/solo-match-banner.png"
           alt="Tournament"
           className="h-36 w-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-        {/* Match number + status overlay */}
-        <div className="absolute top-2 left-3 right-3 flex items-center justify-between">
-          <span className="rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white backdrop-blur-sm">
-            #{match.matchNumber}
-          </span>
+        <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
+        {/* Status badge only on banner */}
+        <div className="absolute top-2 right-3">
           {isOngoing ? (
             <span className="flex items-center gap-1 rounded-md bg-red-500/80 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
               <span className="relative flex h-1.5 w-1.5">
@@ -310,11 +307,18 @@ function MatchRow({
             </span>
           )}
         </div>
-        {/* Mode name at bottom of banner */}
-        <div className="absolute bottom-2 left-3">
-          <p className="text-sm font-bold text-white drop-shadow">{match.map} - Match #{match.matchNumber}</p>
-          <p className="text-[10px] text-white/80">{dateStr} {timeStr}</p>
+      </div>
+
+      {/* Match details — below the banner (not on it) */}
+      <div className="flex items-center gap-2 px-3 py-2 border-b border-token">
+        <span className="text-lg shrink-0">{card.icon}</span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-text-1">{match.map} - Match #{match.matchNumber}</p>
+          <p className="text-[11px] text-text-3">{dateStr} {timeStr}</p>
         </div>
+        <span className="rounded-md bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand shrink-0">
+          #{match.matchNumber}
+        </span>
       </div>
 
       {/* Details */}
