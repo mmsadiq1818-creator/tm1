@@ -4,7 +4,6 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Home,
-  Gamepad2,
   Wallet,
   Trophy,
   User,
@@ -28,7 +27,6 @@ interface NavItem {
 
 const TABS: NavItem[] = [
   { key: "home", label: "Home", icon: Home },
-  { key: "games", label: "Games", icon: Gamepad2 },
   { key: "wallet", label: "Wallet", icon: Wallet },
   { key: "leaderboard", label: "Ranks", icon: Trophy },
   { key: "profile", label: "Profile", icon: User },
