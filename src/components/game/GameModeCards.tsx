@@ -27,13 +27,6 @@ export function GameModeCards() {
         </span>
         <div className="ml-auto flex items-center gap-2">
           <button
-            onClick={() => navigate("match-results")}
-            className="flex items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/10 px-3 py-1.5 text-xs font-bold text-gold transition-colors hover:bg-gold/20"
-          >
-            <Trophy className="h-3.5 w-3.5" />
-            Results
-          </button>
-          <button
             onClick={() => navigate("my-matches")}
             className="flex items-center gap-1.5 rounded-lg border border-brand/40 bg-brand/10 px-3 py-1.5 text-xs font-bold text-brand transition-colors hover:bg-brand/20"
           >
