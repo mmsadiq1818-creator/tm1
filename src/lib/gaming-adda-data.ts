@@ -37,7 +37,7 @@ function genRoomPassword(matchId: string): string {
 
 // Generate a per-kill leaderboard for a match
 function genLeaderboard(matchId: string, perKill: number, maxSlots: number): MatchLeaderboardEntry[] {
-  if (perKill === 0) return []; // No per-kill leaderboard for Ludo/CS matches
+  if (perKill === 0) return []; // No per-kill leaderboard for CS matches
   const playerNames = [
     "Phoenix_AK", "GhostSniper", "VenomX", "ShadowQueen", "DragonSlayer",
     "NoobMaster69", "AcePilot", "IronWolf", "CrimsonArrow", "NightOwl",

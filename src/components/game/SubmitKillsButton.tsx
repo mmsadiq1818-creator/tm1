@@ -44,7 +44,7 @@ export function SubmitKillsButton({
   const { killSubmissions, submitKillSubmission, user, pushToast, joinedMatchIds, joinMatch, wallet } = useAppStore();
   const [showModal, setShowModal] = useState(false);
 
-  // Only render for matches that have a per-kill reward (e.g. skip Ludo)
+  // Only render for matches that have a per-kill reward
   if (match.perKill <= 0) return null;
 
   const isJoined = joinedMatchIds.includes(match.id);
