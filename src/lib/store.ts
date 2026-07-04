@@ -2300,7 +2300,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "tournamenthub-store",
-      version: 17,
+      version: 18,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         editableMatchCards: state.editableMatchCards,

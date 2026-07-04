@@ -127,6 +127,7 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
       makeMatch("ff-4", 1004, "Squad", "Bermuda", 10, 1000, 2, 12, 24, inHours(3), "upcoming"),
       makeMatch("ff-5", 1005, "CS 1V1", "Bermuda", 5, 125, 0, 1, 2, inMinutes(30), "upcoming"),
       makeMatch("ff-6", 1006, "Lone Wolf", "Purgatory", 10, 250, 0, 1, 2, inHours(4), "upcoming"),
+      makeMatch("ff-7", 1007, "CS 2V2", "Bermuda", 10, 250, 0, 2, 4, inHours(5), "upcoming"),
     ],
   },
 ];
