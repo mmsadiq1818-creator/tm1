@@ -253,18 +253,18 @@ export function GameModesView() {
             whileHover={{ y: -2 }}
             whileTap={{ scale: 0.98 }}
             onClick={() => navigate("game-matches", { gameSlug: card.gameSlug, mode: group.mode })}
-            className="group relative aspect-[3/4] overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
+            className="group relative overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
           >
             {/* Card with image — image fills the card, no text overlay */}
             {group.meta.image ? (
               <img
                 src={group.meta.image}
                 alt={group.mode}
-                className="absolute inset-0 h-full w-full object-cover"
+                className="block h-auto w-full"
               />
             ) : (
               /* Card without image — emoji icon + text */
-              <div className="flex h-full flex-col items-center justify-center p-4 text-center">
+              <div className="flex aspect-[3/4] flex-col items-center justify-center p-4 text-center">
                 <div
                   className="flex h-14 w-14 items-center justify-center rounded-2xl text-3xl"
                   style={{ backgroundColor: `${group.meta.color}18` }}
