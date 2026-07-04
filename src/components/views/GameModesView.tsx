@@ -43,12 +43,14 @@ const MODE_META: Record<
     color: "#10B981",
     description: "4-player teams · Tactical squad battles",
     teamSize: "4 players",
+    image: "/squad.png",
   },
   "CS 1V1": {
     icon: "⚔️",
     color: "#EF4444",
     description: "Clash Squad · Head-to-head duel",
     teamSize: "1 vs 1",
+    image: "/cs-1v1.png",
   },
   "CS 2V2": {
     icon: "⚔️",
@@ -61,6 +63,7 @@ const MODE_META: Record<
     color: "#8B5CF6",
     description: "Solo ranked · Hardcore survival",
     teamSize: "1 player",
+    image: "/lone-wolf.png",
   },
   "1V1": {
     icon: "🎯",
