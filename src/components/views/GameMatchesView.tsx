@@ -337,19 +337,19 @@ function MatchRow({
           </div>
         </div>
 
-        {/* 3-row info: Type / Version / Map */}
-        <div className="grid grid-cols-3 gap-2 text-[10px]">
-          <div className="flex items-center justify-between rounded-lg bg-overlay/40 px-2 py-1.5">
-            <span className="uppercase tracking-wide text-text-3">Type</span>
-            <span className="font-semibold text-text-1">{matchType}</span>
+        {/* 3-column info: Type / Version / Map (value below label) */}
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-lg bg-overlay/40 px-2 py-1.5 text-center">
+            <p className="text-[8px] uppercase tracking-wide text-text-3">Type</p>
+            <p className="mt-0.5 text-[11px] font-semibold text-text-1">{matchType}</p>
           </div>
-          <div className="flex items-center justify-between rounded-lg bg-overlay/40 px-2 py-1.5">
-            <span className="uppercase tracking-wide text-text-3">Version</span>
-            <span className="font-semibold text-text-1">TPP</span>
+          <div className="rounded-lg bg-overlay/40 px-2 py-1.5 text-center">
+            <p className="text-[8px] uppercase tracking-wide text-text-3">Version</p>
+            <p className="mt-0.5 text-[11px] font-semibold text-text-1">TPP</p>
           </div>
-          <div className="flex items-center justify-between rounded-lg bg-overlay/40 px-2 py-1.5">
-            <span className="uppercase tracking-wide text-text-3">Map</span>
-            <span className="font-semibold text-text-1">{match.map}</span>
+          <div className="rounded-lg bg-overlay/40 px-2 py-1.5 text-center">
+            <p className="text-[8px] uppercase tracking-wide text-text-3">Map</p>
+            <p className="mt-0.5 text-[11px] font-semibold text-text-1">{match.map}</p>
           </div>
         </div>
 
