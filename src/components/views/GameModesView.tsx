@@ -217,13 +217,19 @@ export function GameModesView() {
             onClick={() => navigate("game-matches", { gameSlug: card.gameSlug, mode: group.mode })}
             className="group relative aspect-[3/4] overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
           >
-            {/* Card with image — image fills the card, no text overlay */}
+            {/* Card with image — image fills the card, mode name in dark bar at bottom */}
             {group.meta.image ? (
-              <img
-                src={group.meta.image}
-                alt={group.mode}
-                className="absolute inset-0 h-full w-full object-cover"
-              />
+              <>
+                <img
+                  src={group.meta.image}
+                  alt={group.mode}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+                <div className="absolute bottom-0 left-0 right-0 bg-black/60 px-2 py-1.5 text-center backdrop-blur-sm">
+                  <p className="font-bold text-sm text-white">{group.mode}</p>
+                </div>
+              </>
             ) : (
               /* Card without image — emoji icon + text */
               <div className="flex h-full flex-col items-center justify-center p-4 text-center">

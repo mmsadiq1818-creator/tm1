@@ -131,26 +131,14 @@ function ModeGrid({
 
               {/* Dark gradient overlay for image modes */}
               {meta.image && (
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
               )}
 
-              {/* Mode name at bottom */}
-              <div className="absolute bottom-2 left-0 right-0 text-center">
-                <p className={cn("font-bold", meta.image ? "text-sm text-white drop-shadow" : "text-sm text-text-1")}>
+              {/* Mode name — centered in a dark bar at the very bottom */}
+              <div className="absolute bottom-0 left-0 right-0 bg-black/60 px-2 py-1.5 text-center backdrop-blur-sm">
+                <p className={cn("font-bold text-sm", meta.image ? "text-white" : "text-text-1")}>
                   {mode}
                 </p>
-                <p className={cn("text-[10px]", meta.image ? "text-white/70" : "text-text-3")}>
-                  {modeMatches.length} match{modeMatches.length !== 1 ? "es" : ""}
-                </p>
-                {liveCount > 0 && (
-                  <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-red-500/80 px-1.5 py-0.5 text-[8px] font-bold uppercase text-white">
-                    <span className="relative flex h-1.5 w-1.5">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
-                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
-                    </span>
-                    {liveCount} LIVE
-                  </span>
-                )}
               </div>
             </motion.button>
           );
