@@ -268,6 +268,12 @@ function MatchRow({
   const dateStr = schedule.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
   const timeStr = schedule.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
   const isOngoing = getLiveMatchStatus(match) === "ongoing";
+  const isFull = match.slotsFilled >= match.slotsTotal;
+
+  // Map mode to TYPE (Solo/Duo)
+  const matchType = match.mode === "FF Solo" || match.mode === "LW 1V1" || match.mode === "CS 1V1" || match.mode === "1V1"
+    ? "Solo"
+    : "Duo";
 
   return (
     <motion.div
@@ -277,112 +283,86 @@ function MatchRow({
       className="overflow-hidden rounded-2xl border bg-raised"
       style={{ borderLeftWidth: "3px", borderLeftColor: card.primaryColor }}
     >
-      {/* Banner image for Solo mode matches */}
-      {match.mode === "FF Solo" && (
-        <div className="relative">
-          <img
-            src="/solo-match-banner.png"
-            alt="Solo Tournament"
-            className="h-36 w-full object-cover"
-          />
-          {/* Overlay match number + status on top of the banner */}
-          <div className="absolute inset-0 flex items-start justify-between p-2">
-            <span className="rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white backdrop-blur-sm">
-              #{match.matchNumber}
-            </span>
-            {isOngoing ? (
-              <span className="flex items-center gap-1 rounded-md bg-red-500/80 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white backdrop-blur-sm">
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
-                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
-                </span>
-                LIVE
-              </span>
-            ) : (
-              <span className="rounded-md bg-green-500/80 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white backdrop-blur-sm">
-                Upcoming
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Header — hidden for Solo (info is on the banner) */}
-      {match.mode !== "FF Solo" && (
-        <div
-          className="flex items-center gap-2 p-3"
-          style={{ background: `linear-gradient(135deg, ${card.primaryColor}15 0%, transparent 100%)` }}
-        >
-          <Bomb className="h-3.5 w-3.5 text-text-3 shrink-0" />
-          <span className="rounded-md bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand shrink-0">
+      {/* Banner image — for all modes with banner images */}
+      <div className="relative">
+        <img
+          src="/solo-match-banner.png"
+          alt="Tournament"
+          className="h-36 w-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+        {/* Match number + status overlay */}
+        <div className="absolute top-2 left-3 right-3 flex items-center justify-between">
+          <span className="rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white backdrop-blur-sm">
             #{match.matchNumber}
           </span>
-          <p className="text-sm font-bold text-text-1 flex-1 truncate">
-            {card.gameName.split(" ")[0]} – {match.title}
-          </p>
-          <span className="rounded-md bg-overlay px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-text-2">
-            {match.map}
-          </span>
           {isOngoing ? (
-            <span className="flex items-center gap-1 rounded-md bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-red-400">
+            <span className="flex items-center gap-1 rounded-md bg-red-500/80 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
               <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
               </span>
               LIVE
             </span>
           ) : (
-            <span className="rounded-md bg-green-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-green-400">
+            <span className="rounded-md bg-green-500/80 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
               Upcoming
             </span>
           )}
         </div>
-      )}
+        {/* Mode name at bottom of banner */}
+        <div className="absolute bottom-2 left-3">
+          <p className="text-sm font-bold text-white drop-shadow">{match.map} - Match #{match.matchNumber}</p>
+          <p className="text-[10px] text-white/80">{dateStr} {timeStr}</p>
+        </div>
+      </div>
 
       {/* Details */}
       <div className="p-3 space-y-3">
-        {/* 3-column grid */}
+        {/* 3-column stats: Prize Pool / Per Kill / Entry Fee */}
         <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-lg bg-overlay/60 p-2">
-            <div className="flex items-center gap-1">
-              <Calendar className="h-2.5 w-2.5 text-red-400" />
-              <span className="text-[8px] uppercase tracking-wide text-text-3">Date</span>
-            </div>
-            <p className="mt-0.5 text-[11px] font-semibold text-red-400">{dateStr}</p>
-            <p className="text-[11px] font-semibold text-red-400">{timeStr}</p>
+          <div className="rounded-lg bg-overlay/60 p-2 text-center">
+            <p className="text-[8px] uppercase tracking-wide text-text-3">Prize Pool</p>
+            <p className="mt-0.5 font-mono text-sm font-bold text-gold">₹{match.prizePool}</p>
           </div>
-          <div className="rounded-lg bg-overlay/60 p-2">
-            <div className="flex items-center gap-1">
-              <Trophy className="h-2.5 w-2.5 text-gold" />
-              <span className="text-[8px] uppercase tracking-wide text-text-3">Prize</span>
-            </div>
-            <p className="mt-0.5 font-mono text-sm font-bold text-text-1">
-              ₹{match.prizePool.toLocaleString("en-IN")}
-            </p>
-          </div>
-          <div className="rounded-lg bg-overlay/60 p-2">
-            <div className="flex items-center gap-1">
-              <Crosshair className="h-2.5 w-2.5 text-blue-400" />
-              <span className="text-[8px] uppercase tracking-wide text-text-3">Per Kill</span>
-            </div>
+          <div className="rounded-lg bg-overlay/60 p-2 text-center">
+            <p className="text-[8px] uppercase tracking-wide text-text-3">Per Kill</p>
             <p className="mt-0.5 font-mono text-sm font-bold text-blue-400">
-              {match.perKill > 0 ? `₹${match.perKill}` : "—"}
+              {match.perKill > 0 ? `₹${match.perKill}` : "0"}
             </p>
+          </div>
+          <div className="rounded-lg bg-overlay/60 p-2 text-center">
+            <p className="text-[8px] uppercase tracking-wide text-text-3">Entry Fee</p>
+            <p className="mt-0.5 font-mono text-sm font-bold text-text-1">₹{match.entryFee}</p>
+          </div>
+        </div>
+
+        {/* 3-row info: Type / Version / Map */}
+        <div className="grid grid-cols-3 gap-2 text-[10px]">
+          <div className="flex items-center justify-between rounded-lg bg-overlay/40 px-2 py-1.5">
+            <span className="uppercase tracking-wide text-text-3">Type</span>
+            <span className="font-semibold text-text-1">{matchType}</span>
+          </div>
+          <div className="flex items-center justify-between rounded-lg bg-overlay/40 px-2 py-1.5">
+            <span className="uppercase tracking-wide text-text-3">Version</span>
+            <span className="font-semibold text-text-1">TPP</span>
+          </div>
+          <div className="flex items-center justify-between rounded-lg bg-overlay/40 px-2 py-1.5">
+            <span className="uppercase tracking-wide text-text-3">Map</span>
+            <span className="font-semibold text-text-1">{match.map}</span>
           </div>
         </div>
 
         {/* Slots progress + Join button */}
-        <div className="flex items-center gap-3">
-          <div className="flex-1">
+        <div className="space-y-2">
+          <div>
             <div className="flex items-center justify-between text-[10px] mb-1">
               <span className="flex items-center gap-1 text-text-2">
                 <Users className="h-2.5 w-2.5" />
                 <span className="font-mono font-bold text-text-1">{match.slotsFilled}</span>
                 <span className="text-text-3">/{match.slotsTotal}</span>
               </span>
-              <span className="text-text-3">
-                {match.slotsTotal - match.slotsFilled} slots left
-              </span>
+              <span className="text-text-3">{match.slotsTotal - match.slotsFilled} slots left</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-overlay">
               <motion.div
@@ -390,33 +370,31 @@ function MatchRow({
                 animate={{ width: `${fillPercent}%` }}
                 transition={{ duration: 0.6 }}
                 className="h-full rounded-full"
-                style={{
-                  backgroundColor: fillPercent >= 80 ? "#EF4444" : fillPercent >= 50 ? "#F59E0B" : card.primaryColor,
-                }}
+                style={{ backgroundColor: fillPercent >= 80 ? "#EF4444" : fillPercent >= 50 ? "#F59E0B" : card.primaryColor }}
               />
             </div>
           </div>
 
           <button
             onClick={(e) => { e.stopPropagation(); onJoin(); }}
-            disabled={isJoined || match.slotsFilled >= match.slotsTotal}
+            disabled={isJoined || isFull}
             className={cn(
-              "flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition-all active:scale-95",
+              "flex w-full items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold transition-all active:scale-95",
               isJoined
                 ? "bg-green-500/15 text-green-400"
-                : match.slotsFilled >= match.slotsTotal
+                : isFull
                   ? "bg-overlay text-text-3 cursor-not-allowed"
                   : "gradient-brand text-white",
             )}
           >
             {isJoined ? (
               <>✓ Joined</>
-            ) : match.slotsFilled >= match.slotsTotal ? (
-              "Full"
+            ) : isFull ? (
+              "MATCH FULL"
             ) : (
               <>
                 <IndianRupee className="h-3 w-3" />
-                {match.entryFee} JOIN
+                JOIN · ₹{match.entryFee}
               </>
             )}
           </button>
