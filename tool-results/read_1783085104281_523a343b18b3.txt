@@ -1,0 +1,1193 @@
+     1→import type {
+     2→  GameCategory,
+     3→  Tournament,
+     4→  User,
+     5→  Wallet,
+     6→  Transaction,
+     7→  Banner,
+     8→  LeaderboardEntry,
+     9→  NotificationItem,
+    10→  WithdrawRequest,
+    11→  Achievement,
+    12→  ProfileCustomization,
+    13→  DailyChallenge,
+    14→} from "./types";
+    15→
+    16→// ============================================================
+    17→// GAME CATEGORIES — Only 2 games: Free Fire MAX, BGMI (Ludo King removed)
+    18→// ============================================================
+    19→export const GAME_CATEGORIES: GameCategory[] = [
+    20→  {
+    21→    id: "g1",
+    22→    name: "Free Fire MAX",
+    23→    slug: "free-fire-max",
+    24→    category: "battle_royale",
+    25→    description: "Fast-paced battle royale · 50 players · 10 min matches",
+    26→    iconUrl: "🔥",
+    27→    primaryColor: "#FFD700",
+    28→    accentColor: "#FFC200",
+    29→    isActive: true,
+    30→    isFeatured: true,
+    31→    totalTournaments: 1542,
+    32→    activeTournaments: 19,
+    33→    totalPrizesDistributed: 2980000,
+    34→    sortOrder: 1,
+    35→    platform: "mobile",
+    36→  },
+    37→  {
+    38→    id: "g2",
+    39→    name: "BGMI",
+    40→    slug: "bgmi",
+    41→    category: "battle_royale",
+    42→    description: "Battlegrounds Mobile India · Squad / Duo / Solo",
+    43→    iconUrl: "🎮",
+    44→    primaryColor: "#FF6B35",
+    45→    accentColor: "#E55A25",
+    46→    isActive: true,
+    47→    isFeatured: true,
+    48→    totalTournaments: 986,
+    49→    activeTournaments: 11,
+    50→    totalPrizesDistributed: 3650000,
+    51→    sortOrder: 2,
+    52→    platform: "mobile",
+    53→  },
+    54→];
+    55→
+    56→// ============================================================
+    57→// TOURNAMENTS
+    58→// ============================================================
+    59→function makeTournament(
+    60→  id: string,
+    61→  game: GameCategory,
+    62→  name: string,
+    63→  entryFee: number,
+    64→  maxParticipants: number,
+    65→  currentParticipants: number,
+    66→  status: Tournament["status"],
+    67→  startInHours: number,
+    68→  type: Tournament["type"] = "single_elimination",
+    69→): Tournament {
+    70→  const commissionRate = 0.1;
+    71→  const grossPool = entryFee * maxParticipants;
+    72→  const prizePool = Math.round(grossPool * (1 - commissionRate));
+    73→  // Single-round tournament — always 3 winners (1st, 2nd, 3rd)
+    74→  const winnerCount = 3;
+    75→  const distribution = Array.from({ length: winnerCount }, (_, i) => {
+    76→    const rank = i + 1;
+    77→    const percentage =
+    78→      rank === 1 ? 0.5 : rank === 2 ? 0.25 : rank === 3 ? 0.12 : rank === 4 ? 0.06 : 0.02;
+    79→    return {
+    80→      rank,
+    81→      amount: Math.round((prizePool * percentage) / 10) * 10,
+    82→      percentage: Math.round(percentage * 100),
+    83→    };
+    84→  });
+    85→
+    86→  const startTime = new Date(Date.now() + startInHours * 3600 * 1000).toISOString();
+    87→  const endTime = new Date(Date.now() + (startInHours + 3) * 3600 * 1000).toISOString();
+    88→  const registrationCloseTime = new Date(
+    89→    Date.now() + (startInHours - 0.25) * 3600 * 1000,
+    90→  ).toISOString();
+    91→
+    92→  return {
+    93→    id,
+    94→    name,
+    95→    game: game.name,
+    96→    gameSlug: game.slug,
+    97→    gameCategoryId: game.id,
+    98→    gameIcon: game.iconUrl,
+    99→    gamePrimaryColor: game.primaryColor,
+   100→    description: `${name} — ${game.name} tournament. ${maxParticipants} players compete in ${type.replace("_", " ")} format for a prize pool of ₹${prizePool.toLocaleString("en-IN")}. Show your skills, dominate the lobby, take home the crown.`,
+   101→    rules: [
+   102→      `1. Entry fee ₹${entryFee} is non-refundable once the tournament starts.`,
+   103→      `2. Be online 10 minutes before the start time. Late joiners will be disqualified.`,
+   104→      `3. Room ID and password will be shared 5 minutes before start via in-app notification.`,
+   105→      `4. Use of hacks, mods, or third-party tools results in permanent ban + forfeit.`,
+   106→      `5. Disconnections mid-match count as elimination — no remakes.`,
+   107→      `6. Top ${winnerCount} players win prizes credited to winning wallet within 30 minutes.`,
+   108→      `7. Tournament organizers reserve the right to reschedule or cancel with full refund.`,
+   109→    ].join("\n"),
+   110→    entryFee,
+   111→    prizePool,
+   112→    commissionRate,
+   113→    prizeDistribution: distribution,
+   114→    type,
+   115→    maxParticipants,
+   116→    currentParticipants,
+   117→    winnerCount,
+   118→    status,
+   119→    startTime,
+   120→    endTime,
+   121→    registrationCloseTime,
+   122→    createdAt: new Date(Date.now() - 3600 * 1000 * 24).toISOString(),
+   123→  };
+   124→}
+   125→
+   126→const ff = GAME_CATEGORIES[0]; // Free Fire MAX
+   127→const bgmi = GAME_CATEGORIES[1]; // BGMI
+   128→// NOTE: Ludo King has been removed from the platform. Only Free Fire MAX and BGMI are available.
+   129→
+   130→export const TOURNAMENTS: Tournament[] = [
+   131→  // LIVE
+   132→  makeTournament("t1", ff, "Free Fire MAX — Pro League Season 4", 99, 100, 100, "live", -0.5, "single_elimination"),
+   133→  makeTournament("t2", bgmi, "BGMI Solo Showdown", 49, 50, 50, "live", -1, "single_elimination"),
+   134→  makeTournament("t3", ff, "Free Fire MAX Friday Frenzy", 25, 50, 48, "live", -0.25, "single_elimination"),
+   135→  makeTournament("t4", bgmi, "BGMI Squad Championship", 199, 32, 32, "live", -0.75, "single_elimination"),
+   136→  makeTournament("t25", ff, "Free Fire MAX Double Elim Cup", 149, 16, 16, "live", -1.5, "single_elimination"),
+   137→  // OPEN — starting soon
+   138→  makeTournament("t5", ff, "Weekend Warrior — Free Fire MAX Squad", 149, 100, 78, "registration_open", 2, "single_elimination"),
+   139→  makeTournament("t6", bgmi, "BGMI Duo Domination", 79, 50, 32, "registration_open", 3.5, "single_elimination"),
+   140→  makeTournament("t7", ff, "Free Fire MAX Clash Cup", 39, 50, 12, "registration_open", 5, "single_elimination"),
+   141→  makeTournament("t8", bgmi, "BGMI Tactical Ops", 99, 32, 8, "registration_open", 6, "single_elimination"),
+   142→  makeTournament("t9", ff, "Free Fire MAX Battle Arena", 249, 16, 4, "registration_open", 8, "single_elimination"),
+   143→  makeTournament("t14", ff, "Free Fire MAX — Qualifier", 49, 100, 41, "registration_open", 24, "single_elimination"),
+   144→  makeTournament("t15", bgmi, "BGMI Squad Championship", 199, 50, 23, "registration_open", 26, "single_elimination"),
+   145→  makeTournament("t16", ff, "Free Fire MAX Pro Series", 99, 50, 9, "registration_open", 30, "single_elimination"),
+   146→  makeTournament("t18", ff, "Free Fire MAX Late Night Lobby", 29, 50, 14, "registration_open", 0.5, "single_elimination"),
+   147→  // CLOSED
+   148→  makeTournament("t19", bgmi, "BGMI Semi Final", 99, 100, 100, "registration_closed", 1, "single_elimination"),
+   149→  // COMPLETED
+   150→  makeTournament("t20", ff, "Free Fire MAX — Season 3 Final", 99, 100, 100, "completed", -48, "single_elimination"),
+   151→  makeTournament("t21", ff, "Free Fire MAX World Cup Qualifier", 49, 50, 50, "completed", -72, "single_elimination"),
+   152→  makeTournament("t22", bgmi, "BGMI Diwali Dhamaka", 199, 50, 50, "completed", -120, "single_elimination"),
+   153→  makeTournament("t23", bgmi, "BGMI Predator Cup", 249, 32, 32, "completed", -96, "single_elimination"),
+   154→];
+   155→
+   156→// ============================================================
+   157→// USER (current logged-in user)
+   158→// ============================================================
+   159→export const CURRENT_USER: User = {
+   160→  id: "u1",
+   161→  name: "Arjun Sharma",
+   162→  email: "arjun.sharma@gmail.com",
+   163→  phone: "9876543210",
+   164→  avatar: undefined,
+   165→  referralCode: "ARJUN50",
+   166→  referredBy: undefined,
+   167→  role: "user",
+   168→  isBanned: false,
+   169→  kycStatus: "approved",
+   170→  kycDetails: {
+   171→    status: "approved",
+   172→    panNumber: "ABCDE1234F",
+   173→    aadhaarNumber: "123456789012",
+   174→    fullName: "Arjun Sharma",
+   175→    dateOfBirth: "1995-08-15",
+   176→    bankAccountNumber: "12345678901",
+   177→    ifscCode: "HDFC0001234",
+   178→    bankName: "HDFC Bank",
+   179→    upiId: "arjun@okhdfcbank",
+   180→    submittedAt: new Date(Date.now() - 89 * 24 * 3600 * 1000).toISOString(),
+   181→    approvedAt: new Date(Date.now() - 88 * 24 * 3600 * 1000).toISOString(),
+   182→  },
+   183→  tournamentsPlayed: 47,
+   184→  tournamentsWon: 9,
+   185→  totalEarnings: 18450,
+   186→  createdAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
+   187→};
+   188→
+   189→export const CURRENT_WALLET: Wallet = {
+   190→  userId: "u1",
+   191→  mainBalance: 1250,
+   192→  bonusBalance: 50,
+   193→  winningBalance: 4280,
+   194→  isFrozen: false,
+   195→  totalDeposited: 8000,
+   196→  totalWithdrawn: 3000,
+   197→  totalWon: 18450,
+   198→};
+   199→
+   200→// ============================================================
+   201→// TRANSACTIONS
+   202→// ============================================================
+   203→export const TRANSACTIONS: Transaction[] = [
+   204→  {
+   205→    id: "tx1",
+   206→    userId: "u1",
+   207→    walletId: "w1",
+   208→    type: "prize",
+   209→    walletType: "winning",
+   210→    amount: 1500,
+   211→    balanceBefore: 2780,
+   212→    balanceAfter: 4280,
+   213→    status: "success",
+   214→    reference: "TXN_PRIZE_T20",
+   215→    tournamentId: "t20",
+   216→    tournamentName: "Free Fire MAX — Season 3 Final",
+   217→    note: "Won Rank #1 in Free Fire MAX — Season 3 Final",
+   218→    createdAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+   219→  },
+   220→  {
+   221→    id: "tx2",
+   222→    userId: "u1",
+   223→    walletId: "w1",
+   224→    type: "entry_fee",
+   225→    walletType: "main",
+   226→    amount: -99,
+   227→    balanceBefore: 1349,
+   228→    balanceAfter: 1250,
+   229→    status: "success",
+   230→    reference: "TXN_ENTRY_T20",
+   231→    tournamentId: "t20",
+   232→    tournamentName: "Free Fire MAX — Season 3 Final",
+   233→    note: "Entry fee for Free Fire MAX — Season 3 Final",
+   234→    createdAt: new Date(Date.now() - 50 * 3600 * 1000).toISOString(),
+   235→  },
+   236→  {
+   237→    id: "tx3",
+   238→    userId: "u1",
+   239→    walletId: "w1",
+   240→    type: "deposit",
+   241→    walletType: "main",
+   242→    amount: 1000,
+   243→    balanceBefore: 349,
+   244→    balanceAfter: 1349,
+   245→    status: "success",
+   246→    reference: "TXN_DEP_001",
+   247→    note: "SpacePay UPI deposit · UTR: 7823419",
+   248→    createdAt: new Date(Date.now() - 52 * 3600 * 1000).toISOString(),
+   249→  },
+   250→  {
+   251→    id: "tx4",
+   252→    userId: "u1",
+   253→    walletId: "w1",
+   254→    type: "withdrawal",
+   255→    walletType: "winning",
+   256→    amount: -3000,
+   257→    balanceBefore: 5780,
+   258→    balanceAfter: 2780,
+   259→    status: "success",
+   260→    reference: "TXN_WD_001",
+   261→    note: "Withdrawal to arjun@okhdfcbank · UPI",
+   262→    createdAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString(),
+   263→  },
+   264→  {
+   265→    id: "tx5",
+   266→    userId: "u1",
+   267→    walletId: "w1",
+   268→    type: "prize",
+   269→    walletType: "winning",
+   270→    amount: 800,
+   271→    balanceBefore: 4980,
+   272→    balanceAfter: 5780,
+   273→    status: "success",
+   274→    reference: "TXN_PRIZE_T23",
+   275→    tournamentId: "t23",
+   276→    tournamentName: "BGMI Predator Cup",
+   277→    note: "Won Rank #3 in BGMI Predator Cup",
+   278→    createdAt: new Date(Date.now() - 96 * 3600 * 1000).toISOString(),
+   279→  },
+   280→  {
+   281→    id: "tx6",
+   282→    userId: "u1",
+   283→    walletId: "w1",
+   284→    type: "bonus",
+   285→    walletType: "bonus",
+   286→    amount: 50,
+   287→    balanceBefore: 0,
+   288→    balanceAfter: 50,
+   289→    status: "success",
+   290→    reference: "TXN_BONUS_001",
+   291→    note: "Welcome bonus credited",
+   292→    createdAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
+   293→  },
+   294→  {
+   295→    id: "tx7",
+   296→    userId: "u1",
+   297→    walletId: "w1",
+   298→    type: "referral",
+   299→    walletType: "bonus",
+   300→    amount: 50,
+   301→    balanceBefore: 50,
+   302→    balanceAfter: 100,
+   303→    status: "success",
+   304→    reference: "TXN_REF_001",
+   305→    note: "Referral bonus · Friend made first deposit",
+   306→    createdAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString(),
+   307→  },
+   308→  {
+   309→    id: "tx8",
+   310→    userId: "u1",
+   311→    walletId: "w1",
+   312→    type: "entry_fee",
+   313→    walletType: "bonus",
+   314→    amount: -50,
+   315→    balanceBefore: 100,
+   316→    balanceAfter: 50,
+   317→    status: "success",
+   318→    reference: "TXN_ENTRY_T18",
+   319→    tournamentId: "t18",
+   320→    tournamentName: "Free Fire MAX Late Night Lobby",
+   321→    note: "Entry fee for Free Fire MAX Late Night Lobby (paid from bonus wallet)",
+   322→    createdAt: new Date(Date.now() - 5 * 3600 * 1000).toISOString(),
+   323→  },
+   324→];
+   325→
+   326→// ============================================================
+   327→// BANNERS
+   328→// ============================================================
+   329→export const INITIAL_BANNERS: Banner[] = [
+   330→  {
+   331→    id: "b1",
+   332→    type: "promo",
+   333→    title: "Diwali Dhamaka — Win ₹5,00,000 Prize Pool",
+   334→    subtitle: "Special weekend tournaments across all games. Join now before slots fill!",
+   335→    ctaText: "Browse Tournaments",
+   336→    ctaAction: "navigate:tournaments",
+   337→    targetScreen: "all",
+   338→    targetRole: "all",
+   339→    isDismissible: true,
+   340→    isActive: true,
+   341→    priority: 9,
+   342→    expiresAt: new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString(),
+   343→    createdAt: new Date(Date.now() - 6 * 3600 * 1000).toISOString(),
+   344→    impressionCount: 12450,
+   345→    clickCount: 1820,
+   346→  },
+   347→  {
+   348→    id: "b2",
+   349→    type: "info",
+   350→    title: "Free Fire MAX Pro League Season 4 is LIVE",
+   351→    subtitle: "100 players · ₹9,000 prize pool · Watch the action unfold",
+   352→    ctaText: "View Tournament",
+   353→    ctaAction: "navigate:tournament:t1",
+   354→    targetScreen: "home",
+   355→    targetRole: "all",
+   356→    isDismissible: true,
+   357→    isActive: true,
+   358→    priority: 8,
+   359→    createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+   360→    impressionCount: 3210,
+   361→    clickCount: 412,
+   362→  },
+   363→  {
+   364→    id: "b3",
+   365→    type: "warning",
+   366→    title: "Scheduled Maintenance Tonight",
+   367→    subtitle: "Service may be interrupted on Sun 2AM-4AM IST for system upgrades.",
+   368→    targetScreen: "all",
+   369→    targetRole: "all",
+   370→    isDismissible: true,
+   371→    isActive: true,
+   372→    priority: 5,
+   373→    createdAt: new Date(Date.now() - 12 * 3600 * 1000).toISOString(),
+   374→    impressionCount: 8920,
+   375→    clickCount: 89,
+   376→  },
+   377→];
+   378→
+   379→// ============================================================
+   380→// LEADERBOARD
+   381→// ============================================================
+   382→export const GLOBAL_LEADERBOARD: LeaderboardEntry[] = [
+   383→  { userId: "lu1", name: "Phoenix_AK", score: 9840, rank: 1, wins: 47, losses: 12, totalPrizesWon: 184500 },
+   384→  { userId: "lu2", name: "GhostSniper", score: 9520, rank: 2, wins: 41, losses: 15, totalPrizesWon: 162000 },
+   385→  { userId: "lu3", name: "VenomX", score: 9180, rank: 3, wins: 39, losses: 18, totalPrizesWon: 148500 },
+   386→  { userId: "lu4", name: "ShadowQueen", score: 8740, rank: 4, wins: 35, losses: 21, totalPrizesWon: 132000 },
+   387→  { userId: "lu5", name: "DragonSlayer", score: 8520, rank: 5, wins: 33, losses: 22, totalPrizesWon: 124500 },
+   388→  { userId: "lu6", name: "NoobMaster69", score: 8210, rank: 6, wins: 31, losses: 24, totalPrizesWon: 118000 },
+   389→  { userId: "lu7", name: "AcePilot", score: 7980, rank: 7, wins: 30, losses: 25, totalPrizesWon: 109500 },
+   390→  { userId: "lu8", name: "IronWolf", score: 7720, rank: 8, wins: 28, losses: 27, totalPrizesWon: 102000 },
+   391→  { userId: "lu9", name: "CrimsonArrow", score: 7510, rank: 9, wins: 27, losses: 28, totalPrizesWon: 94500 },
+   392→  { userId: "lu10", name: "NightOwl", score: 7290, rank: 10, wins: 26, losses: 29, totalPrizesWon: 87000 },
+   393→  { userId: "lu11", name: "ThunderBolt", score: 7020, rank: 11, wins: 25, losses: 30, totalPrizesWon: 79500 },
+   394→  { userId: "lu12", name: "FrostBlade", score: 6810, rank: 12, wins: 24, losses: 31, totalPrizesWon: 72000 },
+   395→  { userId: "lu13", name: "MysticRider", score: 6540, rank: 13, wins: 23, losses: 32, totalPrizesWon: 64500 },
+   396→  { userId: "lu14", name: "SilverFox", score: 6320, rank: 14, wins: 22, losses: 33, totalPrizesWon: 57000 },
+   397→  { userId: "u1", name: "Arjun Sharma", score: 6120, rank: 15, wins: 9, losses: 38, totalPrizesWon: 18450, isCurrentUser: true },
+   398→  { userId: "lu15", name: "BlazeRunner", score: 5910, rank: 16, wins: 21, losses: 34, totalPrizesWon: 49500 },
+   399→  { userId: "lu16", name: "StormBringer", score: 5680, rank: 17, wins: 20, losses: 35, totalPrizesWon: 42000 },
+   400→  { userId: "lu17", name: "EmeraldTiger", score: 5410, rank: 18, wins: 19, losses: 36, totalPrizesWon: 34500 },
+   401→  { userId: "lu18", name: "RapidFire", score: 5180, rank: 19, wins: 18, losses: 37, totalPrizesWon: 27000 },
+   402→  { userId: "lu19", name: "MidnightStar", score: 4920, rank: 20, wins: 17, losses: 38, totalPrizesWon: 19500 },
+   403→];
+   404→
+   405→// ============================================================
+   406→// NOTIFICATIONS
+   407→// ============================================================
+   408→export const NOTIFICATIONS: NotificationItem[] = [
+   409→  {
+   410→    id: "n1",
+   411→    userId: "u1",
+   412→    type: "tournament",
+   413→    title: "Tournament Starting Soon",
+   414→    body: "Free Fire MAX Late Night Lobby starts in 30 minutes. Get ready!",
+   415→    isRead: false,
+   416→    createdAt: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+   417→  },
+   418→  {
+   419→    id: "n2",
+   420→    userId: "u1",
+   421→    type: "wallet",
+   422→    title: "Prize Credited",
+   423→    body: "₹1,500 credited to your Winning Wallet for Rank #1 in Free Fire MAX — Season 3 Final.",
+   424→    isRead: false,
+   425→    createdAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+   426→  },
+   427→  {
+   428→    id: "n3",
+   429→    userId: "u1",
+   430→    type: "withdrawal",
+   431→    title: "Withdrawal Processed",
+   432→    body: "₹3,000 successfully withdrawn to arjun@okhdfcbank via UPI.",
+   433→    isRead: true,
+   434→    createdAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString(),
+   435→  },
+   436→  {
+   437→    id: "n4",
+   438→    userId: "u1",
+   439→    type: "system",
+   440→    title: "Welcome Bonus Credited",
+   441→    body: "₹50 bonus added to your Bonus Wallet. Use it to join your first tournament!",
+   442→    isRead: true,
+   443→    createdAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
+   444→  },
+   445→];
+   446→
+   447→// ============================================================
+   448→// ADMIN — Dashboard metrics + users + withdrawals
+   449→// ============================================================
+   450→export const ADMIN_METRICS = {
+   451→  totalUsers: 48250,
+   452→  usersToday: 312,
+   453→  totalRevenue: 1284500,
+   454→  revenueToday: 18420,
+   455→  activeTournaments: 14,
+   456→  completedTournaments: 5842,
+   457→  pendingWithdrawals: 23,
+   458→  pendingWithdrawalsAmount: 84500,
+   459→  activeBanners: 3,
+   460→  newUsersThisWeek: 1840,
+   461→};
+   462→
+   463→export const ADMIN_USERS_LIST = [
+   464→  { id: "u1", name: "Arjun Sharma", email: "arjun.sharma@gmail.com", phone: "9876543210", kycStatus: "approved" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(), mainBalance: 1250, bonusBalance: 50, winningBalance: 4280, tournaments: 47,
+   465→    kycDetails: { status: "approved" as const, panNumber: "ABCDE1234F", aadhaarNumber: "123456789012", fullName: "Arjun Sharma", dateOfBirth: "1995-08-15", bankAccountNumber: "12345678901", ifscCode: "HDFC0001234", bankName: "HDFC Bank", upiId: "arjun@okhdfcbank", submittedAt: new Date(Date.now() - 89 * 24 * 3600 * 1000).toISOString(), approvedAt: new Date(Date.now() - 88 * 24 * 3600 * 1000).toISOString() } },
+   466→  { id: "u2", name: "Priya Patel", email: "priya.patel@yahoo.com", phone: "9876512345", kycStatus: "approved" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString(), mainBalance: 450, bonusBalance: 0, winningBalance: 9800, tournaments: 102,
+   467→    kycDetails: { status: "approved" as const, panNumber: "FGHIJ5678K", aadhaarNumber: "234567890123", fullName: "Priya Patel", dateOfBirth: "1997-03-22", bankAccountNumber: "98765432101", ifscCode: "AXIS0001234", bankName: "Axis Bank", upiId: "priya@okaxis", submittedAt: new Date(Date.now() - 59 * 24 * 3600 * 1000).toISOString(), approvedAt: new Date(Date.now() - 58 * 24 * 3600 * 1000).toISOString() } },
+   468→  { id: "u3", name: "Rahul Verma", email: "rahul.verma@outlook.com", phone: "9876509876", kycStatus: "pending" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 5 * 24 * 3600 * 1000).toISOString(), mainBalance: 100, bonusBalance: 0, winningBalance: 0, tournaments: 2,
+   469→    kycDetails: { status: "pending" as const, panNumber: "PQRSX9999Y", aadhaarNumber: "901234567890", fullName: "Rahul Verma", dateOfBirth: "2000-11-10", bankAccountNumber: "55556666778", ifscCode: "SBIN0005678", bankName: "State Bank of India", upiId: "rahul@oksbi", submittedAt: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString() } },
+   470→  { id: "u4", name: "Sneha Reddy", email: "sneha.reddy@gmail.com", phone: "9876598765", kycStatus: "approved" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString(), mainBalance: 2400, bonusBalance: 25, winningBalance: 15600, tournaments: 78,
+   471→    kycDetails: { status: "approved" as const, panNumber: "LMNOP3456Q", aadhaarNumber: "345678901234", fullName: "Sneha Reddy", dateOfBirth: "1993-07-19", bankAccountNumber: "11112222333", ifscCode: "HDFC0005678", bankName: "HDFC Bank", upiId: "sneha@okhdfcbank", submittedAt: new Date(Date.now() - 29 * 24 * 3600 * 1000).toISOString(), approvedAt: new Date(Date.now() - 28 * 24 * 3600 * 1000).toISOString() } },
+   472→  { id: "u5", name: "Vikram Singh", email: "vikram.singh@gmail.com", phone: "9876543211", kycStatus: "rejected" as const, isBanned: true, isFrozen: true, joinedAt: new Date(Date.now() - 120 * 24 * 3600 * 1000).toISOString(), mainBalance: 0, bonusBalance: 0, winningBalance: 0, tournaments: 0,
+   473→    kycDetails: { status: "rejected" as const, panNumber: "VKMRS1234Z", aadhaarNumber: "XXXX-XXXX-0000", fullName: "Vikram Singh", dateOfBirth: "1990-01-01", bankAccountNumber: "00000000000", ifscCode: "FAKE0000000", bankName: "Fake Bank", upiId: "vikram@fake", submittedAt: new Date(Date.now() - 100 * 24 * 3600 * 1000).toISOString(), rejectionReason: "Document mismatch — PAN name doesn't match bank account holder. Suspected fake documents." } },
+   474→  { id: "u6", name: "Ananya Gupta", email: "ananya.gupta@gmail.com", phone: "9876543299", kycStatus: "approved" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 15 * 24 * 3600 * 1000).toISOString(), mainBalance: 800, bonusBalance: 0, winningBalance: 2400, tournaments: 18,
+   475→    kycDetails: { status: "approved" as const, panNumber: "ANAG1234G", aadhaarNumber: "456789012345", fullName: "Ananya Gupta", dateOfBirth: "1998-04-25", bankAccountNumber: "99998888777", ifscCode: "ICIC0001234", bankName: "ICICI Bank", upiId: "ananya@okicici", submittedAt: new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString(), approvedAt: new Date(Date.now() - 13 * 24 * 3600 * 1000).toISOString() } },
+   476→  { id: "u7", name: "Karan Malhotra", email: "karan.malhotra@gmail.com", phone: "9876511111", kycStatus: "pending" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString(), mainBalance: 50, bonusBalance: 0, winningBalance: 0, tournaments: 1,
+   477→    kycDetails: { status: "pending" as const, panNumber: "KRMH5678M", aadhaarNumber: "678901234567", fullName: "Karan Malhotra", dateOfBirth: "1999-12-05", bankAccountNumber: "44445555666", ifscCode: "KOTK0001234", bankName: "Kotak Mahindra Bank", upiId: "karan@okkotak", submittedAt: new Date(Date.now() - 1 * 24 * 3600 * 1000).toISOString() } },
+   478→  { id: "u8", name: "Meera Iyer", email: "meera.iyer@gmail.com", phone: "9876522222", kycStatus: "approved" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 45 * 24 * 3600 * 1000).toISOString(), mainBalance: 1500, bonusBalance: 75, winningBalance: 6800, tournaments: 54,
+   479→    kycDetails: { status: "approved" as const, panNumber: "MEER9012I", aadhaarNumber: "567890123456", fullName: "Meera Iyer", dateOfBirth: "1994-09-30", bankAccountNumber: "77776666555", ifscCode: "ICIC0005678", bankName: "ICICI Bank", upiId: "meera@okicici", submittedAt: new Date(Date.now() - 44 * 24 * 3600 * 1000).toISOString(), approvedAt: new Date(Date.now() - 43 * 24 * 3600 * 1000).toISOString() } },
+   480→];
+   481→
+   482→export const ADMIN_WITHDRAWALS: WithdrawRequest[] = [
+   483→  { id: "wd1", userId: "u2", amount: 5000, walletType: "winning", upiId: "priya@okaxis", accountName: "Priya Patel", status: "pending", requestedAt: new Date(Date.now() - 30 * 60 * 1000).toISOString() },
+   484→  { id: "wd2", userId: "u4", amount: 12000, walletType: "winning", upiId: "sneha@okhdfcbank", accountName: "Sneha Reddy", status: "pending", requestedAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString() },
+   485→  { id: "wd3", userId: "u8", amount: 3500, walletType: "winning", upiId: "meera@okicici", accountName: "Meera Iyer", status: "pending", requestedAt: new Date(Date.now() - 4 * 3600 * 1000).toISOString() },
+   486→  { id: "wd4", userId: "u6", amount: 1500, walletType: "winning", upiId: "ananya@okaxis", accountName: "Ananya Gupta", status: "pending", requestedAt: new Date(Date.now() - 6 * 3600 * 1000).toISOString() },
+   487→  { id: "wd5", userId: "u1", amount: 3000, walletType: "winning", upiId: "arjun@okhdfcbank", accountName: "Arjun Sharma", status: "completed", requestedAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString() },
+   488→];
+   489→
+   490→// 30-day revenue chart data
+   491→export const REVENUE_CHART_DATA = Array.from({ length: 30 }, (_, i) => {
+   492→  const day = i + 1;
+   493→  const base = 35000 + Math.sin(i / 3) * 8000 + i * 600;
+   494→  return {
+   495→    day: `D${day}`,
+   496→    revenue: Math.round(base + Math.random() * 5000),
+   497→    deposits: Math.round(base * 1.4 + Math.random() * 7000),
+   498→  };
+   499→});
+   500→
+   501→// Activity feed
+   502→export const ADMIN_ACTIVITY_FEED = [
+   503→  { id: "a1", type: "user", text: "New user Karan Malhotra registered", time: new Date(Date.now() - 5 * 60 * 1000).toISOString() },
+   504→  { id: "a2", type: "tournament", text: "Free Fire MAX Pro League Season 4 went LIVE", time: new Date(Date.now() - 30 * 60 * 1000).toISOString() },
+   505→  { id: "a3", type: "withdrawal", text: "Withdrawal of ₹3,000 processed for Arjun Sharma", time: new Date(Date.now() - 2 * 3600 * 1000).toISOString() },
+   506→  { id: "a4", type: "user", text: "Sneha Reddy completed KYC verification", time: new Date(Date.now() - 3 * 3600 * 1000).toISOString() },
+   507→  { id: "a5", type: "tournament", text: "Free Fire World Cup Qualifier completed", time: new Date(Date.now() - 72 * 3600 * 1000).toISOString() },
+   508→];
+   509→
+   510→// Quick alert presets for admin banner composer
+   511→export const QUICK_ALERT_PRESETS = [
+   512→  { id: "qa1", label: "Server Maintenance", type: "warning" as const, title: "Scheduled Maintenance", subtitle: "Service may be intermittent tonight 2AM-4AM IST.", priority: 7 },
+   513→  { id: "qa2", label: "New Tournament Live", type: "info" as const, title: "New Tournament Just Went Live", subtitle: "Slots filling fast — join now!", priority: 8 },
+   514→  { id: "qa3", label: "Big Prize Pool", type: "promo" as const, title: "Mega Prize Pool Tournament", subtitle: "₹1,00,000 up for grabs this weekend.", priority: 9 },
+   515→  { id: "qa4", label: "Withdrawal Delay", type: "warning" as const, title: "Withdrawal Processing Delay", subtitle: "Banking partner issue — withdrawals may take 6-12 hours.", priority: 6 },
+   516→  { id: "qa5", label: "Fraud Alert", type: "critical" as const, title: "Anti-Cheat Action Taken", subtitle: "Multiple accounts banned for fair-play violations.", priority: 10 },
+   517→  { id: "qa6", label: "Bonus Cashback", type: "success" as const, title: "Weekend Cashback Active", subtitle: "Get 10% bonus on every deposit this weekend.", priority: 7 },
+   518→  { id: "qa7", label: "System Outage Resolved", type: "success" as const, title: "All Systems Operational", subtitle: "Earlier issues have been resolved. Happy gaming!", priority: 5 },
+   519→  { id: "qa8", label: "Tournament Cancelled", type: "critical" as const, title: "Tournament Cancelled", subtitle: "Refunds have been processed to all participants.", priority: 10 },
+   520→];
+   521→
+   522→// ============================================================
+   523→// SUPER ADMIN — Fraud Alerts
+   524→// ============================================================
+   525→export const FRAUD_ALERTS = [
+   526→  {
+   527→    id: "f1",
+   528→    userId: "u5",
+   529→    userName: "Vikram Singh",
+   530→    type: "multiple_accounts" as const,
+   531→    description: "User created 4 accounts from same device IP (103.21.45.12) within 24 hours. Suspected multi-accounting to abuse referral bonus.",
+   532→    severity: "high" as const,
+   533→    amount: 200,
+   534→    detectedAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString(),
+   535→    status: "open" as const,
+   536→  },
+   537→  {
+   538→    id: "f2",
+   539→    userId: "u3",
+   540→    userName: "Rahul Verma",
+   541→    type: "unusual_deposit" as const,
+   542→    description: "User deposited ₹50,000 within 1 hour via 5 separate UPI transactions — exceeds typical user pattern by 12x.",
+   543→    severity: "medium" as const,
+   544→    amount: 50000,
+   545→    detectedAt: new Date(Date.now() - 5 * 3600 * 1000).toISOString(),
+   546→    status: "investigating" as const,
+   547→  },
+   548→  {
+   549→    id: "f3",
+   550→    userId: "u7",
+   551→    userName: "Karan Malhotra",
+   552→    type: "withdrawal_pattern" as const,
+   553→    description: "User attempted 5 withdrawals to 5 different UPI IDs within 24 hours — possible money mule activity.",
+   554→    severity: "critical" as const,
+   555→    amount: 25000,
+   556→    detectedAt: new Date(Date.now() - 8 * 3600 * 1000).toISOString(),
+   557→    status: "open" as const,
+   558→  },
+   559→  {
+   560→    id: "f4",
+   561→    userId: "lu5",
+   562→    userName: "DragonSlayer",
+   563→    type: "match_fixing" as const,
+   564→    description: "Tournament t23 — player intentionally lost Round 4 match after large bets placed on opponent via third-party platform.",
+   565→    severity: "high" as const,
+   566→    detectedAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
+   567→    status: "investigating" as const,
+   568→  },
+   569→  {
+   570→    id: "f5",
+   571→    userId: "lu18",
+   572→    userName: "RapidFire",
+   573→    type: "bot_activity" as const,
+   574→    description: "Player registered for 47 tournaments in 12 minutes — inhuman registration speed suggests automated script.",
+   575→    severity: "medium" as const,
+   576→    detectedAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+   577→    status: "resolved" as const,
+   578→  },
+   579→  {
+   580→    id: "f6",
+   581→    userId: "lu11",
+   582→    userName: "ThunderBolt",
+   583→    type: "multiple_accounts" as const,
+   584→    description: "Account shares same KYC document with 2 other users (SilverFox, FrostBlade). Possible account farming.",
+   585→    severity: "critical" as const,
+   586→    detectedAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString(),
+   587→    status: "open" as const,
+   588→  },
+   589→];
+   590→
+   591→// ============================================================
+   592→// SUPER ADMIN — Audit Logs
+   593→// ============================================================
+   594→export const AUDIT_LOGS = [
+   595→  {
+   596→    id: "al1",
+   597→    adminId: "a1",
+   598→    adminName: "TournamentHub Admin",
+   599→    action: "CREATE_TOURNAMENT",
+   600→    entity: "Tournament",
+   601→    entityId: "t5",
+   602→    summary: "Created tournament 'Weekend Warrior — Free Fire MAX Squad' with ₹149 entry fee, 100 max participants",
+   603→    ip: "13.232.45.12",
+   604→    createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+   605→  },
+   606→  {
+   607→    id: "al2",
+   608→    adminId: "a1",
+   609→    adminName: "TournamentHub Admin",
+   610→    action: "BAN_USER",
+   611→    entity: "User",
+   612→    entityId: "u5",
+   613→    summary: "Banned user 'Vikram Singh' — reason: Multiple fake accounts detected",
+   614→    ip: "13.232.45.12",
+   615→    createdAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString(),
+   616→  },
+   617→  {
+   618→    id: "al3",
+   619→    adminId: "a1",
+   620→    adminName: "TournamentHub Admin",
+   621→    action: "APPROVE_WITHDRAWAL",
+   622→    entity: "WithdrawRequest",
+   623→    entityId: "wd5",
+   624→    summary: "Approved withdrawal of ₹3,000 for Arjun Sharma (arjun@okhdfcbank)",
+   625→    ip: "13.232.45.12",
+   626→    createdAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString(),
+   627→  },
+   628→  {
+   629→    id: "al4",
+   630→    adminId: "a1",
+   631→    adminName: "TournamentHub Admin",
+   632→    action: "CREATE_BANNER",
+   633→    entity: "Banner",
+   634→    entityId: "b1",
+   635→    summary: "Created promo banner 'Diwali Dhamaka — Win ₹5,00,000 Prize Pool' targeting all screens",
+   636→    ip: "13.232.45.12",
+   637→    createdAt: new Date(Date.now() - 6 * 3600 * 1000).toISOString(),
+   638→  },
+   639→  {
+   640→    id: "al5",
+   641→    adminId: "a1",
+   642→    adminName: "TournamentHub Admin",
+   643→    action: "WALLET_CREDIT",
+   644→    entity: "Wallet",
+   645→    entityId: "u4",
+   646→    summary: "Credited ₹500 bonus to Sneha Reddy (compensation for tournament delay)",
+   647→    ip: "13.232.45.12",
+   648→    createdAt: new Date(Date.now() - 12 * 3600 * 1000).toISOString(),
+   649→  },
+   650→  {
+   651→    id: "al6",
+   652→    adminId: "a1",
+   653→    adminName: "TournamentHub Admin",
+   654→    action: "CANCEL_TOURNAMENT",
+   655→    entity: "Tournament",
+   656→    entityId: "t17",
+   657→    summary: "Cancelled 'Ludo King Invitational' — reason: Insufficient registrations. Refunds processed to 2 participants.",
+   658→    ip: "13.232.45.12",
+   659→    createdAt: new Date(Date.now() - 26 * 3600 * 1000).toISOString(),
+   660→  },
+   661→  {
+   662→    id: "al7",
+   663→    adminId: "a1",
+   664→    adminName: "TournamentHub Admin",
+   665→    action: "UPDATE_SETTINGS",
+   666→    entity: "PlatformSettings",
+   667→    entityId: "global",
+   668→    summary: "Updated default commission rate from 12% to 10%",
+   669→    ip: "13.232.45.12",
+   670→    createdAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+   671→  },
+   672→];
+   673→
+   674→// ============================================================
+   675→// SUPER ADMIN — Platform Settings
+   676→// ============================================================
+   677→export const PLATFORM_SETTINGS = {
+   678→  defaultCommissionRate: 0.10,
+   679→  minDeposit: 10,
+   680→  maxDeposit: 100000,
+   681→  minWithdrawal: 100,
+   682→  maxWithdrawalDaily: 50000,
+   683→  referralBonusAmount: 50,
+   684→  autoApproveWithdrawalLimit: 5000,
+   685→  payoutMock: true,
+   686→};
+   687→
+   688→// ============================================================
+   689→// SUPER ADMIN — Admins List
+   690→// ============================================================
+   691→export const ADMINS_LIST = [
+   692→  {
+   693→    id: "a1",
+   694→    name: "TournamentHub Admin",
+   695→    email: "admin@tournamenthub.com",
+   696→    role: "superadmin" as const,
+   697→    isActive: true,
+   698→    permissions: ["*"],
+   699→    lastLoginAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+   700→    createdAt: new Date(Date.now() - 180 * 24 * 3600 * 1000).toISOString(),
+   701→  },
+   702→  {
+   703→    id: "a2",
+   704→    name: "Priya Operations",
+   705→    email: "priya.ops@tournamenthub.com",
+   706→    role: "admin" as const,
+   707→    isActive: true,
+   708→    permissions: ["users", "tournaments", "banners"],
+   709→    lastLoginAt: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
+   710→    createdAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
+   711→  },
+   712→  {
+   713→    id: "a3",
+   714→    name: "Rahul Support",
+   715→    email: "rahul.support@tournamenthub.com",
+   716→    role: "admin" as const,
+   717→    isActive: true,
+   718→    permissions: ["users", "withdrawals"],
+   719→    lastLoginAt: new Date(Date.now() - 12 * 3600 * 1000).toISOString(),
+   720→    createdAt: new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString(),
+   721→  },
+   722→  {
+   723→    id: "a4",
+   724→    name: "Sneha Finance",
+   725→    email: "sneha.finance@tournamenthub.com",
+   726→    role: "admin" as const,
+   727→    isActive: false,
+   728→    permissions: ["withdrawals", "transactions"],
+   729→    lastLoginAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString(),
+   730→    createdAt: new Date(Date.now() - 120 * 24 * 3600 * 1000).toISOString(),
+   731→  },
+   732→];
+   733→
+   734→// Revenue split by game (for super admin reports)
+   735→export const REVENUE_BY_GAME = GAME_CATEGORIES.map((g, i) => ({
+   736→  game: g.name,
+   737→  slug: g.slug,
+   738→  color: g.primaryColor,
+   739→  revenue: Math.round(200000 + Math.random() * 800000 + i * 50000),
+   740→  tournaments: g.totalTournaments,
+   741→  share: 0,
+   742→})).sort((a, b) => b.revenue - a.revenue);
+   743→const totalRev = REVENUE_BY_GAME.reduce((s, g) => s + g.revenue, 0);
+   744→REVENUE_BY_GAME.forEach((g) => (g.share = Math.round((g.revenue / totalRev) * 100)));
+   745→
+   746→// ============================================================
+   747→// ACHIEVEMENTS / BADGES
+   748→// ============================================================
+   749→
+   750→export const ACHIEVEMENTS: Achievement[] = [
+   751→  // Tournament — participation
+   752→  {
+   753→    id: "first_blood",
+   754→    title: "First Blood",
+   755→    description: "Join your first tournament",
+   756→    category: "tournament",
+   757→    rarity: "common",
+   758→    icon: "🎮",
+   759→    color: "#10B981",
+   760→    maxProgress: 1,
+   761→    currentProgress: 1,
+   762→    unlockedAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
+   763→    xpReward: 50,
+   764→  },
+   765→  {
+   766→    id: "veteran",
+   767→    title: "Veteran",
+   768→    description: "Play 25 tournaments",
+   769→    category: "tournament",
+   770→    rarity: "rare",
+   771→    icon: "⚔️",
+   772→    color: "#3B82F6",
+   773→    maxProgress: 25,
+   774→    currentProgress: 22,
+   775→    xpReward: 200,
+   776→  },
+   777→  {
+   778→    id: "grinder",
+   779→    title: "The Grinder",
+   780→    description: "Play 100 tournaments",
+   781→    category: "tournament",
+   782→    rarity: "epic",
+   783→    icon: "🔥",
+   784→    color: "#F97316",
+   785→    maxProgress: 100,
+   786→    currentProgress: 47,
+   787→    xpReward: 500,
+   788→  },
+   789→  {
+   790→    id: "tournament_machine",
+   791→    title: "Tournament Machine",
+   792→    description: "Play 500 tournaments",
+   793→    category: "tournament",
+   794→    rarity: "legendary",
+   795→    icon: "👑",
+   796→    color: "#F59E0B",
+   797→    maxProgress: 500,
+   798→    currentProgress: 47,
+   799→    xpReward: 2000,
+   800→  },
+   801→
+   802→  // Tournament — winning
+   803→  {
+   804→    id: "first_win",
+   805→    title: "Champion",
+   806→    description: "Win your first tournament",
+   807→    category: "tournament",
+   808→    rarity: "common",
+   809→    icon: "🏆",
+   810→    color: "#F59E0B",
+   811→    maxProgress: 1,
+   812→    currentProgress: 1,
+   813→    unlockedAt: new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString(),
+   814→    xpReward: 100,
+   815→  },
+   816→  {
+   817→    id: "hat_trick",
+   818→    title: "Hat Trick Hero",
+   819→    description: "Win 3 tournaments",
+   820→    category: "tournament",
+   821→    rarity: "rare",
+   822→    icon: "🎯",
+   823→    color: "#7C3AED",
+   824→    maxProgress: 3,
+   825→    currentProgress: 3,
+   826→    unlockedAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString(),
+   827→    xpReward: 300,
+   828→  },
+   829→  {
+   830→    id: "win_streak_5",
+   831→    title: "Unstoppable",
+   832→    description: "Win 5 tournaments in a row",
+   833→    category: "streak",
+   834→    rarity: "epic",
+   835→    icon: "⚡",
+   836→    color: "#EF4444",
+   837→    maxProgress: 5,
+   838→    currentProgress: 2,
+   839→    xpReward: 750,
+   840→  },
+   841→  {
+   842→    id: "dominator",
+   843→    title: "The Dominator",
+   844→    description: "Win 25 tournaments total",
+   845→    category: "tournament",
+   846→    rarity: "legendary",
+   847→    icon: "💎",
+   848→    color: "#9B59B6",
+   849→    maxProgress: 25,
+   850→    currentProgress: 9,
+   851→    xpReward: 1500,
+   852→  },
+   853→
+   854→  // Wallet
+   855→  {
+   856→    id: "first_deposit",
+   857→    title: "Loaded",
+   858→    description: "Make your first deposit",
+   859→    category: "wallet",
+   860→    rarity: "common",
+   861→    icon: "💰",
+   862→    color: "#10B981",
+   863→    maxProgress: 1,
+   864→    currentProgress: 1,
+   865→    unlockedAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
+   866→    xpReward: 50,
+   867→  },
+   868→  {
+   869→    id: "high_roller",
+   870→    title: "High Roller",
+   871→    description: "Deposit ₹10,000 cumulative",
+   872→    category: "wallet",
+   873→    rarity: "rare",
+   874→    icon: "💸",
+   875→    color: "#F59E0B",
+   876→    maxProgress: 10000,
+   877→    currentProgress: 8000,
+   878→    xpReward: 250,
+   879→  },
+   880→  {
+   881→    id: "whale",
+   882→    title: "Whale",
+   883→    description: "Deposit ₹1,00,000 cumulative",
+   884→    category: "wallet",
+   885→    rarity: "legendary",
+   886→    icon: "🐋",
+   887→    color: "#3B82F6",
+   888→    maxProgress: 100000,
+   889→    currentProgress: 8000,
+   890→    xpReward: 2000,
+   891→  },
+   892→  {
+   893→    id: "first_withdrawal",
+   894→    title: "Cashing Out",
+   895→    description: "Complete your first withdrawal",
+   896→    category: "wallet",
+   897→    rarity: "common",
+   898→    icon: "🏦",
+   899→    color: "#10B981",
+   900→    maxProgress: 1,
+   901→    currentProgress: 1,
+   902→    unlockedAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString(),
+   903→    xpReward: 75,
+   904→  },
+   905→  {
+   906→    id: "big_winner",
+   907→    title: "Big Winner",
+   908→    description: "Win ₹10,000 in prizes total",
+   909→    category: "wallet",
+   910→    rarity: "rare",
+   911→    icon: "🎊",
+   912→    color: "#F59E0B",
+   913→    maxProgress: 10000,
+   914→    currentProgress: 18450,
+   915→    unlockedAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+   916→    xpReward: 400,
+   917→  },
+   918→
+   919→  // Social / Referral
+   920→  {
+   921→    id: "first_referral",
+   922→    title: "Connector",
+   923→    description: "Refer your first friend",
+   924→    category: "social",
+   925→    rarity: "common",
+   926→    icon: "🤝",
+   927→    color: "#7C3AED",
+   928→    maxProgress: 1,
+   929→    currentProgress: 1,
+   930→    unlockedAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString(),
+   931→    xpReward: 100,
+   932→  },
+   933→  {
+   934→    id: "influencer",
+   935→    title: "Influencer",
+   936→    description: "Refer 10 friends",
+   937→    category: "social",
+   938→    rarity: "rare",
+   939→    icon: "🌟",
+   940→    color: "#F59E0B",
+   941→    maxProgress: 10,
+   942→    currentProgress: 3,
+   943→    xpReward: 500,
+   944→  },
+   945→  {
+   946→    id: "ambassador",
+   947→    title: "Brand Ambassador",
+   948→    description: "Refer 50 friends",
+   949→    category: "social",
+   950→    rarity: "legendary",
+   951→    icon: "👑",
+   952→    color: "#9B59B6",
+   953→    maxProgress: 50,
+   954→    currentProgress: 3,
+   955→    xpReward: 2500,
+   956→  },
+   957→
+   958→  // Streaks
+   959→  {
+   960→    id: "daily_7",
+   961→    title: "Week Warrior",
+   962→    description: "Log in 7 days in a row",
+   963→    category: "streak",
+   964→    rarity: "common",
+   965→    icon: "📅",
+   966→    color: "#10B981",
+   967→    maxProgress: 7,
+   968→    currentProgress: 5,
+   969→    xpReward: 100,
+   970→  },
+   971→  {
+   972→    id: "daily_30",
+   973→    title: "Month Master",
+   974→    description: "Log in 30 days in a row",
+   975→    category: "streak",
+   976→    rarity: "epic",
+   977→    icon: "🗓️",
+   978→    color: "#7C3AED",
+   979→    maxProgress: 30,
+   980→    currentProgress: 12,
+   981→    xpReward: 750,
+   982→  },
+   983→
+   984→  // Special (secret until unlocked)
+   985→  {
+   986→    id: "dark_horse",
+   987→    title: "???",
+   988→    description: "Hidden achievement — keep playing to discover",
+   989→    category: "special",
+   990→    rarity: "legendary",
+   991→    icon: "❓",
+   992→    color: "#64748B",
+   993→    maxProgress: 1,
+   994→    currentProgress: 0,
+   995→    xpReward: 1000,
+   996→    isSecret: true,
+   997→  },
+   998→  {
+   999→    id: "comeback_king",
+  1000→    title: "???",
+  1001→    description: "Hidden achievement — keep playing to discover",
+  1002→    category: "special",
+  1003→    rarity: "epic",
+  1004→    icon: "❓",
+  1005→    color: "#64748B",
+  1006→    maxProgress: 1,
+  1007→    currentProgress: 0,
+  1008→    xpReward: 600,
+  1009→    isSecret: true,
+  1010→  },
+  1011→];
+  1012→
+  1013→// User XP/Level — derived from unlocked achievements
+  1014→export function computeUserLevel(achievements: Achievement[]): {
+  1015→  level: number;
+  1016→  totalXp: number;
+  1017→  currentLevelXp: number;
+  1018→  nextLevelXp: number;
+  1019→  progressPercent: number;
+  1020→} {
+  1021→  const totalXp = achievements
+  1022→    .filter((a) => a.unlockedAt)
+  1023→    .reduce((sum, a) => sum + a.xpReward, 0);
+  1024→  // Level curve: each level requires 500 + level*100 XP
+  1025→  // Level 1: 500, Level 2: 600, Level 3: 700, ...
+  1026→  let level = 1;
+  1027→  let remaining = totalXp;
+  1028→  let neededForCurrent = 500;
+  1029→  while (remaining >= neededForCurrent) {
+  1030→    remaining -= neededForCurrent;
+  1031→    level++;
+  1032→    neededForCurrent = 500 + (level - 1) * 100;
+  1033→  }
+  1034→  const nextLevelXp = neededForCurrent;
+  1035→  const progressPercent = Math.round((remaining / nextLevelXp) * 100);
+  1036→  return {
+  1037→    level,
+  1038→    totalXp,
+  1039→    currentLevelXp: remaining,
+  1040→    nextLevelXp,
+  1041→    progressPercent,
+  1042→  };
+  1043→}
+  1044→
+  1045→// ============================================================
+  1046→// PROFILE CUSTOMIZATION
+  1047→// ============================================================
+  1048→export const DEFAULT_PROFILE_CUSTOMIZATION: ProfileCustomization = {
+  1049→  bio: "Competitive gamer from Mumbai. Free Fire MAX specialist. Always grinding for that #1 spot! 🔥",
+  1050→  country: "India",
+  1051→  favoriteGames: ["free-fire-max", "bgmi"],
+  1052→  avatarEmoji: "🎮",
+  1053→  avatarColor: "#7C3AED",
+  1054→  bannerColor: "#7C3AED",
+  1055→  socialLinks: {
+  1056→    youtube: "https://youtube.com/@arjun_gaming",
+  1057→    instagram: "https://instagram.com/arjun_gaming",
+  1058→    discord: "arjun_gaming#1234",
+  1059→  },
+  1060→  gamingId: "ARJUN_FF_MAX",
+  1061→  gamingPlatform: "mobile",
+  1062→  skillLevel: "pro",
+  1063→};
+  1064→
+  1065→export const AVATAR_EMOJIS = ["🎮", "🔥", "🎯", "🏆", "👑", "⚔️", "🛡️", "🎲", "👾", "🤖", "🐺", "🦅", "🐯", "🐉", "💎", "⚡"];
+  1066→export const AVATAR_COLORS = ["#7C3AED", "#FF6B35", "#FFD700", "#E74C3C", "#10B981", "#3B82F6", "#9B59B6", "#F97316"];
+  1067→export const BANNER_COLORS = ["#7C3AED", "#FF6B35", "#FFD700", "#E74C3C", "#10B981", "#3B82F6", "#9B59B6", "#1E90FF"];
+  1068→export const COUNTRIES = ["India", "Bangladesh", "Pakistan", "Nepal", "Sri Lanka", "Indonesia", "Philippines", "Other"];
+  1069→export const SKILL_LEVELS = [
+  1070→  { value: "beginner", label: "Beginner", icon: "🌱", color: "#10B981" },
+  1071→  { value: "intermediate", label: "Intermediate", icon: "⚡", color: "#3B82F6" },
+  1072→  { value: "pro", label: "Pro", icon: "🔥", color: "#F59E0B" },
+  1073→  { value: "legend", label: "Legend", icon: "👑", color: "#9B59B6" },
+  1074→] as const;
+  1075→
+  1076→// ============================================================
+  1077→// DAILY CHALLENGES / QUESTS
+  1078→// ============================================================
+  1079→export const DAILY_CHALLENGES: DailyChallenge[] = [
+  1080→  {
+  1081→    id: "dc-1",
+  1082→    title: "First Match of the Day",
+  1083→    description: "Join 1 match today",
+  1084→    type: "join_matches",
+  1085→    target: 1,
+  1086→    currentProgress: 0,
+  1087→    rewardXp: 50,
+  1088→    rewardBonus: 0.25,
+  1089→    status: "not_started",
+  1090→    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+  1091→    icon: "🎮",
+  1092→    color: "#7C3AED",
+  1093→  },
+  1094→  {
+  1095→    id: "dc-2",
+  1096→    title: "Match Marathon",
+  1097→    description: "Join 3 matches today",
+  1098→    type: "join_matches",
+  1099→    target: 3,
+  1100→    currentProgress: 0,
+  1101→    rewardXp: 150,
+  1102→    rewardBonus: 0.75,
+  1103→    status: "not_started",
+  1104→    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+  1105→    icon: "🏃",
+  1106→    color: "#F97316",
+  1107→  },
+  1108→  {
+  1109→    id: "dc-3",
+  1110→    title: "Sharpshooter",
+  1111→    description: "Get 10 kills across all matches today",
+  1112→    type: "kill",
+  1113→    target: 10,
+  1114→    currentProgress: 0,
+  1115→    rewardXp: 200,
+  1116→    rewardBonus: 0.25,
+  1117→    status: "not_started",
+  1118→    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+  1119→    icon: "🎯",
+  1120→    color: "#EF4444",
+  1121→  },
+  1122→  {
+  1123→    id: "dc-4",
+  1124→    title: "Champion's Path",
+  1125→    description: "Win 1 match today",
+  1126→    type: "win_matches",
+  1127→    target: 1,
+  1128→    currentProgress: 0,
+  1129→    rewardXp: 300,
+  1130→    rewardBonus: 0.25,
+  1131→    status: "not_started",
+  1132→    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+  1133→    icon: "🏆",
+  1134→    color: "#F59E0B",
+  1135→  },
+  1136→  {
+  1137→    id: "dc-5",
+  1138→    title: "High Roller",
+  1139→    description: "Deposit ₹15 or more today",
+  1140→    type: "deposit",
+  1141→    target: 15,
+  1142→    currentProgress: 0,
+  1143→    rewardXp: 100,
+  1144→    rewardBonus: 0.25,
+  1145→    status: "not_started",
+  1146→    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+  1147→    icon: "💰",
+  1148→    color: "#10B981",
+  1149→  },
+  1150→  {
+  1151→    id: "dc-6",
+  1152→    title: "Big Spender",
+  1153→    description: "Spend ₹6 on entry fees today",
+  1154→    type: "spend",
+  1155→    target: 6,
+  1156→    currentProgress: 0,
+  1157→    rewardXp: 100,
+  1158→    rewardBonus: 0.25,
+  1159→    status: "not_started",
+  1160→    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+  1161→    icon: "💸",
+  1162→    color: "#3B82F6",
+  1163→  },
+  1164→  {
+  1165→    id: "dc-7",
+  1166→    title: "Social Butterfly",
+  1167→    description: "Refer 1 friend today",
+  1168→    type: "refer",
+  1169→    target: 1,
+  1170→    currentProgress: 0,
+  1171→    rewardXp: 200,
+  1172→    rewardBonus: 0.25,
+  1173→    status: "not_started",
+  1174→    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+  1175→    icon: "🤝",
+  1176→    color: "#9B59B6",
+  1177→  },
+  1178→  {
+  1179→    id: "dc-8",
+  1180→    title: "Daily Devotion",
+  1181→    description: "Log in 3 days in a row",
+  1182→    type: "login_streak",
+  1183→    target: 3,
+  1184→    currentProgress: 2,
+  1185→    rewardXp: 150,
+  1186→    rewardBonus: 0.25,
+  1187→    status: "in_progress",
+  1188→    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+  1189→    icon: "📅",
+  1190→    color: "#1E90FF",
+  1191→  },
+  1192→];
+  1193→
