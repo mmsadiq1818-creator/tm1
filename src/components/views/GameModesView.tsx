@@ -255,12 +255,12 @@ export function GameModesView() {
             onClick={() => navigate("game-matches", { gameSlug: card.gameSlug, mode: group.mode })}
             className="group relative aspect-[3/4] overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
           >
-            {/* Full-card background image for Solo/Duo */}
+            {/* Full-card background image — object-contain so the ENTIRE image fits (no cropping) */}
             {group.meta.image && (
               <img
                 src={group.meta.image}
                 alt={group.mode}
-                className="absolute inset-0 h-full w-full object-cover"
+                className="absolute inset-0 h-full w-full object-contain"
               />
             )}
 
