@@ -125,7 +125,7 @@ export function MatchDetailView() {
           <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between">
             <div>
               <p className="text-lg font-bold text-white drop-shadow">{match.title}</p>
-              <p className="text-sm text-white/80">#{match.matchNumber} · {card.gameName}</p>
+              <p className="text-sm text-white/80">{match.title} · {card.gameName}</p>
             </div>
             {isOngoing ? (
               <div className="flex items-center gap-1 rounded-md bg-red-500/90 px-2.5 py-1 text-[11px] font-bold uppercase text-white">
@@ -156,7 +156,7 @@ export function MatchDetailView() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-lg font-bold text-text-1">{match.title}</p>
-              <p className="text-sm text-text-3">#{match.matchNumber} · {card.gameName} · {match.mode}</p>
+              <p className="text-sm text-text-3">{match.title} · {card.gameName} · {match.mode}</p>
             </div>
             {isOngoing ? (
               <span className="flex items-center gap-1 rounded-md bg-red-500/15 px-2.5 py-1 text-[11px] font-bold uppercase text-red-400">LIVE</span>

@@ -313,12 +313,9 @@ function MatchRow({
       <div className="flex items-center gap-2 px-3 py-2 border-b border-token">
         <span className="text-lg shrink-0">{card.icon}</span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold text-text-1">{match.map} - Match #{match.matchNumber}</p>
+          <p className="text-sm font-bold text-text-1">{match.map} - {match.title}</p>
           <p className="text-[11px] text-text-3">{dateStr} {timeStr}</p>
         </div>
-        <span className="rounded-md bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand shrink-0">
-          #{match.matchNumber}
-        </span>
       </div>
 
       {/* Details */}
@@ -455,8 +452,8 @@ function ResultsCard({
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
           <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between">
-            <span className="rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white backdrop-blur-sm">
-              #{match.matchNumber}
+            <span className="rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
+              {match.title}
             </span>
             <span className="rounded-md bg-slate-500/80 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white backdrop-blur-sm">
               Completed
@@ -471,9 +468,6 @@ function ResultsCard({
           className="flex items-center gap-2 p-3"
           style={{ background: `linear-gradient(135deg, ${card.primaryColor}15 0%, transparent 100%)` }}
         >
-          <span className="rounded-md bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand shrink-0">
-            #{match.matchNumber}
-          </span>
           <p className="text-sm font-bold text-text-1 flex-1 truncate">{match.title}</p>
           <span className="rounded-md bg-slate-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-400">
             Completed
