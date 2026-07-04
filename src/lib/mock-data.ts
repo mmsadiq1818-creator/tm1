@@ -14,7 +14,7 @@ import type {
 } from "./types";
 
 // ============================================================
-// GAME CATEGORIES — Only 3 games: Free Fire MAX, BGMI, Ludo King
+// GAME CATEGORIES — Only 1 game: Free Fire MAX (BGMI + Ludo King removed)
 // ============================================================
 export const GAME_CATEGORIES: GameCategory[] = [
   {
@@ -32,40 +32,6 @@ export const GAME_CATEGORIES: GameCategory[] = [
     activeTournaments: 19,
     totalPrizesDistributed: 2980000,
     sortOrder: 1,
-    platform: "mobile",
-  },
-  {
-    id: "g2",
-    name: "BGMI",
-    slug: "bgmi",
-    category: "battle_royale",
-    description: "Battlegrounds Mobile India · Squad / Duo / Solo",
-    iconUrl: "🎮",
-    primaryColor: "#FF6B35",
-    accentColor: "#E55A25",
-    isActive: true,
-    isFeatured: true,
-    totalTournaments: 986,
-    activeTournaments: 11,
-    totalPrizesDistributed: 3650000,
-    sortOrder: 2,
-    platform: "mobile",
-  },
-  {
-    id: "g3",
-    name: "Ludo King",
-    slug: "ludo-king",
-    category: "casual",
-    description: "Classic board game · 1v1 / 4-player · Quick matches",
-    iconUrl: "🎲",
-    primaryColor: "#E74C3C",
-    accentColor: "#D63C2C",
-    isActive: true,
-    isFeatured: true,
-    totalTournaments: 524,
-    activeTournaments: 7,
-    totalPrizesDistributed: 410000,
-    sortOrder: 3,
     platform: "mobile",
   },
 ];
@@ -141,38 +107,23 @@ function makeTournament(
 }
 
 const ff = GAME_CATEGORIES[0]; // Free Fire MAX
-const bgmi = GAME_CATEGORIES[1]; // BGMI
-const ludo = GAME_CATEGORIES[2]; // Ludo King
+// NOTE: BGMI + Ludo King have been removed from the platform. Only Free Fire MAX is available.
 
 export const TOURNAMENTS: Tournament[] = [
   // LIVE
   makeTournament("t1", ff, "Free Fire MAX — Pro League Season 4", 99, 100, 100, "live", -0.5, "single_elimination"),
-  makeTournament("t2", bgmi, "BGMI Solo Showdown", 49, 50, 50, "live", -1, "single_elimination"),
   makeTournament("t3", ff, "Free Fire MAX Friday Frenzy", 25, 50, 48, "live", -0.25, "single_elimination"),
-  makeTournament("t4", bgmi, "BGMI Squad Championship", 199, 32, 32, "live", -0.75, "single_elimination"),
   makeTournament("t25", ff, "Free Fire MAX Double Elim Cup", 149, 16, 16, "live", -1.5, "single_elimination"),
-  makeTournament("t26", ludo, "Ludo King Live Showdown", 19, 16, 14, "live", -0.5, "single_elimination"),
   // OPEN — starting soon
   makeTournament("t5", ff, "Weekend Warrior — Free Fire MAX Squad", 149, 100, 78, "registration_open", 2, "single_elimination"),
-  makeTournament("t6", bgmi, "BGMI Duo Domination", 79, 50, 32, "registration_open", 3.5, "single_elimination"),
   makeTournament("t7", ff, "Free Fire MAX Clash Cup", 39, 50, 12, "registration_open", 5, "single_elimination"),
-  makeTournament("t8", bgmi, "BGMI Tactical Ops", 99, 32, 8, "registration_open", 6, "single_elimination"),
   makeTournament("t9", ff, "Free Fire MAX Battle Arena", 249, 16, 4, "registration_open", 8, "single_elimination"),
-  makeTournament("t10", ludo, "Ludo King Mega Cup", 19, 100, 67, "registration_open", 1, "single_elimination"),
-  makeTournament("t13", ludo, "Ludo King Quick Cup", 10, 50, 22, "registration_open", 4, "single_elimination"),
   makeTournament("t14", ff, "Free Fire MAX — Qualifier", 49, 100, 41, "registration_open", 24, "single_elimination"),
-  makeTournament("t15", bgmi, "BGMI Squad Championship", 199, 50, 23, "registration_open", 26, "single_elimination"),
   makeTournament("t16", ff, "Free Fire MAX Pro Series", 99, 50, 9, "registration_open", 30, "single_elimination"),
-  makeTournament("t17", ludo, "Ludo King 1V1 Quick Match", 20, 32, 5, "registration_open", 48, "single_elimination"),
   makeTournament("t18", ff, "Free Fire MAX Late Night Lobby", 29, 50, 14, "registration_open", 0.5, "single_elimination"),
-  // CLOSED
-  makeTournament("t19", bgmi, "BGMI Semi Final", 99, 100, 100, "registration_closed", 1, "single_elimination"),
   // COMPLETED
   makeTournament("t20", ff, "Free Fire MAX — Season 3 Final", 99, 100, 100, "completed", -48, "single_elimination"),
   makeTournament("t21", ff, "Free Fire MAX World Cup Qualifier", 49, 50, 50, "completed", -72, "single_elimination"),
-  makeTournament("t22", bgmi, "BGMI Diwali Dhamaka", 199, 50, 50, "completed", -120, "single_elimination"),
-  makeTournament("t23", bgmi, "BGMI Predator Cup", 249, 32, 32, "completed", -96, "single_elimination"),
-  makeTournament("t24", ludo, "Ludo King India Open", 99, 32, 32, "completed", -240, "single_elimination"),
 ];
 
 // ============================================================
@@ -295,8 +246,8 @@ export const TRANSACTIONS: Transaction[] = [
     status: "success",
     reference: "TXN_PRIZE_T23",
     tournamentId: "t23",
-    tournamentName: "BGMI Predator Cup",
-    note: "Won Rank #3 in BGMI Predator Cup",
+    tournamentName: "Free Fire MAX — Pro League Season 4",
+    note: "Won Rank #3 in Free Fire MAX — Pro League Season 4",
     createdAt: new Date(Date.now() - 96 * 3600 * 1000).toISOString(),
   },
   {
@@ -1070,7 +1021,7 @@ export function computeUserLevel(achievements: Achievement[]): {
 export const DEFAULT_PROFILE_CUSTOMIZATION: ProfileCustomization = {
   bio: "Competitive gamer from Mumbai. Free Fire MAX specialist. Always grinding for that #1 spot! 🔥",
   country: "India",
-  favoriteGames: ["free-fire-max", "bgmi", "ludo-king"],
+  favoriteGames: ["free-fire-max"],
   avatarEmoji: "🎮",
   avatarColor: "#7C3AED",
   bannerColor: "#7C3AED",

@@ -17,13 +17,12 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "TournamentHub Pro — Premium Esports Tournaments",
   description:
-    "Join real-money esports tournaments across PUBG, BGMI, Free Fire and more. Win prizes, climb leaderboards, and compete with the best in India.",
+    "Join real-money esports tournaments for Free Fire MAX. Win prizes, climb leaderboards, and compete with the best in India.",
   keywords: [
     "esports",
     "tournaments",
-    "PUBG",
-    "BGMI",
     "Free Fire",
+    "Free Fire MAX",
     "real money gaming",
     "India",
   ],

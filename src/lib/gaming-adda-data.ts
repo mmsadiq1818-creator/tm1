@@ -129,49 +129,6 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
       makeMatch("ff-6", 1006, "Lone Wolf", "Purgatory", 10, 250, 0, 1, 2, inHours(4), "upcoming"),
     ],
   },
-
-  // ============================================================
-  // BGMI — perKill = ₹2
-  // ============================================================
-  {
-    id: "card-bgmi",
-    gameName: "BGMI",
-    gameSlug: "bgmi",
-    icon: "🎮",
-    primaryColor: "#FF6B35",
-    accentColor: "#E55A25",
-    bannerText: "BGMI",
-    totalMatches: 6,
-    matches: [
-      makeMatch("bg-1", 1007, "Squad", "Erangel", 10, 1250, 2, 18, 25, inMinutes(20), "ongoing"),
-      makeMatch("bg-2", 1008, "Squad", "Miramar", 10, 1250, 2, 10, 25, inHours(1.5), "upcoming"),
-      makeMatch("bg-3", 1009, "Duo", "Sanhok", 5, 750, 2, 6, 24, inHours(2.5), "upcoming"),
-      makeMatch("bg-4", 1010, "Solo", "Erangel", 5, 500, 2, 4, 20, inHours(4), "upcoming"),
-      makeMatch("bg-5", 1011, "Squad", "Karakin", 15, 1900, 2, 2, 25, inHours(6), "upcoming"),
-      makeMatch("bg-6", 1012, "Duo", "Erangel", 5, 750, 2, 0, 24, inHours(8), "upcoming"),
-    ],
-  },
-
-  // ============================================================
-  // LUDO KING — no per-kill
-  // ============================================================
-  {
-    id: "card-ludo",
-    gameName: "Ludo King",
-    gameSlug: "ludo-king",
-    icon: "🎲",
-    primaryColor: "#E74C3C",
-    accentColor: "#D63C2C",
-    bannerText: "LUDO KING",
-    totalMatches: 5,
-    matches: [
-      makeMatch("lk-1", 1013, "4P", "Classic", 2, 50, 0, 2, 4, inMinutes(10), "ongoing"),
-      makeMatch("lk-2", 1014, "4P", "Classic", 5, 125, 0, 1, 4, inMinutes(45), "upcoming"),
-      makeMatch("lk-3", 1015, "1V1", "Quick", 5, 75, 0, 0, 2, inHours(1), "upcoming"),
-      makeMatch("lk-4", 1016, "4P", "Classic", 10, 250, 0, 0, 4, inHours(2), "upcoming"),
-      makeMatch("lk-5", 1017, "1V1", "Quick", 25, 375, 0, 0, 2, inHours(3), "upcoming"),
-    ],
-  },
 ];
 
 // ============================================================

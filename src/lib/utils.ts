@@ -162,8 +162,6 @@ export function bannerTypeMeta(type: string): {
 export function gameColor(slug: string): string {
   const map: Record<string, string> = {
     "free-fire-max": "#FFD700",
-    bgmi: "#FF6B35",
-    "ludo-king": "#E74C3C",
   };
   return map[slug] || "#7C3AED";
 }
@@ -172,8 +170,6 @@ export function gameColor(slug: string): string {
 export function gameIcon(slug: string): string {
   const map: Record<string, string> = {
     "free-fire-max": "🔥",
-    bgmi: "🎮",
-    "ludo-king": "🎲",
   };
   return map[slug] || "🎮";
 }
