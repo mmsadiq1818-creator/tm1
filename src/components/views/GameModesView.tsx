@@ -12,6 +12,7 @@ import {
   Gamepad2,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
 import { useNow } from "@/lib/useNow";
@@ -249,42 +250,53 @@ export function GameModesView() {
             whileHover={{ y: -2 }}
             whileTap={{ scale: 0.98 }}
             onClick={() => navigate("game-matches", { gameSlug: card.gameSlug, mode: group.mode })}
-            className="group flex flex-col items-center justify-center rounded-xl border border-token bg-raised p-4 text-center transition-colors hover:border-brand/40"
+            className="group relative overflow-hidden rounded-xl border border-token bg-raised transition-colors hover:border-brand/40"
           >
-            {/* Mode icon/image — large, centered */}
-            {group.meta.image ? (
+            {/* Full-card background image for Solo/Duo */}
+            {group.meta.image && (
               <img
                 src={group.meta.image}
                 alt={group.mode}
-                className="h-16 w-16 rounded-2xl object-cover"
+                className="absolute inset-0 h-full w-full object-cover"
               />
-            ) : (
-              <div
-                className="flex h-14 w-14 items-center justify-center rounded-2xl text-3xl"
-                style={{ backgroundColor: `${group.meta.color}18` }}
-              >
-                {group.meta.icon}
-              </div>
             )}
 
-            {/* Mode name */}
-            <p className="mt-3 text-sm font-bold text-text-1">{group.mode}</p>
+            {/* Dark gradient overlay so text is readable on top of the image */}
+            {group.meta.image && (
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+            )}
 
-            {/* Matches count */}
-            <p className="mt-1 text-[10px] text-text-3">
-              {group.matches.length} match{group.matches.length !== 1 ? "es" : ""}
-            </p>
+            {/* Content layer */}
+            <div className="relative flex flex-col items-center justify-center p-4 text-center" style={{ minHeight: group.meta.image ? "120px" : undefined }}>
+              {/* Mode icon — only for modes without an image */}
+              {!group.meta.image && (
+                <div
+                  className="flex h-14 w-14 items-center justify-center rounded-2xl text-3xl"
+                  style={{ backgroundColor: `${group.meta.color}18` }}
+                >
+                  {group.meta.icon}
+                </div>
+              )}
 
-            {/* LIVE badge */}
-            {group.liveCount > 0 && (
-              <span className="mt-1.5 flex items-center gap-1 rounded-full bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-red-400">
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
+              {/* Mode name */}
+              <p className={cn("font-bold text-text-1", group.meta.image ? "mt-0 text-base" : "mt-3 text-sm")}>{group.mode}</p>
+
+              {/* Matches count */}
+              <p className="mt-1 text-[10px] text-text-3">
+                {group.matches.length} match{group.matches.length !== 1 ? "es" : ""}
+              </p>
+
+              {/* LIVE badge */}
+              {group.liveCount > 0 && (
+                <span className="mt-1.5 flex items-center gap-1 rounded-full bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-red-400">
+                  <span className="relative flex h-1.5 w-1.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
+                  </span>
+                  {group.liveCount} LIVE
                 </span>
-                {group.liveCount} LIVE
-              </span>
-            )}
+              )}
+            </div>
           </motion.button>
         ))}
       </div>
