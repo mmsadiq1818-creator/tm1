@@ -174,7 +174,7 @@ export function MatchDetailView() {
         <button
           onClick={() => setTab("description")}
           className={cn(
-            "flex-1 rounded-lg py-2.5 text-sm font-bold transition-colors",
+            "flex-1 rounded-lg py-2.5 text-xs font-bold transition-colors",
             tab === "description" ? "bg-brand text-white" : "text-text-2 hover:text-text-1",
           )}
         >
@@ -183,7 +183,7 @@ export function MatchDetailView() {
         <button
           onClick={() => setTab("joined")}
           className={cn(
-            "flex-1 rounded-lg py-2.5 text-sm font-bold transition-colors",
+            "flex-1 rounded-lg py-2.5 text-xs font-bold transition-colors",
             tab === "joined" ? "bg-brand text-white" : "text-text-2 hover:text-text-1",
           )}
         >
