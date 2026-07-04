@@ -340,17 +340,6 @@ function MyMatchCard({
           <MatchLeaderboard entries={match.leaderboard} />
         )}
 
-        {/* View full results button */}
-        {match.leaderboard && match.leaderboard.length > 0 && (
-          <button
-            onClick={() => navigate("match-results", { matchId: match.id })}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-gold/30 bg-gold/5 py-2 text-xs font-bold text-gold transition-colors hover:bg-gold/10"
-          >
-            <Trophy className="h-3 w-3" />
-            View Full Results
-          </button>
-        )}
-
         {/* Submit Kills button — uses shared component (only renders for joined users on ongoing/completed matches with perKill > 0) */}
         <SubmitKillsButton match={match} card={card} variant="full" />
 
