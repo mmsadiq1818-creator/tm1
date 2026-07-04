@@ -114,7 +114,7 @@ export function MatchDetailView() {
       </div>
 
       {/* Hero banner */}
-      {match.mode === "Solo" && (
+      {match.mode === "FF Solo" && (
         <div className="relative overflow-hidden rounded-2xl">
           <img
             src="/solo-match-banner.png"
@@ -145,7 +145,7 @@ export function MatchDetailView() {
       )}
 
       {/* Non-Solo header */}
-      {match.mode !== "Solo" && (
+      {match.mode !== "FF Solo" && (
         <div
           className="rounded-2xl border p-4"
           style={{

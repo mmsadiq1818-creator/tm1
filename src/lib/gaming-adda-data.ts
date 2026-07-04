@@ -66,7 +66,7 @@ function genLeaderboard(matchId: string, perKill: number, maxSlots: number): Mat
 function makeMatch(
   id: string,
   number: number,
-  mode: "Solo" | "Duo" | "LW 1V1" | "CS 1V1" | "CS 2V2" | "LW 2V2" | "1V1" | "4P",
+  mode: "FF Solo" | "FF Duo" | "LW 1V1" | "CS 1V1" | "CS 2V2" | "LW 2V2" | "1V1" | "4P",
   map: string,
   entryFee: number,
   prizePool: number,
@@ -120,10 +120,10 @@ export const GAMING_ADDA_CARDS: GameMatchCard[] = [
     totalMatches: 6,
     matches: [
       // Starts 5 min ago → LIVE now (within 30-min match window)
-      makeMatch("ff-1", 1001, "Solo", "Bermuda", 2, 250, 2, 3, 20, inMinutes(-5), "ongoing"),
+      makeMatch("ff-1", 1001, "FF Solo", "Bermuda", 2, 250, 2, 3, 20, inMinutes(-5), "ongoing"),
       // Starts in 1 min → will auto-transition to LIVE in ~60 seconds
-      makeMatch("ff-2", 1002, "Solo", "Purgatory", 2, 250, 2, 5, 20, inMinutes(1), "upcoming"),
-      makeMatch("ff-3", 1003, "Duo", "Kalahari", 5, 500, 2, 8, 24, inHours(2), "upcoming"),
+      makeMatch("ff-2", 1002, "FF Solo", "Purgatory", 2, 250, 2, 5, 20, inMinutes(1), "upcoming"),
+      makeMatch("ff-3", 1003, "FF Duo", "Kalahari", 5, 500, 2, 8, 24, inHours(2), "upcoming"),
       makeMatch("ff-4", 1004, "LW 1V1", "Bermuda", 10, 1000, 2, 12, 24, inHours(3), "upcoming"),
       makeMatch("ff-5", 1005, "CS 1V1", "Bermuda", 5, 125, 0, 1, 2, inMinutes(30), "upcoming"),
       makeMatch("ff-6", 1006, "LW 2V2", "Purgatory", 10, 250, 0, 1, 2, inHours(4), "upcoming"),

@@ -278,7 +278,7 @@ function MatchRow({
       style={{ borderLeftWidth: "3px", borderLeftColor: card.primaryColor }}
     >
       {/* Banner image for Solo mode matches */}
-      {match.mode === "Solo" && (
+      {match.mode === "FF Solo" && (
         <div className="relative">
           <img
             src="/solo-match-banner.png"
@@ -308,7 +308,7 @@ function MatchRow({
       )}
 
       {/* Header — hidden for Solo (info is on the banner) */}
-      {match.mode !== "Solo" && (
+      {match.mode !== "FF Solo" && (
         <div
           className="flex items-center gap-2 p-3"
           style={{ background: `linear-gradient(135deg, ${card.primaryColor}15 0%, transparent 100%)` }}
@@ -464,7 +464,7 @@ function ResultsCard({
       style={{ borderLeftWidth: "3px", borderLeftColor: card.primaryColor }}
     >
       {/* Banner image for Solo mode */}
-      {match.mode === "Solo" && (
+      {match.mode === "FF Solo" && (
         <div className="relative">
           <img
             src="/solo-match-banner.png"
@@ -484,7 +484,7 @@ function ResultsCard({
       )}
 
       {/* Header for non-Solo modes */}
-      {match.mode !== "Solo" && (
+      {match.mode !== "FF Solo" && (
         <div
           className="flex items-center gap-2 p-3"
           style={{ background: `linear-gradient(135deg, ${card.primaryColor}15 0%, transparent 100%)` }}

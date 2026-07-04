@@ -24,17 +24,17 @@ const MODE_META: Record<
   string,
   { icon: string; color: string; description: string; teamSize: string; image?: string }
 > = {
-  Solo: {
+  "FF Solo": {
     icon: "🎯",
     color: "#F59E0B",
-    description: "1 vs all · Last player standing",
+    description: "Free Fire · 1 vs all · Last player standing",
     teamSize: "1 player",
     image: "/solo.png",
   },
-  Duo: {
+  "FF Duo": {
     icon: "👥",
     color: "#3B82F6",
-    description: "2-player teams · Coordinate to win",
+    description: "Free Fire · 2-player teams · Coordinate to win",
     teamSize: "2 players",
     image: "/duo.png",
   },
