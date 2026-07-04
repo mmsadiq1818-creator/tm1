@@ -17,7 +17,6 @@ import {
 import { useAppStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { GameMatch, GameMatchCard, KillSubmission } from "@/lib/types";
-import { JoinedUsersList } from "@/components/game/JoinedUsersList";
 import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
 import { useNow } from "@/lib/useNow";
 
@@ -460,16 +459,6 @@ function MatchRow({
             )}
           </button>
         </div>
-
-        {/* Joined users list */}
-        {match.joinedUsers && match.joinedUsers.length > 0 && (
-          <JoinedUsersList
-            users={match.joinedUsers}
-            maxSlots={match.slotsTotal}
-            currentUserId={currentUserId}
-            variant="compact"
-          />
-        )}
       </div>
     </motion.div>
   );
