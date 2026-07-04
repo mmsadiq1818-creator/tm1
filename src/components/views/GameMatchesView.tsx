@@ -14,9 +14,8 @@ import {
   Gamepad2,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { cn} from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
-import { SubmitKillsButton } from "@/components/game/SubmitKillsButton";
 import { JoinedUsersList } from "@/components/game/JoinedUsersList";
 import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
 import { useNow } from "@/lib/useNow";
@@ -440,9 +439,6 @@ function MatchRow({
             )}
           </button>
         </div>
-
-        {/* Submit Kills button — only for joined users on ongoing/completed matches with perKill > 0 */}
-        <SubmitKillsButton match={match} card={card} variant="compact" />
 
         {/* Joined users list */}
         {match.joinedUsers && match.joinedUsers.length > 0 && (
