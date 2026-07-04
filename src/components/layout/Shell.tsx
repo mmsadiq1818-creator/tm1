@@ -26,7 +26,7 @@ interface NavItem {
 }
 
 const TABS: NavItem[] = [
-  { key: "home", label: "Home", icon: Home },
+  { key: "home", label: "Play", icon: Home },
   { key: "wallet", label: "Wallet", icon: Wallet },
   { key: "leaderboard", label: "Ranks", icon: Trophy },
   { key: "profile", label: "Profile", icon: User },
