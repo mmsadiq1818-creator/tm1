@@ -175,44 +175,6 @@ export function GameMatchesView() {
             </p>
           </div>
         </div>
-
-        {/* Stats row */}
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <div className="rounded-lg bg-overlay/60 p-2">
-            <div className="flex items-center gap-1">
-              <Trophy className="h-2.5 w-2.5 text-gold" />
-              <span className="text-[9px] uppercase tracking-wide text-text-3">Prize</span>
-            </div>
-            <p className="mt-0.5 font-mono text-sm font-bold text-gold">
-              ₹{totalPrize.toLocaleString("en-IN")}
-            </p>
-          </div>
-          <div className="rounded-lg bg-overlay/60 p-2">
-            <div className="flex items-center gap-1">
-              <Crosshair className="h-2.5 w-2.5 text-blue-400" />
-              <span className="text-[9px] uppercase tracking-wide text-text-3">Per Kill</span>
-            </div>
-            <p className="mt-0.5 font-mono text-sm font-bold text-blue-400">
-              {perKillRate > 0 ? `₹${perKillRate}` : "—"}
-            </p>
-          </div>
-          <div className="rounded-lg bg-overlay/60 p-2">
-            <div className="flex items-center gap-1">
-              <Users className="h-2.5 w-2.5 text-text-2" />
-              <span className="text-[9px] uppercase tracking-wide text-text-3">Slots</span>
-            </div>
-            <p className="mt-0.5 font-mono text-sm font-bold text-text-1">
-              {filledSlots}/{totalSlots}
-            </p>
-          </div>
-          <div className="rounded-lg bg-overlay/60 p-2">
-            <div className="flex items-center gap-1">
-              <Bomb className="h-2.5 w-2.5 text-text-2" />
-              <span className="text-[9px] uppercase tracking-wide text-text-3">Matches</span>
-            </div>
-            <p className="mt-0.5 font-mono text-sm font-bold text-text-1">{visibleMatches.length}</p>
-          </div>
-        </div>
       </div>
 
       {/* Tab filter */}

@@ -194,46 +194,6 @@ export function GameModesView() {
         </div>
       </div>
 
-      {/* Game summary banner */}
-      <div
-        className="overflow-hidden rounded-2xl border-2 p-4"
-        style={{
-          borderColor: `${card.primaryColor}40`,
-          background: `linear-gradient(135deg, ${card.primaryColor}15 0%, transparent 100%)`,
-        }}
-      >
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-4">
-            <div>
-              <p className="text-[10px] uppercase tracking-wide text-text-3">Total Matches</p>
-              <p className="font-mono text-lg font-bold text-text-1">{card.matches.length}</p>
-            </div>
-            <div className="h-8 w-px bg-token" />
-            <div>
-              <p className="text-[10px] uppercase tracking-wide text-text-3">Game Modes</p>
-              <p className="font-mono text-lg font-bold text-text-1">{modeGroups.length}</p>
-            </div>
-            <div className="h-8 w-px bg-token" />
-            <div>
-              <p className="text-[10px] uppercase tracking-wide text-text-3">Total Prize Pool</p>
-              <p className="font-mono text-lg font-bold text-gold">
-                ₹{card.matches.reduce((s, m) => s + m.prizePool, 0).toLocaleString("en-IN")}
-              </p>
-            </div>
-          </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-wide text-text-3">Live Now</p>
-            <p className="flex items-center gap-1 font-mono text-lg font-bold text-red-400">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
-              </span>
-              {card.matches.filter((m) => getLiveMatchStatus(m) === "ongoing" && joinedMatchIds.includes(m.id)).length}
-            </p>
-          </div>
-        </div>
-      </div>
-
       {/* Section heading */}
       <div>
         <h2 className="text-sm font-bold text-text-1">Select Game Mode</h2>
