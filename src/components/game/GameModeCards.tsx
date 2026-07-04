@@ -12,12 +12,12 @@ import { useNow } from "@/lib/useNow";
 
 // Mode metadata — must match GameModesView's MODE_META
 const MODE_META: Record<string, { icon: string; color: string; image?: string }> = {
-  "FF Solo": { icon: "🎯", color: "#F59E0B", image: "/solo.png" },
-  "FF Duo": { icon: "👥", color: "#3B82F6", image: "/duo.png" },
-  "LW 1V1": { icon: "🛡️", color: "#10B981", image: "/squad.png" },
+  "FF Solo": { icon: "🎯", color: "#F59E0B", image: "/ff-solo.png" },
+  "FF Duo": { icon: "👥", color: "#3B82F6", image: "/ff-duo.png" },
+  "LW 1V1": { icon: "🛡️", color: "#10B981", image: "/lw-1v1.png" },
   "CS 1V1": { icon: "⚔️", color: "#EF4444", image: "/cs-1v1.png" },
-  "CS 2V2": { icon: "⚔️", color: "#EF4444" },
-  "LW 2V2": { icon: "🐺", color: "#8B5CF6", image: "/lone-wolf.png" },
+  "CS 2V2": { icon: "⚔️", color: "#EF4444", image: "/cs-2v2.png" },
+  "LW 2V2": { icon: "🐺", color: "#8B5CF6", image: "/lw-2v2.png" },
   "1V1": { icon: "🎯", color: "#F59E0B" },
   "4P": { icon: "🎲", color: "#E74C3C" },
 };
