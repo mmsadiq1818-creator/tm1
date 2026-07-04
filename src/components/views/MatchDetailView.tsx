@@ -18,8 +18,7 @@ import {
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { cn, formatCurrency } from "@/lib/utils";
-import { getLiveMatchStatus, shouldShowRoomCredentials, getRoomCredentials } from "@/lib/gaming-adda-data";
-import { RoomCredentials } from "@/components/game/RoomCredentials";
+import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
 import { JoinedUsersList } from "@/components/game/JoinedUsersList";
 
 type DetailTab = "description" | "joined";
@@ -110,7 +109,7 @@ export function MatchDetailView() {
         </button>
         <div className="flex-1">
           <h1 className="text-lg font-bold text-text-1">{card.gameName} · {match.mode}</h1>
-          <p className="text-[11px] text-text-3">Match Details</p>
+          <p className="text-sm text-text-3">Match Details</p>
         </div>
       </div>
 
@@ -126,20 +125,20 @@ export function MatchDetailView() {
           <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between">
             <div>
               <p className="text-lg font-bold text-white drop-shadow">{match.title}</p>
-              <p className="text-[11px] text-white/80">#{match.matchNumber} · {card.gameName}</p>
+              <p className="text-sm text-white/80">#{match.matchNumber} · {card.gameName}</p>
             </div>
             {isOngoing ? (
-              <span className="flex items-center gap-1 rounded-md bg-red-500/90 px-2 py-1 text-[9px] font-bold uppercase text-white">
+              <div className="flex items-center gap-1 rounded-md bg-red-500/90 px-2.5 py-1 text-[11px] font-bold uppercase text-white">
                 <span className="relative flex h-1.5 w-1.5">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
                   <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
                 </span>
                 LIVE
-              </span>
+              </div>
             ) : isCompleted ? (
-              <span className="rounded-md bg-slate-500/90 px-2 py-1 text-[9px] font-bold uppercase text-white">Completed</span>
+              <span className="rounded-md bg-slate-500/90 px-2.5 py-1 text-[11px] font-bold uppercase text-white">Completed</span>
             ) : (
-              <span className="rounded-md bg-green-500/90 px-2 py-1 text-[9px] font-bold uppercase text-white">Upcoming</span>
+              <span className="rounded-md bg-green-500/90 px-2.5 py-1 text-[11px] font-bold uppercase text-white">Upcoming</span>
             )}
           </div>
         </div>
@@ -157,14 +156,14 @@ export function MatchDetailView() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-lg font-bold text-text-1">{match.title}</p>
-              <p className="text-[11px] text-text-3">#{match.matchNumber} · {card.gameName} · {match.mode}</p>
+              <p className="text-sm text-text-3">#{match.matchNumber} · {card.gameName} · {match.mode}</p>
             </div>
             {isOngoing ? (
-              <span className="flex items-center gap-1 rounded-md bg-red-500/15 px-2 py-1 text-[9px] font-bold uppercase text-red-400">LIVE</span>
+              <span className="flex items-center gap-1 rounded-md bg-red-500/15 px-2.5 py-1 text-[11px] font-bold uppercase text-red-400">LIVE</span>
             ) : isCompleted ? (
-              <span className="rounded-md bg-slate-500/15 px-2 py-1 text-[9px] font-bold uppercase text-slate-400">Completed</span>
+              <span className="rounded-md bg-slate-500/15 px-2.5 py-1 text-[11px] font-bold uppercase text-slate-400">Completed</span>
             ) : (
-              <span className="rounded-md bg-green-500/15 px-2 py-1 text-[9px] font-bold uppercase text-green-400">Upcoming</span>
+              <span className="rounded-md bg-green-500/15 px-2.5 py-1 text-[11px] font-bold uppercase text-green-400">Upcoming</span>
             )}
           </div>
         </div>
@@ -175,7 +174,7 @@ export function MatchDetailView() {
         <button
           onClick={() => setTab("description")}
           className={cn(
-            "flex-1 rounded-lg py-2 text-xs font-bold transition-colors",
+            "flex-1 rounded-lg py-2.5 text-sm font-bold transition-colors",
             tab === "description" ? "bg-brand text-white" : "text-text-2 hover:text-text-1",
           )}
         >
@@ -184,7 +183,7 @@ export function MatchDetailView() {
         <button
           onClick={() => setTab("joined")}
           className={cn(
-            "flex-1 rounded-lg py-2 text-xs font-bold transition-colors",
+            "flex-1 rounded-lg py-2.5 text-sm font-bold transition-colors",
             tab === "joined" ? "bg-brand text-white" : "text-text-2 hover:text-text-1",
           )}
         >
@@ -202,7 +201,7 @@ export function MatchDetailView() {
         >
           {/* Match Info */}
           <div className="rounded-2xl border border-token bg-raised p-4">
-            <h3 className="text-sm font-bold text-text-1 mb-3">Match Information</h3>
+            <h3 className="text-base font-bold text-text-1 mb-3">Match Information</h3>
             <div className="grid grid-cols-2 gap-3">
               <InfoRow icon={Gamepad2} label="Game" value={card.gameName} />
               <InfoRow icon={Users} label="Team" value={match.mode} />
@@ -215,7 +214,7 @@ export function MatchDetailView() {
             </div>
             {/* Slots progress */}
             <div className="mt-3">
-              <div className="flex items-center justify-between text-[10px] mb-1">
+              <div className="flex items-center justify-between text-xs mb-1">
                 <span className="text-text-2">Slots: {match.slotsFilled}/{match.slotsTotal}</span>
                 <span className="text-text-3">{match.slotsTotal - match.slotsFilled} left</span>
               </div>
@@ -231,15 +230,10 @@ export function MatchDetailView() {
             </div>
           </div>
 
-          {/* Room credentials (if joined + visible) */}
-          {isJoined && (
-            <RoomCredentials match={match} />
-          )}
-
           {/* Price Details */}
           <div className="rounded-2xl border border-token bg-raised p-4">
-            <h3 className="text-sm font-bold text-text-1 mb-3">Price Details</h3>
-            <div className="space-y-2 text-sm">
+            <h3 className="text-base font-bold text-text-1 mb-3">Price Details</h3>
+            <div className="space-y-3 text-sm">
               <div className="flex items-center justify-between">
                 <span className="text-text-3">Winning Prize</span>
                 <span className="font-mono font-bold text-gold">₹{match.prizePool.toLocaleString("en-IN")}</span>
@@ -257,8 +251,8 @@ export function MatchDetailView() {
 
           {/* About this Match */}
           <div className="rounded-2xl border border-token bg-raised p-4">
-            <h3 className="text-sm font-bold text-text-1 mb-2">About this Match</h3>
-            <p className="text-[11px] leading-relaxed text-text-2">
+            <h3 className="text-base font-bold text-text-1 mb-2">About this Match</h3>
+            <p className="text-sm leading-relaxed text-text-2">
               {card.gameName} — {match.mode} · {match.map}. Compete in a single-round tournament for a prize pool of
               ₹{match.prizePool.toLocaleString("en-IN")}. {match.perKill > 0 ? `Earn ₹${match.perKill} per kill credited to your winning wallet after admin review.` : "No per-kill rewards for this mode."}
             </p>
@@ -266,8 +260,8 @@ export function MatchDetailView() {
 
           {/* Joining Instructions */}
           <div className="rounded-2xl border border-token bg-raised p-4">
-            <h3 className="text-sm font-bold text-text-1 mb-2">Joining Instructions</h3>
-            <ul className="space-y-1.5 text-[11px] text-text-2">
+            <h3 className="text-base font-bold text-text-1 mb-2">Joining Instructions</h3>
+            <ul className="space-y-2 text-sm text-text-2">
               <li>• Enter your correct {card.gameName} in-game name when registering.</li>
               <li>• Use only one in-game account — multiple accounts are prohibited.</li>
               <li>• Room ID & Password will be shared 5–10 minutes before match start.</li>
@@ -278,8 +272,8 @@ export function MatchDetailView() {
 
           {/* Eligibility Rules */}
           <div className="rounded-2xl border border-token bg-raised p-4">
-            <h3 className="text-sm font-bold text-text-1 mb-2">Eligibility Rules</h3>
-            <ul className="space-y-1.5 text-[11px] text-text-2">
+            <h3 className="text-base font-bold text-text-1 mb-2">Eligibility Rules</h3>
+            <ul className="space-y-2 text-sm text-text-2">
               <li>• Only players with Level 40+ IDs are eligible to participate.</li>
               <li>• BR career headshot rate must not exceed 70%.</li>
               <li>• A minimum of 50 matches are required on your account.</li>
@@ -289,8 +283,8 @@ export function MatchDetailView() {
 
           {/* Prohibited Behavior */}
           <div className="rounded-2xl border border-token bg-raised p-4">
-            <h3 className="text-sm font-bold text-text-1 mb-2">Prohibited Behavior</h3>
-            <ul className="space-y-1.5 text-[11px] text-text-2">
+            <h3 className="text-base font-bold text-text-1 mb-2">Prohibited Behavior</h3>
+            <ul className="space-y-2 text-sm text-text-2">
               <li>• Using aimbots, no-recoil apps, or any third-party tools is strictly banned.</li>
               <li>• Teaming with opponents for unfair advantage is prohibited.</li>
               <li>• Adding unregistered players to eliminate them for kills is banned.</li>
@@ -300,8 +294,8 @@ export function MatchDetailView() {
 
           {/* Important Notes */}
           <div className="rounded-2xl border border-token bg-raised p-4">
-            <h3 className="text-sm font-bold text-text-1 mb-2">Important Notes</h3>
-            <ul className="space-y-1.5 text-[11px] text-text-2">
+            <h3 className="text-base font-bold text-text-1 mb-2">Important Notes</h3>
+            <ul className="space-y-2 text-sm text-text-2">
               <li>• Results will be generated within 1 to 1.5 hours after match time.</li>
               <li>• Refunds will not be provided for missed matches.</li>
               <li>• Once joined, your registration cannot be canceled.</li>
@@ -318,14 +312,9 @@ export function MatchDetailView() {
           animate={{ opacity: 1, y: 0 }}
           className="mt-4 space-y-4"
         >
-          {/* Room credentials (if joined + visible) */}
-          {isJoined && (
-            <RoomCredentials match={match} />
-          )}
-
           {/* Joined players list */}
           <div>
-            <h3 className="mb-2 text-sm font-bold text-text-1">
+            <h3 className="mb-2 text-base font-bold text-text-1">
               Joined Players ({match.joinedUsers?.length || 0}/{match.slotsTotal})
             </h3>
             <JoinedUsersList
@@ -339,12 +328,12 @@ export function MatchDetailView() {
           {/* Results (if completed) */}
           {isCompleted && matchSubs.length > 0 && (
             <div className="rounded-2xl border border-token bg-raised p-4">
-              <h3 className="flex items-center gap-1.5 text-sm font-bold text-text-1 mb-3">
+              <h3 className="flex items-center gap-1.5 text-base font-bold text-text-1 mb-3">
                 <Trophy className="h-4 w-4 text-gold" />
                 Match Results — Kill Distribution
               </h3>
               {/* Table header */}
-              <div className="grid grid-cols-12 gap-2 border-b border-token pb-1.5 text-[9px] font-bold uppercase tracking-wide text-text-3">
+              <div className="grid grid-cols-12 gap-2 border-b border-token pb-1.5 text-[11px] font-bold uppercase tracking-wide text-text-3">
                 <div className="col-span-1">#</div>
                 <div className="col-span-5">Player</div>
                 <div className="col-span-2 text-center">Kills</div>
