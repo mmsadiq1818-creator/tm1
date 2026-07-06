@@ -32,20 +32,6 @@ export function GameModeCards() {
       <div className="flex items-center gap-2">
         <Gamepad2 className="h-4 w-4 text-brand" />
         <h2 className="text-lg font-bold text-text-1">Tournament Matches</h2>
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            onClick={() => navigate("my-matches")}
-            className="flex items-center gap-1.5 rounded-lg border border-brand/40 bg-brand/10 px-3 py-1.5 text-xs font-bold text-brand transition-colors hover:bg-brand/20"
-          >
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            My Matches
-            {joinedMatchIds.length > 0 && (
-              <span className="rounded-full bg-brand px-1.5 py-0.5 text-[9px] font-bold text-white">
-                {joinedMatchIds.length}
-              </span>
-            )}
-          </button>
-        </div>
       </div>
 
       {/* Show modes directly on the home page — no collapsed game card */}
