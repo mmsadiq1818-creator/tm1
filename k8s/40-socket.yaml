@@ -1,0 +1,86 @@
+# =====================================================================
+# TournamentHub Pro — Socket.IO Deployment + Service
+# =====================================================================
+#
+# Socket.IO real-time server. Scales horizontally via the Redis adapter
+# (multiple instances share pub/sub, so a user connected to instance A
+# receives events emitted from instance B).
+#
+# Requires a STICKY SESSION load balancer (Socket.IO uses WebSocket
+# upgrades which need to hit the same pod for the connection lifetime).
+# Most cloud load balancers support this via cookies.
+# =====================================================================
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: socket
+  namespace: tournamenthub
+  labels:
+    app: socket
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: socket
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: socket
+    spec:
+      containers:
+        - name: socket
+          image: tournamenthub-api:latest
+          command: ["node", "--import", "tsx", "src/server-socket.ts"]
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3001
+              name: socketio
+          envFrom:
+            - configMapRef:
+                name: tournamenthub-config
+            - secretRef:
+                name: tournamenthub-secrets
+          resources:
+            requests:
+              memory: 128Mi
+              cpu: 100m
+            limits:
+              memory: 256Mi
+              cpu: 250m
+          livenessProbe:
+            tcpSocket:
+              port: 3001
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            tcpSocket:
+              port: 3001
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      terminationGracePeriodSeconds: 15
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: socket
+  namespace: tournamenthub
+  annotations:
+    # Cloud LB sticky session (AWS NLB example)
+    service.beta.kubernetes.io/aws-load-balancer-type: nlb
+    service.beta.kubernetes.io/aws-load-balancer-target-group-attributes: stickiness.enabled=true,stickiness.type=source_ip
+spec:
+  selector:
+    app: socket
+  ports:
+    - port: 3001
+      targetPort: 3001
+      name: socketio
+  type: LoadBalancer  # external LB for WebSocket connections

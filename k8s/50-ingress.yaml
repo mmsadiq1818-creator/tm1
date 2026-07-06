@@ -1,0 +1,63 @@
+# =====================================================================
+# TournamentHub Pro — Ingress (HTTP routing + TLS termination)
+# =====================================================================
+#
+# Routes traffic to the API + Socket.IO services.
+# In production, use cert-manager for automatic Let's Encrypt certs.
+# =====================================================================
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tournamenthub-ingress
+  namespace: tournamenthub
+  annotations:
+    # NGINX ingress controller
+    kubernetes.io/ingress.class: nginx
+    # TLS via cert-manager (Let's Encrypt)
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    # WebSocket support
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    # Sticky sessions for Socket.IO (WebSocket upgrade)
+    nginx.ingress.kubernetes.io/affinity: cookie
+    nginx.ingress.kubernetes.io/affinity-mode: persistent
+    nginx.ingress.kubernetes.io/session-cookie-name: SOCKET_AFFINITY
+    nginx.ingress.kubernetes.io/session-cookie-hash: sha1
+    # Rate limiting (defense in depth)
+    nginx.ingress.kubernetes.io/limit-rps: "50"
+    nginx.ingress.kubernetes.io/limit-connections: "20"
+    # Security headers (in addition to app-level headers)
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_set_headers "X-Content-Type-Options: nosniff";
+      more_set_headers "X-Frame-Options: DENY";
+spec:
+  tls:
+    - hosts:
+        - api.tournamenthub.com
+        - socket.tournamenthub.com
+      secretName: tournamenthub-tls
+  rules:
+    # API routes → api service
+    - host: api.tournamenthub.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 80
+    # Socket.IO routes → socket service (sticky)
+    - host: socket.tournamenthub.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: socket
+                port:
+                  number: 3001

@@ -1,0 +1,102 @@
+# =====================================================================
+# TournamentHub Pro — PostgreSQL StatefulSet
+# =====================================================================
+#
+# In production, use a MANAGED PostgreSQL service (AWS RDS, Google Cloud
+# SQL, Azure Database, Supabase, Neon) instead of running PG in K8s.
+# This manifest is for development/staging clusters only.
+# =====================================================================
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-pvc
+  namespace: tournamenthub
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: standard
+
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: tournamenthub
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports:
+            - containerPort: 5432
+              name: postgres
+          env:
+            - name: POSTGRES_USER
+              value: tournamenthub
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tournamenthub-secrets
+                  key: DATABASE_URL
+            - name: POSTGRES_DB
+              value: tournamenthub
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: postgres-storage
+              mountPath: /var/lib/postgresql/data
+          resources:
+            requests:
+              memory: 512Mi
+              cpu: 250m
+            limits:
+              memory: 1Gi
+              cpu: 500m
+          # Liveness — is PG running?
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "tournamenthub"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          # Readiness — can PG accept connections?
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "tournamenthub"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-storage
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 20Gi
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: tournamenthub
+spec:
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+  clusterIP: None  # headless service for StatefulSet

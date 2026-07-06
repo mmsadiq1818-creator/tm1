@@ -1,0 +1,202 @@
+# =====================================================================
+# TournamentHub Pro — Docker Compose (full stack)
+# =====================================================================
+#
+# Runs all services for local development + production-like testing:
+#   - PostgreSQL (primary database)
+#   - Redis (cache + rate limiter + BullMQ + Socket.IO adapter)
+#   - API server (Next.js — 2 instances for load balancing)
+#   - Worker process (BullMQ — 2 instances for horizontal scaling)
+#   - Socket.IO server (1 instance; scale via Redis adapter)
+#
+# Usage:
+#   docker-compose up -d                    # start all services
+#   docker-compose up -d --scale api=3      # scale API to 3 instances
+#   docker-compose up -d --scale worker=3   # scale workers
+#   docker-compose logs -f api              # tail API logs
+#   docker-compose down                     # stop all
+#
+# Production: use Kubernetes (see k8s/ directory) instead of Compose.
+# =====================================================================
+
+services:
+  # -------------------------------------------------------------------
+  # PostgreSQL — primary database (single source of truth)
+  # -------------------------------------------------------------------
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tournamenthub
+      POSTGRES_PASSWORD: tournamenthub
+      POSTGRES_DB: tournamenthub
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tournamenthub"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # -------------------------------------------------------------------
+  # Redis — cache + rate limiter + BullMQ + Socket.IO adapter
+  # -------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # -------------------------------------------------------------------
+  # API server — Next.js (horizontally scalable, stateless)
+  # -------------------------------------------------------------------
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      # Database
+      DATABASE_URL: postgresql://tournamenthub:tournamenthub@postgres:5432/tournamenthub?schema=public
+      DIRECT_URL: postgresql://tournamenthub:tournamenthub@postgres:5432/tournamenthub?schema=public
+      PG_POOL_MAX: "10"
+      # Redis
+      REDIS_URL: redis://redis:6379/0
+      # JWT (override in production with strong secrets)
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-me-access-secret-32-chars-min}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-me-refresh-secret-32-chars-min}
+      # Space Pay
+      SPACEPAY_API_KEY: ${SPACEPAY_API_KEY:-sp_test_xxxxxxxxxxxxx}
+      SPACEPAY_WEBHOOK_SECRET: ${SPACEPAY_WEBHOOK_SECRET:-whsec_xxxxxxxxxxxxx}
+      SPACEPAY_API_BASE_URL: ${SPACEPAY_API_BASE_URL:-https://api.spacepay.com/v1}
+      # Wallet limits
+      MIN_DEPOSIT_RUPEES: "50"
+      MAX_DEPOSIT_RUPEES: "100000"
+      MIN_WITHDRAWAL_RUPEES: "100"
+      MAX_WITHDRAWAL_DAILY_RUPEES: "10000"
+      # Socket.IO
+      SOCKET_PORT: "3001"
+      SOCKET_CORS_ORIGIN: ${SOCKET_CORS_ORIGIN:-http://localhost:3000}
+      # Workers
+      WORKER_CONCURRENCY: "5"
+      # Logging
+      LOG_LEVEL: info
+      # Metrics
+      METRICS_AUTH_TOKEN: ${METRICS_AUTH_TOKEN:-}
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 512M
+          cpus: "0.5"
+        reservations:
+          memory: 256M
+          cpus: "0.25"
+
+  # -------------------------------------------------------------------
+  # Worker process — BullMQ background jobs (horizontally scalable)
+  # -------------------------------------------------------------------
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: ["node", "--import", "tsx", "src/server-worker.ts"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://tournamenthub:tournamenthub@postgres:5432/tournamenthub?schema=public
+      DIRECT_URL: postgresql://tournamenthub:tournamenthub@postgres:5432/tournamenthub?schema=public
+      REDIS_URL: redis://redis:6379/0
+      WORKER_CONCURRENCY: "5"
+      WORKER_NOTIFICATIONS_CONCURRENCY: "10"
+      LOG_LEVEL: info
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 384M
+          cpus: "0.5"
+        reservations:
+          memory: 192M
+          cpus: "0.25"
+
+  # -------------------------------------------------------------------
+  # Socket.IO server — real-time notifications (horizontally scalable
+  # via Redis adapter)
+  # -------------------------------------------------------------------
+  socket:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: ["node", "--import", "tsx", "src/server-socket.ts"]
+    environment:
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379/0
+      SOCKET_PORT: "3001"
+      SOCKET_CORS_ORIGIN: ${SOCKET_CORS_ORIGIN:-http://localhost:3000}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-me-access-secret-32-chars-min}
+      LOG_LEVEL: info
+    ports:
+      - "3001:3001"
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
+        reservations:
+          memory: 128M
+          cpus: "0.1"
+
+  # -------------------------------------------------------------------
+  # Nginx — load balancer (optional; for local multi-instance testing)
+  # In production, use a cloud load balancer (ALB, Cloud Load Balancing)
+  # -------------------------------------------------------------------
+  # nginx:
+  #   image: nginx:alpine
+  #   depends_on:
+  #     - api
+  #   ports:
+  #     - "80:80"
+  #   volumes:
+  #     - ./nginx.conf:/etc/nginx/nginx.conf:ro
+
+# -------------------------------------------------------------------
+# Volumes — persistent data
+# -------------------------------------------------------------------
+volumes:
+  postgres_data:
+  redis_data:

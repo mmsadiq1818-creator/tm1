@@ -1,0 +1,84 @@
+# =====================================================================
+# TournamentHub Pro — Worker Deployment + HPA
+# =====================================================================
+#
+# BullMQ worker process — runs background jobs independently from the
+# API server. Scales horizontally (N workers share the same Redis).
+# =====================================================================
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: tournamenthub
+  labels:
+    app: worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: worker
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      containers:
+        - name: worker
+          image: tournamenthub-api:latest  # same image as API
+          command: ["node", "--import", "tsx", "src/server-worker.ts"]
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: tournamenthub-config
+            - secretRef:
+                name: tournamenthub-secrets
+          resources:
+            requests:
+              memory: 192Mi
+              cpu: 250m
+            limits:
+              memory: 384Mi
+              cpu: 500m
+          # Workers don't serve HTTP — no liveness/readiness probes.
+          # Kubernetes restarts the pod if it crashes.
+          lifecycle:
+            preStop:
+              exec:
+                # SIGTERM triggers graceful shutdown in the worker
+                # (finishes active jobs, then exits)
+                command: ["sleep", "1"]
+      terminationGracePeriodSeconds: 60  # allow 60s for jobs to finish
+
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: worker
+  namespace: tournamenthub
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: worker
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80

@@ -1,0 +1,10 @@
+# =====================================================================
+# TournamentHub Pro — Kubernetes Namespace
+# =====================================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tournamenthub
+  labels:
+    app.kubernetes.io/name: tournamenthub
+    app.kubernetes.io/part-of: tournamenthub

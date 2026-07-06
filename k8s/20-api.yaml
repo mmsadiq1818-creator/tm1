@@ -1,0 +1,132 @@
+# =====================================================================
+# TournamentHub Pro — API Server Deployment + HPA + Service
+# =====================================================================
+#
+# Stateless API servers — can scale to N replicas behind a Service.
+# The HorizontalPodAutoscaler scales based on CPU + memory.
+# =====================================================================
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: tournamenthub
+  labels:
+    app: api
+    app.kubernetes.io/name: tournamenthub-api
+spec:
+  replicas: 2  # initial; HPA will adjust
+  selector:
+    matchLabels:
+      app: api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1        # allow 1 extra pod during update
+      maxUnavailable: 0  # never go below replicas (zero downtime)
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          image: tournamenthub-api:latest  # override in CI/CD
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: tournamenthub-config
+            - secretRef:
+                name: tournamenthub-secrets
+          resources:
+            requests:
+              memory: 256Mi
+              cpu: 250m
+            limits:
+              memory: 512Mi
+              cpu: 500m
+          # Liveness — is the process running?
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          # Readiness — can we serve traffic? (checks PG + Redis)
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 3
+          # Graceful shutdown — Kubernetes sends SIGTERM, waits
+          # terminationGracePeriodSeconds, then SIGKILL
+          lifecycle:
+            preStop:
+              exec:
+                # Wait for the load balancer to deregister this pod
+                # (Kubernetes endpoint controller takes a few seconds)
+                command: ["sleep", "5"]
+      terminationGracePeriodSeconds: 30  # allow 30s for graceful shutdown
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: tournamenthub
+spec:
+  selector:
+    app: api
+  ports:
+    - port: 80
+      targetPort: 3000
+      name: http
+  type: ClusterIP  # exposed via Ingress
+
+---
+# HorizontalPodAutoscaler — auto-scale based on CPU + memory
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api
+  namespace: tournamenthub
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: api
+  minReplicas: 2
+  maxReplicas: 10  # scale to 10 pods for 1000+ concurrent users
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70  # scale up at 70% CPU
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80  # scale up at 80% memory
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30
+      policies:
+        - type: Percent
+          value: 100  # can double the replicas
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300  # wait 5 min before scaling down
+      policies:
+        - type: Percent
+          value: 25  # reduce by max 25% at a time
+          periodSeconds: 60

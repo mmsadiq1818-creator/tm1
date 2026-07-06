@@ -1,0 +1,43 @@
+# =====================================================================
+# TournamentHub Pro — PodDisruptionBudgets
+# =====================================================================
+#
+# Ensures voluntary disruptions (node drains, cluster upgrades) don't
+# take down too many pods at once.
+# =====================================================================
+
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api-pdb
+  namespace: tournamenthub
+spec:
+  minAvailable: 1  # always keep at least 1 API pod running
+  selector:
+    matchLabels:
+      app: api
+
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: worker-pdb
+  namespace: tournamenthub
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: worker
+
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: socket-pdb
+  namespace: tournamenthub
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: socket
