@@ -157,6 +157,12 @@ export async function middleware(req: NextRequest) {
   const auth = extractAuth(req);
   const ip = extractClientIp(req);
 
+  // Generate or extract Request ID + Correlation ID for log tracing.
+  // If the client sends X-Request-Id, reuse it; otherwise generate one.
+  // Correlation ID links related operations across services.
+  const requestId = req.headers.get("x-request-id") ?? crypto.randomUUID();
+  const correlationId = req.headers.get("x-correlation-id") ?? requestId;
+
   // Call the internal Node.js route to perform the actual Redis check.
   // We forward the endpoint + identifier + role + ip via headers so the
   // request body is not consumed (the downstream handler may need it).
@@ -171,6 +177,8 @@ export async function middleware(req: NextRequest) {
       "x-rate-limit-ip": ip,
       "x-rate-limit-method": method,
       "x-rate-limit-path": pathname,
+      "x-request-id": requestId,
+      "x-correlation-id": correlationId,
       // Forward internal-call marker so the check route can reject
       // external calls (prevents abuse).
       "x-internal-call": "1",
@@ -195,13 +203,15 @@ export async function middleware(req: NextRequest) {
     reason?: string;
   };
 
-  // Forward RateLimit-* headers to the downstream response
+  // Forward RateLimit-* headers + Request ID to the downstream response
   const rateLimitHeaders: Record<string, string> = {
     "RateLimit-Limit": String(result.limit),
     "RateLimit-Remaining": String(result.remaining),
     "RateLimit-Reset": String(Math.max(0, result.resetAt - Math.floor(Date.now() / 1000))),
     "X-RateLimit-Endpoint": result.endpoint,
     "X-RateLimit-Role": result.role,
+    "X-Request-Id": requestId,
+    "X-Correlation-Id": correlationId,
   };
   if (!result.allowed) {
     const retryAfter = Math.max(1, result.resetAt - Math.floor(Date.now() / 1000));
