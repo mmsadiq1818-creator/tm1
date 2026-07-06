@@ -318,7 +318,7 @@ function MatchRow({
       </div>
 
       {/* Details */}
-      <div className="px-3 pt-0.5 pb-1.5 space-y-0">
+      <div className="px-3 pt-0 pb-0.5 space-y-0">
         {/* 3-column stats: Prize Pool / Per Kill / Entry Fee */}
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-lg bg-overlay/60 px-1.5 py-1 text-center">
