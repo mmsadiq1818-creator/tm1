@@ -131,10 +131,11 @@ export default function Page() {
     );
   }
 
-  // App views with chrome
+  // App views — header only on the Play (home) page, footer on all pages
+  const showChrome = currentView === "home";
   return (
     <div className="flex min-h-screen flex-col bg-base">
-      <Topbar />
+      {showChrome && <Topbar />}
 
       <main className="flex-1 pb-24 md:pb-8">
         <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
