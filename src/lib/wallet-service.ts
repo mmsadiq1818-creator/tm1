@@ -1353,3 +1353,109 @@ export async function getWithdrawals(
     hasMore,
   };
 }
+
+// =====================================================================
+// 12. TOURNAMENT REFUND (admin credits back entry fee)
+// =====================================================================
+//
+// Called when a tournament is cancelled or a participant is ejected.
+// Credits the entry fee back to the user's available balance.
+//
+// Idempotent: same tournament + user + nonce = no double-refund.
+// =====================================================================
+
+export async function creditTournamentRefund(params: {
+  userId: string;
+  tournamentId: string;
+  amountRupees: number;
+  reason: string;
+  clientNonce: string;
+  ctx?: OperationContext;
+}): Promise<AdminAdjustResult> {
+  const { userId, tournamentId, amountRupees, reason, clientNonce, ctx } = params;
+  const amount = rupeesToPaisa(amountRupees);
+
+  if (amount <= 0n) return { success: false, error: "Amount must be positive" };
+  if (!reason?.trim()) return { success: false, error: "Reason required" };
+
+  const idemKey = userOpIdempotencyKey("tournament.refund", userId, `${tournamentId}:${clientNonce}`);
+  const claim = await claimIdempotencyKey(idemKey, "tournament.refund", userId);
+  if (!claim.claimed) {
+    return claim.result ?? { success: false, error: "Duplicate request" };
+  }
+
+  try {
+    const result = await runSerializableTx(async (tx) => {
+      const wallet = await lockWalletV2(tx, userId);
+      if (!wallet) throw new Error("Wallet not found");
+
+      const availableBefore = wallet.availableCoins;
+      const heldBefore = wallet.heldCoins;
+      const availableAfter = availableBefore + amount;
+      const heldAfter = heldBefore;
+
+      // Credit available + decrement totalSpent (refund reverses the entry fee)
+      const updatedWallet = await tx.walletV2.update({
+        where: { userId },
+        data: {
+          availableCoins: availableAfter,
+          totalSpent: { decrement: amount },
+          version: { increment: 1 },
+        },
+      });
+
+      const ledger = await appendLedger(tx, {
+        userId,
+        tournamentId,
+        transactionType: "CREDIT",
+        transactionSource: "TOURNAMENT_REFUND",
+        amount,
+        availableBefore,
+        availableAfter,
+        heldBefore,
+        heldAfter,
+        description: `Tournament refund: ${reason} (tournament ${tournamentId})`,
+        idempotencyKey: `${idemKey}|ledger`,
+      });
+
+      await appendAuditLog(tx, {
+        userId,
+        tournamentId,
+        transactionId: ledger.id,
+        action: "tournament.refund",
+        availableBefore,
+        availableAfter,
+        heldBefore,
+        heldAfter,
+        ctx: { ...ctx, reason },
+        idempotencyKey: `${idemKey}|audit`,
+      });
+
+      verifyConsistency(updatedWallet, ledger);
+
+      return { ledgerEntryId: ledger.id, wallet: toSnapshot(updatedWallet) };
+    });
+
+    await recordIdempotencyResult(idemKey, { success: true, ...result });
+
+    // Notify user
+    void notifyUser({
+      userId,
+      event: "wallet.admin.adjustment",
+      title: "Tournament Refund",
+      body: `₹${amountRupees} refunded for tournament cancellation. Reason: ${reason}`,
+      data: { tournamentId, reason },
+      wallet: result.wallet,
+    }).catch(() => {});
+
+    serverLogger.info("tournament_refund_credited", { userId, tournamentId, amount: amountRupees });
+    return { success: true, ...result };
+  } catch (err: any) {
+    serverLogger.error("tournament_refund_failed", {
+      userId,
+      tournamentId,
+      message: err.message,
+    });
+    return { success: false, error: err.message };
+  }
+}
