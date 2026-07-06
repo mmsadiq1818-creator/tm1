@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Trophy, ChevronRight, RefreshCw, Calendar, CheckCircle2, Users, Flame } from "lucide-react";
+import { Trophy, ChevronRight, RefreshCw, Calendar, CheckCircle2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { BannerZone } from "@/components/banners/BannerZone";
 import { GameModeCards } from "@/components/game/GameModeCards";
@@ -65,14 +65,8 @@ export function HomeView() {
         </div>
       </div>
 
-      {/* Tournament Matches — Game Mode Cards */}
-      <div>
-        <div className="mb-2 flex items-center gap-2">
-          <Flame className="h-4 w-4 text-orange-500" />
-          <h2 className="text-base font-bold text-text-1">Tournament Matches</h2>
-        </div>
-        <GameModeCards />
-      </div>
+      {/* Game Mode Cards */}
+      <GameModeCards />
 
       {/* Daily Challenges link */}
       <button
