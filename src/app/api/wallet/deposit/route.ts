@@ -1,28 +1,24 @@
 // =====================================================================
-// POST /api/wallet/deposit — create a pending deposit + QR code
+// POST /api/wallet/deposit — create a payment request (QR code)
 // =====================================================================
 //
 // Body: { "amount": 500, "nonce": "client-generated-uuid" }
 //
-// Returns:
-//   {
-//     "success": true,
-//     "depositId": "...",
-//     "spacePayOrderId": "SP-...",
-//     "qrCodeData": "spacepay://pay?order=SP-...&amount=500"
-//   }
+// Returns (standardized per spec):
+//   200 — { success, depositId, paymentReference, qrCodeData, expiresAt }
+//   400 — INVALID_AMOUNT
+//   401 — unauthorized
+//   429 — RATE_LIMITED
+//   500 — INTERNAL_ERROR
 //
-// The user then completes payment via Space Pay using the QR code.
-// When Space Pay confirms payment, it calls POST /api/webhooks/spacepay
-// which credits the wallet (see wallet-service.creditDeposit).
-//
-// Coins are NEVER credited based on this request — only the webhook
-// can credit coins after signature verification.
+// The client NEVER decides payment success. Coins are only credited
+// when Space Pay sends a verified webhook to /api/webhooks/spacepay.
 // =====================================================================
 
 import { NextResponse } from "next/server";
 import { extractAuth, requireAuth, buildOperationContext } from "@/lib/route-auth";
-import { createDepositRequest } from "@/lib/wallet-service";
+import { createPaymentRequest } from "@/lib/payment-service";
+import { PaymentErrors, paymentErrorResponse, paymentSuccessResponse } from "@/lib/payment-errors";
 import { enforceRateLimit } from "@/lib/rate-limit-helpers";
 import { RateLimitEndpoint } from "@/lib/rate-limit-config";
 
@@ -45,39 +41,39 @@ export async function POST(req: Request) {
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json(
-      { error: "invalid_json", message: "Request body must be valid JSON" },
-      { status: 400 },
-    );
+    return paymentErrorResponse(PaymentErrors.INVALID_AMOUNT({
+      reason: "invalid_json",
+    }));
   }
 
   const { amount, nonce } = body;
   if (!amount || typeof amount !== "number" || amount <= 0) {
-    return NextResponse.json(
-      { error: "invalid_amount", message: "Amount must be a positive number" },
-      { status: 400 },
-    );
+    return paymentErrorResponse(PaymentErrors.INVALID_AMOUNT());
   }
   if (!nonce || typeof nonce !== "string") {
-    return NextResponse.json(
-      { error: "missing_nonce", message: "Client nonce required for idempotency" },
-      { status: 400 },
-    );
+    return paymentErrorResponse(PaymentErrors.INVALID_AMOUNT({
+      reason: "missing_nonce",
+    }));
   }
 
-  const result = await createDepositRequest({
+  const result = await createPaymentRequest({
     userId: auth.userId!,
     amountRupees: amount,
     clientNonce: nonce,
-    ctx: buildOperationContext(req),
   });
 
   if (!result.success) {
-    return NextResponse.json(
-      { error: "deposit_failed", message: result.error },
-      { status: 400 },
-    );
+    // Map to standardized error
+    if (result.error?.includes("Minimum") || result.error?.includes("Maximum")) {
+      return paymentErrorResponse(PaymentErrors.INVALID_AMOUNT({ reason: result.error }));
+    }
+    return paymentErrorResponse(PaymentErrors.INTERNAL_ERROR());
   }
 
-  return NextResponse.json(result, { status: 201 });
+  return paymentSuccessResponse({
+    depositId: result.depositId,
+    paymentReference: result.paymentReference,
+    qrCodeData: result.qrCodeData,
+    expiresAt: result.expiresAt,
+  }, 201);
 }

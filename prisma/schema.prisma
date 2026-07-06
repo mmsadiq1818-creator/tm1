@@ -86,6 +86,7 @@ model User {
   reviewedWithdrawals  Withdrawal[]               @relation("WithdrawalReviewer")
   financialAuditLogs   FinancialAuditLog[]
   auditLogsAsAdmin     FinancialAuditLog[]        @relation("AuditAdmin")
+  paymentLedger        PaymentLedger[]
 
   @@index([role])
   @@index([isBanned])
@@ -943,10 +944,11 @@ model Deposit {
   updatedAt           DateTime      @updatedAt @db.Timestamptz
   completedAt         DateTime?     @db.Timestamptz
 
-  user        User          @relation(fields: [userId], references: [id], onDelete: Restrict)
-  wallet      WalletV2      @relation("DepositWallet", fields: [userId], references: [userId], onDelete: Restrict, map: "deposits_wallet_fkey")
-  ledgerEntry WalletLedger? @relation("DepositLedgerEntry", fields: [ledgerEntryId], references: [id], onDelete: SetNull)
-  auditLogs   FinancialAuditLog[]
+  user           User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  wallet         WalletV2       @relation("DepositWallet", fields: [userId], references: [userId], onDelete: Restrict, map: "deposits_wallet_fkey")
+  ledgerEntry    WalletLedger?  @relation("DepositLedgerEntry", fields: [ledgerEntryId], references: [id], onDelete: SetNull)
+  auditLogs      FinancialAuditLog[]
+  paymentLedger  PaymentLedger?
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -959,6 +961,61 @@ enum DepositStatus {
   COMPLETED
   FAILED
   EXPIRED
+  CANCELLED
+}
+
+// ---------------------------------------------------------------------
+// PaymentLedger -- APPEND-ONLY IMMUTABLE payment ledger
+// ---------------------------------------------------------------------
+// Separate from WalletLedger — tracks the payment provider side of
+// every transaction. Never updated or deleted (DB triggers enforce).
+//
+// Each entry records:
+//   - Payment Reference (our internal order ID)
+//   - Transaction ID (Space Pay's payment ID)
+//   - User ID, Deposit ID (links to Deposit row)
+//   - Amount, Currency, Status
+//   - Payment Provider ("spacepay")
+//   - Webhook signature (for audit)
+// ---------------------------------------------------------------------
+
+model PaymentLedger {
+  id                String              @id @default(cuid())
+  paymentReference  String              @unique // Space Pay order ID
+  transactionId     String?             @unique // Space Pay payment ID (null until webhook)
+  userId            String
+  depositId         String              @unique
+  amount            BigInt              // paisa
+  currency          String              @default("INR")
+  status            PaymentLedgerStatus @default(PENDING)
+  paymentProvider   String              @default("spacepay")
+  webhookSignature  String?             // stored for audit
+  webhookVerifiedAt DateTime?           @db.Timestamptz
+  errorMessage      String?             // for FAILED status
+  idempotencyKey    String              @unique // prevents duplicate entries
+  // Immutable timestamp (NO updatedAt — append-only)
+  createdAt         DateTime            @default(now()) @db.Timestamptz
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  deposit Deposit @relation(fields: [depositId], references: [id], onDelete: Restrict)
+
+  @@index([paymentReference])
+  @@index([transactionId])
+  @@index([userId, createdAt])
+  @@index([depositId])
+  @@index([status, createdAt])
+  @@index([paymentProvider, createdAt])
+  @@index([idempotencyKey])
+  @@index([createdAt])
+  @@map("payment_ledger")
+}
+
+enum PaymentLedgerStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  EXPIRED
+  CANCELLED
 }
 
 // ---------------------------------------------------------------------

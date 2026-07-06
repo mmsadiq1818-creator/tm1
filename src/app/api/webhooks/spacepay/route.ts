@@ -1,143 +1,129 @@
 // =====================================================================
-// Space Pay Webhook Handler
+// POST /api/webhooks/spacepay — Space Pay webhook receiver
 // =====================================================================
 //
-// Receives payment status updates from Space Pay and credits the user's
-// wallet ONLY after verifying the webhook signature.
+// Receives payment status updates from Space Pay. This is the ONLY
+// path that can credit coins — client requests never credit.
 //
 // Security:
-//   - Signature verification via HMAC-SHA256 using SPACEPAY_WEBHOOK_SECRET
-//   - Idempotent — duplicate webhook deliveries are deduped via the
-//     Space Pay payment ID (see wallet-service.creditDeposit)
-//   - Never trusts client requests — only webhooks from Space Pay's
-//     signed payload can credit coins
+//   1. Signature verification (HMAC-SHA256, timingSafeEqual)
+//   2. Payload validation (order_id, payment_id, amount, currency, status)
+//   3. Amount verification (webhook amount must match deposit amount)
+//   4. Idempotency (duplicate webhooks don't double-credit)
 //
-// Expected Space Pay webhook payload:
-//   {
-//     "event": "payment.success",
-//     "data": {
-//       "order_id": "SP-...",
-//       "payment_id": "PAY-...",
-//       "amount": 50000,  // paisa
-//       "status": "success",
-//       "signature": "..."
-//     }
-//   }
-//
-// Response:
-//   200 OK — webhook processed (or deduped)
-//   400 Bad Request — invalid payload
-//   401 Unauthorized — signature verification failed
-//   500 Internal Server Error — processing failed (Space Pay will retry)
+// Responses (standardized per spec):
+//   200 — webhook processed (or idempotent duplicate)
+//   400 — invalid payload
+//   401 — invalid signature
+//   500 — internal error (generic message, details logged server-side)
 // =====================================================================
 
 import { NextResponse } from "next/server";
-import { creditDeposit } from "@/lib/wallet-service";
-import { verifyWebhookSignature } from "@/lib/spacepay-client";
+import {
+  verifyWebhookSignature,
+  validateWebhookPayload,
+} from "@/lib/spacepay-client";
+import { processWebhookPayment } from "@/lib/payment-service";
+import { PaymentErrors, paymentErrorResponse } from "@/lib/payment-errors";
 import { serverLogger } from "@/lib/logger";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// ---------------------------------------------------------------------
-// POST /api/webhooks/spacepay
-// ---------------------------------------------------------------------
-
 export async function POST(req: Request) {
   const rawBody = await req.text();
   const signature = req.headers.get("x-spacepay-signature");
 
-  // 1. Verify signature using the Space Pay client helper
+  // ---- 1. Verify signature ----
   if (!verifyWebhookSignature(rawBody, signature)) {
     serverLogger.warn("spacepay_webhook_signature_failed", {
       hasSignature: !!signature,
     });
-    return NextResponse.json(
-      { error: "invalid_signature" },
-      { status: 401 },
-    );
+    return paymentErrorResponse(PaymentErrors.INVALID_SIGNATURE());
   }
 
-  // 2. Parse payload
-  let payload: any;
+  // ---- 2. Parse + validate payload ----
+  let parsed: unknown;
   try {
-    payload = JSON.parse(rawBody);
+    parsed = JSON.parse(rawBody);
   } catch {
     serverLogger.warn("spacepay_webhook_invalid_json", {});
-    return NextResponse.json(
-      { error: "invalid_json" },
-      { status: 400 },
-    );
+    return paymentErrorResponse(PaymentErrors.INVALID_PAYMENT_REFERENCE({
+      reason: "invalid_json",
+    }));
   }
 
-  const { event, data } = payload;
-  if (!event || !data) {
-    return NextResponse.json(
-      { error: "missing_event_or_data" },
-      { status: 400 },
-    );
+  const validation = validateWebhookPayload(parsed);
+  if (!validation.valid || !validation.payload) {
+    serverLogger.warn("spacepay_webhook_invalid_payload", {
+      error: validation.error,
+    });
+    return paymentErrorResponse(PaymentErrors.INVALID_PAYMENT_REFERENCE({
+      reason: validation.error,
+    }));
   }
+
+  const payload = validation.payload;
 
   serverLogger.info("spacepay_webhook_received", {
-    event,
-    orderId: data.order_id,
-    paymentId: data.payment_id,
+    event: payload.event,
+    orderId: payload.data.order_id,
+    paymentId: payload.data.payment_id,
+    status: payload.data.status,
   });
 
-  // 3. Handle the event
-  if (event === "payment.success") {
-    // Credit the user's wallet
-    const result = await creditDeposit({
-      spacePayPaymentId: data.payment_id,
-      spacePayOrderId: data.order_id,
+  // ---- 3. Process the payment ----
+  try {
+    const result = await processWebhookPayment({
+      payload,
       webhookSignature: signature!,
-      ctx: {
-        ipAddress: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim(),
-        userAgent: req.headers.get("user-agent"),
-        deviceInfo: {
-          source: "spacepay_webhook",
-          event,
-        },
-      },
     });
 
-    if (!result.success && result.error !== "Already completed (idempotent)") {
-      serverLogger.error("spacepay_webhook_credit_failed", {
-        orderId: data.order_id,
-        error: result.error,
-      });
-      // Return 500 so Space Pay retries
-      return NextResponse.json(
-        { error: "credit_failed", message: result.error },
-        { status: 500 },
-      );
+    if (!result.success) {
+      // Check for specific error types
+      if (result.error?.includes("not found")) {
+        return paymentErrorResponse(PaymentErrors.PAYMENT_NOT_FOUND({
+          orderId: payload.data.order_id,
+        }));
+      }
+      if (result.error?.includes("Amount mismatch")) {
+        return paymentErrorResponse(PaymentErrors.INVALID_AMOUNT({
+          reason: result.error,
+        }));
+      }
+      if (result.error?.includes("Already processed")) {
+        return paymentErrorResponse(PaymentErrors.PAYMENT_ALREADY_PROCESSED({
+          paymentId: payload.data.payment_id,
+        }));
+      }
+      // Generic payment failure
+      return paymentErrorResponse(PaymentErrors.PAYMENT_FAILED({
+        reason: result.error,
+      }));
     }
 
-    return NextResponse.json({ ok: true, idempotent: result.error === "Already completed (idempotent)" });
-  }
-
-  if (event === "payment.failed") {
-    // Mark the deposit as failed (no wallet credit)
-    // TODO: implement markDepositFailed in wallet-service
-    serverLogger.info("spacepay_payment_failed", {
-      orderId: data.order_id,
+    // Success — return 200 (Space Pay expects 200 to stop retrying)
+    return NextResponse.json({
+      success: true,
+      idempotent: result.idempotent ?? false,
+      depositId: result.depositId,
+      amountCredited: result.amountCredited,
     });
-    return NextResponse.json({ ok: true });
-  }
-
-  if (event === "payment.expired") {
-    serverLogger.info("spacepay_payment_expired", {
-      orderId: data.order_id,
+  } catch (err: any) {
+    // NEVER expose internal error details to the client
+    serverLogger.error("spacepay_webhook_internal_error", {
+      orderId: payload.data.order_id,
+      message: err.message,
+      stack: err.stack,
     });
-    return NextResponse.json({ ok: true });
+    return paymentErrorResponse(PaymentErrors.INTERNAL_ERROR());
   }
-
-  // Unknown event — acknowledge so Space Pay doesn't retry
-  serverLogger.warn("spacepay_webhook_unknown_event", { event });
-  return NextResponse.json({ ok: true, ignored: true });
 }
 
 // Disallow GET
 export async function GET() {
-  return NextResponse.json({ error: "method_not_allowed" }, { status: 405 });
+  return NextResponse.json(
+    { error: "method_not_allowed" },
+    { status: 405 },
+  );
 }

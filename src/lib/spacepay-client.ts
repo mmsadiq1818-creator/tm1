@@ -245,3 +245,107 @@ export async function checkSpacePayHealth(): Promise<{ status: "up" | "down"; la
     return { status: "down", error: err.message };
   }
 }
+
+// ---------------------------------------------------------------------
+// Webhook payload validation
+// ---------------------------------------------------------------------
+//
+// Validates the parsed webhook payload against the expected structure.
+// The signature is verified separately (verifyWebhookSignature) because
+// it operates on the raw body, not the parsed JSON.
+// ---------------------------------------------------------------------
+
+export interface WebhookPayload {
+  event: string;
+  data: {
+    order_id: string;
+    payment_id: string;
+    amount: number; // paisa
+    currency: string;
+    status: "success" | "failed" | "expired" | "pending";
+    transaction_id?: string;
+    paid_at?: string;
+  };
+}
+
+export interface ValidationResult {
+  valid: boolean;
+  error?: string;
+  payload?: WebhookPayload;
+}
+
+/**
+ * Validate a parsed webhook payload.
+ *
+ * Checks:
+ *   1. Top-level structure (event + data)
+ *   2. order_id present and non-empty
+ *   3. payment_id present and non-empty
+ *   4. amount is a positive number
+ *   5. currency is "INR" (only supported currency for now)
+ *   6. status is one of the allowed values
+ *
+ * Returns { valid: true, payload } on success, { valid: false, error } on failure.
+ */
+export function validateWebhookPayload(raw: unknown): ValidationResult {
+  if (!raw || typeof raw !== "object") {
+    return { valid: false, error: "Payload must be a JSON object" };
+  }
+
+  const obj = raw as Record<string, unknown>;
+
+  if (!obj.event || typeof obj.event !== "string") {
+    return { valid: false, error: "Missing or invalid 'event' field" };
+  }
+
+  if (!obj.data || typeof obj.data !== "object") {
+    return { valid: false, error: "Missing or invalid 'data' field" };
+  }
+
+  const data = obj.data as Record<string, unknown>;
+
+  // order_id
+  if (!data.order_id || typeof data.order_id !== "string") {
+    return { valid: false, error: "Missing or invalid 'data.order_id'" };
+  }
+
+  // payment_id
+  if (!data.payment_id || typeof data.payment_id !== "string") {
+    return { valid: false, error: "Missing or invalid 'data.payment_id'" };
+  }
+
+  // amount — must be a positive integer (paisa)
+  if (typeof data.amount !== "number" || data.amount <= 0 || !Number.isInteger(data.amount)) {
+    return { valid: false, error: "Missing or invalid 'data.amount' (must be positive integer paisa)" };
+  }
+
+  // currency
+  if (!data.currency || typeof data.currency !== "string") {
+    return { valid: false, error: "Missing or invalid 'data.currency'" };
+  }
+  if (data.currency !== "INR") {
+    return { valid: false, error: `Unsupported currency: ${data.currency} (only INR supported)` };
+  }
+
+  // status
+  const validStatuses = ["success", "failed", "expired", "pending"];
+  if (!data.status || !validStatuses.includes(data.status as string)) {
+    return { valid: false, error: `Invalid 'data.status': must be one of ${validStatuses.join(", ")}` };
+  }
+
+  return {
+    valid: true,
+    payload: {
+      event: obj.event,
+      data: {
+        order_id: data.order_id,
+        payment_id: data.payment_id,
+        amount: data.amount,
+        currency: data.currency,
+        status: data.status as WebhookPayload["data"]["status"],
+        transaction_id: data.transaction_id as string | undefined,
+        paid_at: data.paid_at as string | undefined,
+      },
+    },
+  };
+}
