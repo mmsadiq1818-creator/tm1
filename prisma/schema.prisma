@@ -78,6 +78,14 @@ model User {
   bannersDismissed BannerDismissal[]
   bannerClicks     BannerClick[]
   bannerImpressions BannerImpression[]
+  // Production wallet (v2) relations
+  walletV2             WalletV2?
+  walletLedger         WalletLedger[]
+  deposits             Deposit[]
+  withdrawalsV2        Withdrawal[]
+  reviewedWithdrawals  Withdrawal[]               @relation("WithdrawalReviewer")
+  financialAuditLogs   FinancialAuditLog[]
+  auditLogsAsAdmin     FinancialAuditLog[]        @relation("AuditAdmin")
 
   @@index([role])
   @@index([isBanned])
@@ -202,6 +210,8 @@ model Tournament {
   participants TournamentParticipant[]
   transactions Transaction[]
   chatMessages ChatMessage[]
+  walletLedgerEntries WalletLedger[]
+  financialAuditLogs  FinancialAuditLog[]
 
   @@index([status])
   @@index([gameSlug])
@@ -861,4 +871,257 @@ enum TicketPriority {
   MEDIUM
   HIGH
   URGENT
+}
+// =====================================================================
+// PRODUCTION WALLET SYSTEM (v2)
+// =====================================================================
+// Enterprise-grade wallet with two balances only:
+//   - availableCoins: spendable (tournament join, withdrawal request)
+//   - heldCoins:      locked for pending withdrawals, NOT spendable
+//
+// Withdrawals are tracked in a dedicated Withdrawal table with statuses:
+//   PENDING -> APPROVED | REJECTED | CANCELLED
+//
+// All balance changes are recorded in the immutable WalletLedger.
+// All financial operations are recorded in the immutable FinancialAuditLog.
+//
+// Design rules enforced at the DB layer:
+//   - CHECK (available_coins >= 0)  -- added via raw SQL in migration
+//   - CHECK (held_coins >= 0)       -- added via raw SQL in migration
+//   - Unique idempotency keys on every ledger entry / audit log / deposit / withdrawal
+//   - Row-level locking via SELECT ... FOR UPDATE in wallet-service.ts
+//   - Append-only: ledger + audit logs have NO updatedAt field
+// =====================================================================
+
+// ---------------------------------------------------------------------
+// WalletV2 -- production 2-balance wallet
+// ---------------------------------------------------------------------
+
+model WalletV2 {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  availableCoins  BigInt   @default(0) // spendable
+  heldCoins       BigInt   @default(0) // locked for pending withdrawals
+  isFrozen        Boolean  @default(false)
+  totalDeposited  BigInt   @default(0)
+  totalWithdrawn  BigInt   @default(0)
+  totalWon        BigInt   @default(0)
+  totalSpent      BigInt   @default(0)
+  version         Int      @default(0)
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  ledger      WalletLedger[] @relation("WalletLedgerOwner")
+  deposits    Deposit[]      @relation("DepositWallet")
+  withdrawals Withdrawal[]   @relation("WithdrawalWallet")
+
+  @@index([isFrozen])
+  @@map("wallets_v2")
+}
+
+// ---------------------------------------------------------------------
+// Deposit -- Space Pay payment lifecycle
+// ---------------------------------------------------------------------
+
+model Deposit {
+  id                  String        @id @default(cuid())
+  userId              String
+  amount              BigInt        // paisa
+  status              DepositStatus @default(PENDING)
+  spacePayOrderId     String        @unique
+  spacePayPaymentId   String?       @unique
+  qrCodeData          String?
+  webhookVerifiedAt   DateTime?     @db.Timestamptz
+  webhookSignature    String?
+  idempotencyKey      String        @unique
+  ledgerEntryId       String?       @unique
+  note                String?
+  createdAt           DateTime      @default(now()) @db.Timestamptz
+  updatedAt           DateTime      @updatedAt @db.Timestamptz
+  completedAt         DateTime?     @db.Timestamptz
+
+  user        User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  wallet      WalletV2      @relation("DepositWallet", fields: [userId], references: [userId], onDelete: Restrict, map: "deposits_wallet_fkey")
+  ledgerEntry WalletLedger? @relation("DepositLedgerEntry", fields: [ledgerEntryId], references: [id], onDelete: SetNull)
+  auditLogs   FinancialAuditLog[]
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([spacePayPaymentId])
+  @@map("deposits")
+}
+
+enum DepositStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+
+// ---------------------------------------------------------------------
+// Withdrawal -- user-initiated cash-out
+// ---------------------------------------------------------------------
+
+model Withdrawal {
+  id                     String            @id @default(cuid())
+  userId                 String
+  amount                 BigInt            // paisa
+  status                 WithdrawalStatus  @default(PENDING)
+  upiId                  String
+  accountName            String
+  reviewedBy             String?
+  reviewedAt             DateTime?         @db.Timestamptz
+  adminNote              String?
+  rejectionReason        String?
+  idempotencyKey         String            @unique
+  holdLedgerEntryId      String?           @unique
+  resolveLedgerEntryId   String?           @unique
+  createdAt              DateTime          @default(now()) @db.Timestamptz
+  updatedAt              DateTime          @updatedAt @db.Timestamptz
+
+  user               User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  wallet             WalletV2       @relation("WithdrawalWallet", fields: [userId], references: [userId], onDelete: Restrict, map: "withdrawals_v2_wallet_fkey")
+  reviewedByUser     User?          @relation("WithdrawalReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  holdLedgerEntry    WalletLedger?  @relation("WithdrawalHoldLedger", fields: [holdLedgerEntryId], references: [id], onDelete: SetNull)
+  resolveLedgerEntry WalletLedger?  @relation("WithdrawalResolveLedger", fields: [resolveLedgerEntryId], references: [id], onDelete: SetNull)
+  auditLogs          FinancialAuditLog[]
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([reviewedBy])
+  @@map("withdrawals_v2")
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+// ---------------------------------------------------------------------
+// WalletLedger -- APPEND-ONLY IMMUTABLE ledger
+// ---------------------------------------------------------------------
+
+model WalletLedger {
+  id                String             @id @default(cuid())
+  referenceId       String             @unique
+  userId            String
+  depositId         String?            @unique
+  tournamentId      String?
+  matchId           String?
+  transactionType   LedgerTransactionType
+  transactionSource LedgerTransactionSource
+  amount            BigInt
+  availableBefore   BigInt
+  availableAfter    BigInt
+  heldBefore        BigInt
+  heldAfter         BigInt
+  description       String
+  idempotencyKey    String             @unique
+  createdAt         DateTime           @default(now()) @db.Timestamptz
+
+  user       User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  wallet     WalletV2     @relation("WalletLedgerOwner", fields: [userId], references: [userId], onDelete: Restrict, map: "wallet_ledger_wallet_fkey")
+  deposit    Deposit?     @relation("DepositLedgerEntry")
+  tournament Tournament?  @relation(fields: [tournamentId], references: [id], onDelete: SetNull)
+  auditLogs  FinancialAuditLog[]
+  // Back-relations for the two withdrawal ledger entries (hold + resolve)
+  withdrawalHold    Withdrawal?  @relation("WithdrawalHoldLedger")
+  withdrawalResolve Withdrawal?  @relation("WithdrawalResolveLedger")
+
+  @@index([userId, createdAt])
+  @@index([referenceId])
+  @@index([depositId])
+  @@index([tournamentId])
+  @@index([matchId])
+  @@index([transactionType, createdAt])
+  @@index([transactionSource, createdAt])
+  @@index([idempotencyKey])
+  @@index([createdAt])
+  @@map("wallet_ledger")
+}
+
+enum LedgerTransactionType {
+  CREDIT
+  DEBIT
+}
+
+enum LedgerTransactionSource {
+  DEPOSIT
+  TOURNAMENT_ENTRY
+  TOURNAMENT_PRIZE
+  TOURNAMENT_REFUND
+  WITHDRAWAL_HOLD
+  WITHDRAWAL_APPROVED
+  WITHDRAWAL_REJECTED
+  WITHDRAWAL_CANCELLED
+  REFERRAL_BONUS
+  ADMIN_ADJUSTMENT
+  KILL_REWARD
+}
+
+// ---------------------------------------------------------------------
+// FinancialAuditLog -- APPEND-ONLY IMMUTABLE audit trail
+// ---------------------------------------------------------------------
+
+model FinancialAuditLog {
+  id                String   @id @default(cuid())
+  userId            String
+  adminId           String?
+  transactionId     String?  @unique
+  depositId         String?
+  withdrawalId      String?
+  tournamentId      String?
+  action            String
+  availableBefore   BigInt
+  availableAfter    BigInt
+  heldBefore        BigInt
+  heldAfter         BigInt
+  ipAddress         String?
+  deviceInfo        Json?
+  reason            String?
+  metadata          Json?
+  idempotencyKey    String   @unique
+  createdAt         DateTime @default(now()) @db.Timestamptz
+
+  user        User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  admin       User?         @relation("AuditAdmin", fields: [adminId], references: [id], onDelete: SetNull)
+  transaction WalletLedger? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  deposit     Deposit?      @relation(fields: [depositId], references: [id], onDelete: SetNull)
+  withdrawal  Withdrawal?   @relation(fields: [withdrawalId], references: [id], onDelete: SetNull)
+  tournament  Tournament?   @relation(fields: [tournamentId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([adminId, createdAt])
+  @@index([action, createdAt])
+  @@index([depositId])
+  @@index([withdrawalId])
+  @@index([tournamentId])
+  @@index([transactionId])
+  @@index([idempotencyKey])
+  @@index([createdAt])
+  @@map("financial_audit_logs")
+}
+
+// ---------------------------------------------------------------------
+// IdempotencyKey -- dedup registry for all financial operations
+// ---------------------------------------------------------------------
+
+model IdempotencyKey {
+  id              String   @id @default(cuid())
+  key             String   @unique
+  operationType   String
+  userId          String?
+  result          Json?
+  expiresAt       DateTime @db.Timestamptz
+  createdAt       DateTime @default(now()) @db.Timestamptz
+
+  @@index([key])
+  @@index([operationType, createdAt])
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
 }
