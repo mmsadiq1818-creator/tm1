@@ -318,7 +318,7 @@ function MatchRow({
       </div>
 
       {/* Details */}
-      <div className="p-3 space-y-3">
+      <div className="px-3 pt-2 pb-3 space-y-2">
         {/* 3-column stats: Prize Pool / Per Kill / Entry Fee */}
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-lg bg-overlay/60 p-2 text-center">
@@ -354,8 +354,8 @@ function MatchRow({
         </div>
 
         {/* Slots progress + Join button */}
-        <div className="space-y-2">
-          <div>
+        <div className="flex items-center gap-3 pt-1">
+          <div className="flex-1">
             <div className="flex items-center justify-between text-[10px] mb-1">
               <span className="flex items-center gap-1 text-text-2">
                 <Users className="h-2.5 w-2.5" />
@@ -379,7 +379,7 @@ function MatchRow({
             onClick={(e) => { e.stopPropagation(); onJoin(); }}
             disabled={isJoined || isFull}
             className={cn(
-              "flex w-full items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold transition-all active:scale-95",
+              "flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-4 py-2.5 text-xs font-bold transition-all active:scale-95",
               isJoined
                 ? "bg-green-500/15 text-green-400"
                 : isFull
