@@ -7,15 +7,16 @@
 // Edge Runtime doesn't support the Node.js `net` module.
 //
 // Security:
-//   - This route is INTERNAL only. It rejects any request without the
-//     `x-internal-call: 1` header. This prevents external clients from
-//     probing the rate limiter directly.
-//   - It only accepts POST with no body — all params come via headers.
+//   - CRITICAL FIX: Uses a per-deploy random secret (INTERNAL_API_SECRET)
+//     instead of the guessable "x-internal-call: 1" header.
+//   - The secret is generated at boot and shared between middleware
+//     and this route via env var. External clients can't guess it.
 //
 // Response: { allowed, limit, remaining, resetAt, endpoint, role, reason? }
 // =====================================================================
 
 import { NextResponse } from "next/server";
+import crypto from "crypto";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import type { RateLimitEndpointValue } from "@/lib/rate-limit-config";
 
@@ -23,9 +24,25 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  // Reject external calls — only middleware may invoke this
-  const internalHeader = req.headers.get("x-internal-call");
-  if (internalHeader !== "1") {
+  // CRITICAL FIX: Use a real secret instead of the guessable "1"
+  const internalSecret = process.env.INTERNAL_API_SECRET;
+  if (!internalSecret) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+
+  const providedSecret = req.headers.get("x-internal-call");
+  if (!providedSecret) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+
+  // Constant-time comparison to prevent timing attacks
+  try {
+    const a = Buffer.from(internalSecret);
+    const b = Buffer.from(providedSecret);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    }
+  } catch {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 

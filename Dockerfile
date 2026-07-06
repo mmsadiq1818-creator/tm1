@@ -78,15 +78,15 @@ COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 
 # Copy Prisma client + schema (needed at runtime for migrations)
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@prisma ./node_modules/@prisma
+
+# CRITICAL FIX: Copy the full node_modules so worker + socket processes
+# can import bullmq, ioredis, socket.io, prom-client, etc.
+# (The standalone build only bundles deps for the Next.js server.js;
+#  the worker and socket processes run tsx directly and need node_modules.)
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules ./node_modules
 
 # Copy package.json (for npm scripts like worker:prod)
 COPY --chown=nextjs:nodejs package.json ./
-
-# Copy tsx for running the worker + socket servers
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/tsx ./node_modules/tsx
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.bin/tsx ./node_modules/.bin/tsx
 
 # Copy the server source files (for worker + socket processes)
 COPY --chown=nextjs:nodejs src ./src

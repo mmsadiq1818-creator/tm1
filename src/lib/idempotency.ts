@@ -112,6 +112,26 @@ export async function claimIdempotencyKey(
         where: { key },
         select: { result: true },
       });
+      // CRITICAL FIX: If result is null/undefined, the prior attempt failed
+      // mid-flight. Delete the key so this attempt can re-claim it.
+      if (existing && existing.result === null) {
+        await db.idempotencyKey.delete({ where: { key } }).catch(() => {});
+        // Re-claim
+        try {
+          await db.idempotencyKey.create({
+            data: {
+              key,
+              operationType,
+              userId,
+              expiresAt: new Date(Date.now() + IDEMPOTENCY_TTL_MS),
+            },
+          });
+          return { claimed: true };
+        } catch {
+          // Another concurrent retry won the race — return as not claimed
+          return { claimed: false, result: undefined };
+        }
+      }
       return { claimed: false, result: existing?.result };
     }
     throw err;
@@ -126,10 +146,36 @@ export async function recordIdempotencyResult(
   key: string,
   result: any,
 ): Promise<void> {
-  await db.idempotencyKey.update({
-    where: { key },
-    data: { result: result as any },
-  });
+  try {
+    await db.idempotencyKey.update({
+      where: { key },
+      data: { result: result as any },
+    });
+  } catch (err: any) {
+    // P2025 = record not found (key was deleted between claim and record)
+    // Log but don't throw — the operation already succeeded
+    if (err?.code === "P2025") {
+      // Key was cleaned up — not an error, just log
+      return;
+    }
+    throw err;
+  }
+}
+
+/**
+ * CRITICAL FIX: Release an idempotency key on operation failure.
+ *
+ * When a financial operation fails (transaction rollback, error, etc.),
+ * the idempotency key must be released so retries can re-claim it.
+ * Without this, a transient failure permanently bricks the operation
+ * for 30 days (idempotency key TTL), and the user's money is stuck.
+ */
+export async function releaseIdempotencyKey(key: string): Promise<void> {
+  try {
+    await db.idempotencyKey.delete({ where: { key } });
+  } catch {
+    // Key may already be deleted — ignore
+  }
 }
 
 // ---------------------------------------------------------------------

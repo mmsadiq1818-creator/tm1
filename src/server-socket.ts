@@ -164,7 +164,7 @@ const io = new Server(httpServer, {
   // it receives any events it missed during the disconnect
   connectionStateRecovery: {
     maxDisconnectionDuration: 2 * 60 * 1000,
-    skipMiddlewares: true,
+    skipMiddlewares: false,
   },
 });
 

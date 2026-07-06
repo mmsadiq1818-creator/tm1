@@ -203,7 +203,7 @@ async function shutdown(signal: string) {
   serverLogger.info("worker_shutdown_started", { signal });
 
   // Stop accepting new jobs — current jobs finish their current attempt
-  await Promise.all(workers.map((w) => w.close(false))); // false = don't wait for active jobs
+  await Promise.all(workers.map((w) => w.close(true))); // false = don't wait for active jobs
 
   // Close queue connections
   await closeAllQueues();

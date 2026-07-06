@@ -308,18 +308,25 @@ export async function getBannersCached(
     cacheKey,
     async () => {
       const now = new Date();
+      // CRITICAL FIX: Use AND array instead of two OR keys (second overwrote first)
       const banners = await db.banner.findMany({
         where: {
           isActive: true,
-          ...(targetScreen ? {
-            OR: [
-              { targetScreen: "ALL" },
-              { targetScreen: targetScreen as any },
-            ],
-          } : {}),
-          OR: [
-            { expiresAt: null },
-            { expiresAt: { gt: now } },
+          AND: [
+            // Screen filter (if specified)
+            ...(targetScreen ? [{
+              OR: [
+                { targetScreen: "ALL" as const },
+                { targetScreen: targetScreen as any },
+              ],
+            }] : []),
+            // Expiry filter (not expired)
+            {
+              OR: [
+                { expiresAt: null },
+                { expiresAt: { gt: now } },
+              ],
+            },
           ],
         },
         orderBy: { priority: "desc" },

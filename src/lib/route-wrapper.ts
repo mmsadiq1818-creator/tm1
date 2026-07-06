@@ -52,7 +52,7 @@ export function withLogContext(handler: RouteHandler): (req: Request) => Promise
     const url = new URL(req.url);
     const requestId = req.headers.get("x-request-id") ?? generateRequestId();
     const correlationId = req.headers.get("x-correlation-id") ?? requestId;
-    const auth = extractAuth(req);
+    const auth = await extractAuth(req);
     const ipAddress = extractIp(req);
 
     const context: LogContext = {
@@ -124,7 +124,7 @@ export function withLogContextParams<Params extends Record<string, string>>(
     const url = new URL(req.url);
     const requestId = req.headers.get("x-request-id") ?? generateRequestId();
     const correlationId = req.headers.get("x-correlation-id") ?? requestId;
-    const auth = extractAuth(req);
+    const auth = await extractAuth(req);
     const ipAddress = extractIp(req);
 
     const context: LogContext = {

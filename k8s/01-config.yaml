@@ -22,6 +22,7 @@ stringData:
   # Database (override in production)
   DATABASE_URL: postgresql://tournamenthub:CHANGE_ME@postgres:5432/tournamenthub?schema=public
   DIRECT_URL: postgresql://tournamenthub:CHANGE_ME@postgres:5432/tournamenthub?schema=public
+  POSTGRES_PASSWORD: CHANGE_ME
 
   # Redis
   REDIS_URL: redis://redis:6379/0
@@ -36,6 +37,9 @@ stringData:
 
   # Metrics endpoint protection
   METRICS_AUTH_TOKEN: CHANGE_ME_METRICS_TOKEN
+
+  # Internal API secret (for rate-limit-check route)
+  INTERNAL_API_SECRET: CHANGE_ME_INTERNAL_SECRET
 
 ---
 # ConfigMap — non-sensitive configuration

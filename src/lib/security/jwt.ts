@@ -49,6 +49,17 @@ if (!ACCESS_SECRET || !REFRESH_SECRET) {
 const DEV_ACCESS_SECRET = "dev-access-secret-do-not-use-in-production";
 const DEV_REFRESH_SECRET = "dev-refresh-secret-do-not-use-in-production";
 
+// CRITICAL FIX: In production, refuse to boot if secrets are missing.
+// In development, fall back to dev secrets so the app can still run.
+const IS_PRODUCTION = process.env.NODE_ENV === "production";
+
+if (IS_PRODUCTION && (!ACCESS_SECRET || !REFRESH_SECRET)) {
+  throw new Error(
+    "JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be set in production. " +
+    "Generate with: openssl rand -base64 32"
+  );
+}
+
 const accessSecret = ACCESS_SECRET ?? DEV_ACCESS_SECRET;
 const refreshSecret = REFRESH_SECRET ?? DEV_REFRESH_SECRET;
 

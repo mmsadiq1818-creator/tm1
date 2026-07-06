@@ -42,7 +42,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  const auth = extractAuth(req);
+  const auth = await extractAuth(req);
   const adminCheck = requireAdmin(auth);
   if (adminCheck) return adminCheck;
 
@@ -114,7 +114,7 @@ export async function GET(req: Request) {
 // =====================================================================
 
 export async function POST(req: Request) {
-  const auth = extractAuth(req);
+  const auth = await extractAuth(req);
   const adminCheck = requireAdmin(auth);
   if (adminCheck) return adminCheck;
 

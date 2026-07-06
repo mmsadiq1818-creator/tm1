@@ -51,7 +51,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: tournamenthub-secrets
-                  key: DATABASE_URL
+                  key: POSTGRES_PASSWORD
             - name: POSTGRES_DB
               value: tournamenthub
             - name: PGDATA

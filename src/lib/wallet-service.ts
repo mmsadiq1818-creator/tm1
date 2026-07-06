@@ -19,6 +19,7 @@ import { db, runSerializableTx, rupeesToPaisa, paisaToRupees, type TxClient } fr
 import {
   claimIdempotencyKey,
   recordIdempotencyResult,
+  releaseIdempotencyKey,
   userOpIdempotencyKey,
   adminOpIdempotencyKey,
   webhookIdempotencyKey,
@@ -301,20 +302,9 @@ export async function requestWithdrawal(params: {
     return { success: false, error: `Minimum withdrawal is ₹${paisaToRupees(minWithdrawalPaisa)}` };
   }
 
-  // Check daily limit
-  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const todayWithdrawals = await db.withdrawal.aggregate({
-    where: {
-      userId,
-      createdAt: { gte: dayAgo },
-      status: { in: ["PENDING", "APPROVED"] },
-    },
-    _sum: { amount: true },
-  });
-  const todayTotal = todayWithdrawals._sum.amount ?? 0n;
-  if (todayTotal + amount > maxWithdrawalDailyPaisa) {
-    return { success: false, error: `Daily withdrawal limit is ₹${paisaToRupees(maxWithdrawalDailyPaisa)}` };
-  }
+  // CRITICAL FIX: Daily limit check moved INSIDE the transaction (after wallet lock)
+  // to prevent concurrent requests from bypassing the limit.
+  // (Previously checked outside the txn — two concurrent requests both passed.)
 
   // ---- Idempotency check ----
   const idemKey = userOpIdempotencyKey("withdrawal.request", userId, clientNonce);
@@ -334,6 +324,22 @@ export async function requestWithdrawal(params: {
         throw new Error(
           `Insufficient available coins (have ₹${paisaToRupees(wallet.availableCoins)}, need ₹${paisaToRupees(amount)})`,
         );
+      }
+
+      // CRITICAL FIX: Daily withdrawal limit check — INSIDE the transaction
+      // (after wallet lock) so concurrent requests can't bypass it.
+      const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const todayWithdrawals = await tx.withdrawal.aggregate({
+        where: {
+          userId,
+          createdAt: { gte: dayAgo },
+          status: { in: ["PENDING", "APPROVED"] },
+        },
+        _sum: { amount: true },
+      });
+      const todayTotal = todayWithdrawals._sum.amount ?? 0n;
+      if (todayTotal + amount > maxWithdrawalDailyPaisa) {
+        throw new Error(`Daily withdrawal limit is ₹${paisaToRupees(maxWithdrawalDailyPaisa)}`);
       }
 
       const availableBefore = wallet.availableCoins;
@@ -429,6 +435,8 @@ export async function requestWithdrawal(params: {
       message: err.message,
       idemKey,
     });
+    await releaseIdempotencyKey(idemKey).catch(() => {});
+
     return { success: false, error: err.message };
   }
 }
@@ -560,6 +568,8 @@ export async function approveWithdrawal(params: {
       adminId,
       message: err.message,
     });
+    await releaseIdempotencyKey(idemKey).catch(() => {});
+
     return { success: false, error: err.message };
   }
 }
@@ -683,6 +693,8 @@ export async function rejectWithdrawal(params: {
       adminId,
       message: err.message,
     });
+    await releaseIdempotencyKey(idemKey).catch(() => {});
+
     return { success: false, error: err.message };
   }
 }
@@ -784,6 +796,8 @@ export async function cancelWithdrawal(params: {
       userId,
       message: err.message,
     });
+    await releaseIdempotencyKey(idemKey).catch(() => {});
+
     return { success: false, error: err.message };
   }
 }
@@ -867,6 +881,8 @@ export async function createDepositRequest(params: {
     return { success: true, ...result };
   } catch (err: any) {
     serverLogger.error("deposit_create_failed", { userId, message: err.message });
+    await releaseIdempotencyKey(idemKey).catch(() => {});
+
     return { success: false, error: err.message };
   }
 }
@@ -1019,6 +1035,8 @@ export async function creditDeposit(params: {
       spacePayOrderId,
       message: err.message,
     });
+    await releaseIdempotencyKey(idemKey).catch(() => {});
+
     return { success: false, error: err.message };
   }
 }
@@ -1109,6 +1127,8 @@ export async function debitTournamentEntry(params: {
       tournamentId,
       message: err.message,
     });
+    await releaseIdempotencyKey(idemKey).catch(() => {});
+
     return { success: false, error: err.message };
   }
 }
@@ -1207,6 +1227,8 @@ export async function creditTournamentPrize(params: {
       tournamentId,
       message: err.message,
     });
+    await releaseIdempotencyKey(idemKey).catch(() => {});
+
     return { success: false, error: err.message };
   }
 }
@@ -1315,6 +1337,8 @@ export async function adminAdjustWallet(params: {
       adminId,
       message: err.message,
     });
+    await releaseIdempotencyKey(idemKey).catch(() => {});
+
     return { success: false, error: err.message };
   }
 }
@@ -1479,6 +1503,8 @@ export async function creditTournamentRefund(params: {
       tournamentId,
       message: err.message,
     });
+    await releaseIdempotencyKey(idemKey).catch(() => {});
+
     return { success: false, error: err.message };
   }
 }

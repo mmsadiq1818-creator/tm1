@@ -40,23 +40,20 @@ import {
 // ---------------------------------------------------------------------
 
 function extractAuthFromRequest(req: Request): { userId: string | null; role: string | null } {
+  // CRITICAL FIX: Use verified JWT instead of decode-only.
+  // CRITICAL FIX: x-user-id / x-user-role headers NO LONGER trusted.
+  const { verifyAccessToken } = require("./security/jwt");
+
   // Session cookie
   const cookieHeader = req.headers.get("cookie") ?? "";
   for (const cookie of cookieHeader.split(";")) {
     const [name, ...valueParts] = cookie.trim().split("=");
     const value = valueParts.join("=");
-    if (name === "session" || name === "next-auth.session-token") {
-      try {
-        const parts = value.split(".");
-        if (parts.length >= 2) {
-          const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf-8"));
-          return {
-            userId: payload.sub ?? payload.userId ?? null,
-            role: payload.role ?? null,
-          };
-        }
-      } catch {
-        // ignore
+    if ((name === "session" || name === "next-auth.session-token") && value) {
+      const result = verifyAccessToken(value);
+      if (result.valid && result.payload) {
+        const p = result.payload as any;
+        return { userId: p.sub ?? p.userId ?? null, role: p.role ?? null };
       }
     }
   }
@@ -64,26 +61,14 @@ function extractAuthFromRequest(req: Request): { userId: string | null; role: st
   // Bearer token
   const authHeader = req.headers.get("authorization");
   if (authHeader?.startsWith("Bearer ")) {
-    try {
-      const token = authHeader.slice(7);
-      const parts = token.split(".");
-      if (parts.length >= 2) {
-        const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf-8"));
-        return {
-          userId: payload.sub ?? payload.userId ?? null,
-          role: payload.role ?? null,
-        };
-      }
-    } catch {
-      // ignore
+    const result = verifyAccessToken(authHeader.slice(7));
+    if (result.valid && result.payload) {
+      const p = result.payload as any;
+      return { userId: p.sub ?? p.userId ?? null, role: p.role ?? null };
     }
   }
 
-  // Headers from upstream gateway
-  const userIdHeader = req.headers.get("x-user-id");
-  const roleHeader = req.headers.get("x-user-role");
-  if (userIdHeader) return { userId: userIdHeader, role: roleHeader };
-
+  // Upstream gateway headers — REMOVED (CRITICAL-1 fix)
   return { userId: null, role: null };
 }
 

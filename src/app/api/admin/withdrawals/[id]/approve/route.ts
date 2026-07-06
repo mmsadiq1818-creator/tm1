@@ -39,7 +39,7 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = extractAuth(req);
+  const auth = await extractAuth(req);
   const adminCheck = requireAdmin(auth);
   if (adminCheck) return adminCheck;
 

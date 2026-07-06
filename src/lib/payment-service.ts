@@ -22,6 +22,7 @@ import { serverLogger } from "./logger";
 import {
   claimIdempotencyKey,
   recordIdempotencyResult,
+  releaseIdempotencyKey,
   userOpIdempotencyKey,
   webhookIdempotencyKey,
   generateSpacePayOrderId,
@@ -297,9 +298,13 @@ export async function processWebhookPayment(params: {
       });
       if (!deposit) throw new Error("Deposit not found");
 
-      // 2. Check if already completed (race condition / duplicate webhook)
+      // 2. Check if already processed (race condition / duplicate webhook)
+      // CRITICAL FIX: Also reject EXPIRED/FAILED/CANCELLED — don't re-credit
       if (deposit.status === "COMPLETED") {
         return { alreadyCompleted: true, depositId: deposit.id };
+      }
+      if (deposit.status === "EXPIRED" || deposit.status === "FAILED" || deposit.status === "CANCELLED") {
+        throw new Error(`Deposit is ${deposit.status} — cannot credit`);
       }
 
       // 3. Verify webhook amount matches deposit amount
@@ -478,6 +483,8 @@ export async function processWebhookPayment(params: {
       idempotent: result.alreadyCompleted,
     };
   } catch (err: any) {
+    // CRITICAL FIX: Release the idempotency key on failure so retries can re-claim
+    await releaseIdempotencyKey(idemKey).catch(() => {});
     serverLogger.error("webhook_payment_failed", {
       orderId: order_id,
       paymentId: payment_id,
@@ -498,41 +505,56 @@ async function handleFailedPayment(
   webhookSignature: string,
 ): Promise<void> {
   try {
-    const deposit = await db.deposit.findUnique({
-      where: { spacePayOrderId: orderId },
-    });
-    if (!deposit) return;
-    if (deposit.status !== "PENDING") return; // already processed
+    // CRITICAL FIX: Wrap in a SERIALIZABLE transaction with FOR UPDATE
+    // to prevent TOCTOU race with concurrent success webhooks.
+    await runSerializableTx(async (tx) => {
+      // Lock the deposit row
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "deposits" WHERE "spacePayOrderId" = ${orderId} FOR UPDATE
+      `;
+      if (rows.length === 0) return;
 
-    const newStatus = status === "expired" ? "EXPIRED" : "FAILED";
+      const deposit = await tx.deposit.findUnique({
+        where: { spacePayOrderId: orderId },
+      });
+      if (!deposit) return;
 
-    await db.deposit.update({
-      where: { id: deposit.id },
-      data: {
+      // Re-check status under lock — don't overwrite COMPLETED
+      if (deposit.status !== "PENDING") return;
+
+      const newStatus = status === "expired" ? "EXPIRED" : "FAILED";
+
+      // Conditional update — only updates if still PENDING (extra safety)
+      const updated = await tx.deposit.updateMany({
+        where: { id: deposit.id, status: "PENDING" },
+        data: {
+          status: newStatus,
+          spacePayPaymentId: paymentId,
+          webhookVerifiedAt: new Date(),
+          webhookSignature,
+          completedAt: new Date(),
+          note: `Payment ${status} by Space Pay`,
+        },
+      });
+
+      if (updated.count === 0) return; // Another transaction changed it first
+
+      await tx.paymentLedger.update({
+        where: { depositId: deposit.id },
+        data: {
+          transactionId: paymentId,
+          status: newStatus === "EXPIRED" ? "EXPIRED" : "FAILED",
+          webhookSignature,
+          webhookVerifiedAt: new Date(),
+          errorMessage: `Payment ${status}`,
+        },
+      });
+
+      serverLogger.info("payment_marked_failed", {
+        orderId,
+        paymentId,
         status: newStatus,
-        spacePayPaymentId: paymentId,
-        webhookVerifiedAt: new Date(),
-        webhookSignature,
-        completedAt: new Date(),
-        note: `Payment ${status} by Space Pay`,
-      },
-    });
-
-    await db.paymentLedger.update({
-      where: { depositId: deposit.id },
-      data: {
-        transactionId: paymentId,
-        status: newStatus === "EXPIRED" ? "EXPIRED" : "FAILED",
-        webhookSignature,
-        webhookVerifiedAt: new Date(),
-        errorMessage: `Payment ${status}`,
-      },
-    });
-
-    serverLogger.info("payment_marked_failed", {
-      orderId,
-      paymentId,
-      status: newStatus,
+      });
     });
   } catch (err: any) {
     serverLogger.error("handle_failed_payment_error", {
@@ -550,51 +572,64 @@ export async function expirePayment(params: {
   spacePayOrderId: string;
   depositId: string;
 }): Promise<{ expired: boolean; reason?: string }> {
-  const { spacePayOrderId, depositId } = params;
+  const { spacePayOrderId } = params;
 
   try {
-    const deposit = await db.deposit.findUnique({
-      where: { spacePayOrderId },
+    // CRITICAL FIX: Wrap in a SERIALIZABLE transaction with FOR UPDATE
+    // to prevent TOCTOU race with concurrent success webhooks.
+    const result = await runSerializableTx(async (tx) => {
+      // Lock the deposit row
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "deposits" WHERE "spacePayOrderId" = ${spacePayOrderId} FOR UPDATE
+      `;
+      if (rows.length === 0) return { expired: false, reason: "Deposit not found" };
+
+      const deposit = await tx.deposit.findUnique({
+        where: { spacePayOrderId },
+      });
+      if (!deposit) return { expired: false, reason: "Deposit not found" };
+
+      // Never modify successful payments
+      if (deposit.status === "COMPLETED") {
+        return { expired: false, reason: "Payment already completed" };
+      }
+
+      // Already expired/failed/cancelled — idempotent
+      if (deposit.status === "EXPIRED" || deposit.status === "FAILED" || deposit.status === "CANCELLED") {
+        return { expired: true, reason: "Already expired" };
+      }
+
+      // Conditional update — only updates if still PENDING (extra safety)
+      // CRITICAL FIX: Use deposit.id (from findUnique), not caller-supplied depositId
+      const updated = await tx.deposit.updateMany({
+        where: { id: deposit.id, status: "PENDING" },
+        data: {
+          status: "EXPIRED",
+          completedAt: new Date(),
+        },
+      });
+
+      if (updated.count === 0) {
+        return { expired: false, reason: "Status changed by concurrent transaction" };
+      }
+
+      await tx.paymentLedger.update({
+        where: { depositId: deposit.id },
+        data: {
+          status: "EXPIRED",
+          errorMessage: "QR code expired (5 minute timeout)",
+        },
+      });
+
+      serverLogger.info("payment_expired", { depositId: deposit.id, orderId: spacePayOrderId });
+
+      return { expired: true };
     });
 
-    if (!deposit) {
-      return { expired: false, reason: "Deposit not found" };
-    }
-
-    // Never modify successful payments
-    if (deposit.status === "COMPLETED") {
-      serverLogger.info("payment_expire_skip_completed", { depositId });
-      return { expired: false, reason: "Payment already completed" };
-    }
-
-    // Already expired/failed/cancelled — idempotent
-    if (deposit.status === "EXPIRED" || deposit.status === "FAILED" || deposit.status === "CANCELLED") {
-      return { expired: true, reason: "Already expired" };
-    }
-
-    // Mark as EXPIRED
-    await db.deposit.update({
-      where: { id: depositId },
-      data: {
-        status: "EXPIRED",
-        completedAt: new Date(),
-      },
-    });
-
-    await db.paymentLedger.update({
-      where: { depositId },
-      data: {
-        status: "EXPIRED",
-        errorMessage: "QR code expired (5 minute timeout)",
-      },
-    });
-
-    serverLogger.info("payment_expired", { depositId, orderId: spacePayOrderId });
-
-    return { expired: true };
+    return result;
   } catch (err: any) {
     serverLogger.error("payment_expire_failed", {
-      depositId,
+      depositId: params.depositId,
       message: err.message,
     });
     return { expired: false, reason: err.message };

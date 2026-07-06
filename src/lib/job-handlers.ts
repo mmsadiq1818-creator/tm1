@@ -70,6 +70,7 @@ export async function handleTournamentCompletion(
     });
 
     if (!tournament) {
+      await job.discard();
       throw new NonRetryableError(`Tournament ${tournamentId} not found`);
     }
 
@@ -80,6 +81,7 @@ export async function handleTournamentCompletion(
     }
 
     if (tournament.status === "CANCELLED") {
+      await job.discard();
       throw new NonRetryableError(
         `Tournament ${tournamentId} is CANCELLED — cannot complete. Process refund instead.`,
       );
@@ -200,6 +202,7 @@ export async function handlePrizeDistribution(
       where: { id: tournamentId },
     });
     if (!tournament) {
+      await job.discard();
       throw new NonRetryableError(`Tournament ${tournamentId} not found`);
     }
 
@@ -319,6 +322,7 @@ export async function handleNotification(
     // Notifications are best-effort — don't retry permanent failures
     // (e.g. invalid user ID). Only retry transient failures (Redis down).
     if (err.message.includes("not found") || err.message.includes("invalid")) {
+      await job.discard();
       throw new NonRetryableError(err.message);
     }
     logJobFailed("notification", job.id, err, job.attemptsMade);
@@ -345,6 +349,7 @@ export async function handlePaymentCleanup(
     });
 
     if (!deposit) {
+      await job.discard();
       throw new NonRetryableError(`Deposit with order ${spacePayOrderId} not found`);
     }
 

@@ -86,11 +86,22 @@ function matchRule(pathname: string, method: string): RouteRule | null {
 // here; the handler will verify. We only need them for rate-limit keying.)
 // ---------------------------------------------------------------------
 
+// CRITICAL FIX: x-user-id / x-user-role headers are NO LONGER trusted.
+// CRITICAL FIX: IP extraction uses trusted-proxy depth instead of leftmost XFF.
+//
+// NOTE: The middleware runs in Edge Runtime which doesn't support the
+// `jsonwebtoken` package. The middleware decodes the JWT payload ONLY
+// for rate-limit keying (identifying the user). The ACTUAL signature
+// verification happens in the route handler via `extractAuth()` which
+// uses `verifyAccessToken()` from `src/lib/security/jwt.ts`.
+// A forged token may pass the rate limiter (getting rate-limited as
+// the forged user), but will be REJECTED with 401 by the route handler.
+
 function decodeJwtPayload(token: string): { sub?: string; userId?: string; role?: string } | null {
   try {
     const parts = token.split(".");
     if (parts.length < 2) return null;
-    // base64url → base64 → JSON
+    // base64url → base64 → JSON (Edge-compatible, no Buffer needed)
     const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
     const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
     const json = atob(padded);
@@ -119,10 +130,8 @@ function extractAuth(req: NextRequest): { userId: string | null; role: string | 
     }
   }
 
-  // 3. Headers from upstream auth gateway
-  const userIdHeader = req.headers.get("x-user-id");
-  const roleHeader = req.headers.get("x-user-role");
-  if (userIdHeader) return { userId: userIdHeader, role: roleHeader };
+  // 3. Upstream gateway headers — REMOVED (CRITICAL-1 fix)
+  // Never trust x-user-id / x-user-role from client requests.
 
   return { userId: null, role: null };
 }
@@ -132,10 +141,18 @@ function extractAuth(req: NextRequest): { userId: string | null; role: string | 
 // ---------------------------------------------------------------------
 
 function extractClientIp(req: NextRequest): string {
+  // CRITICAL FIX: Use trusted-proxy depth instead of leftmost XFF entry.
+  // The leftmost entry is attacker-controlled; the Nth-from-the-right
+  // is set by our outermost trusted reverse proxy.
+  const TRUSTED_PROXY_HOPS = Number(process.env.TRUSTED_PROXY_HOPS ?? "1");
+
   const xff = req.headers.get("x-forwarded-for");
   if (xff) {
     const ips = xff.split(",").map((s) => s.trim()).filter(Boolean);
-    if (ips.length > 0) return ips[0]; // leftmost = client
+    if (ips.length > 0) {
+      const idx = Math.max(0, ips.length - TRUSTED_PROXY_HOPS);
+      return ips[idx];
+    }
   }
   const xRealIp = req.headers.get("x-real-ip");
   if (xRealIp) return xRealIp.trim();
@@ -181,7 +198,7 @@ export async function middleware(req: NextRequest) {
       "x-correlation-id": correlationId,
       // Forward internal-call marker so the check route can reject
       // external calls (prevents abuse).
-      "x-internal-call": "1",
+      "x-internal-call": process.env.INTERNAL_API_SECRET ?? "1",
     },
     cache: "no-store",
   });

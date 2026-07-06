@@ -37,7 +37,7 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = extractAuth(req);
+  const auth = await extractAuth(req);
   const authCheck = requireAuth(auth);
   if (authCheck) return authCheck;
 

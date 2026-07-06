@@ -23,6 +23,7 @@ import { serverLogger } from "./logger";
 import {
   claimIdempotencyKey,
   recordIdempotencyResult,
+  releaseIdempotencyKey,
   userOpIdempotencyKey,
   generateReferenceId,
 } from "./idempotency";
@@ -524,6 +525,8 @@ export async function joinTournament(
     }
 
     // Any other error — mask as INTERNAL_ERROR (never expose internals)
+    // CRITICAL FIX: Release the idempotency key so retries can re-claim
+    await releaseIdempotencyKey(idemKey).catch(() => {});
     serverLogger.error("tournament_join_internal_error", {
       userId, tournamentId,
       message: err.message,

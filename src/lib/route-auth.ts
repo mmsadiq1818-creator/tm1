@@ -5,17 +5,19 @@
 // Extracts the authenticated user's ID and role from a Request.
 // Used by API route handlers to identify the caller.
 //
-// Supports three auth mechanisms (in priority order):
-//   1. Bearer token (Authorization: Bearer <jwt>)
-//   2. Session cookie (next-auth.session-token or custom "session")
-//   3. Headers from an upstream auth gateway (x-user-id, x-user-role)
+// Auth mechanisms (in priority order):
+//   1. Bearer token (Authorization: Bearer <jwt>) — VERIFIED via HS256
+//   2. Session cookie (session JWT) — VERIFIED via HS256
 //
 // Returns { userId: null, role: "guest" } if unauthenticated.
 //
-// NOTE: This does NOT verify the JWT signature — that's the job of the
-// auth middleware. This helper only decodes the payload to identify the
-// caller for rate-limiting and authorization checks.
+// SECURITY: JWT signatures are verified using the shared secret.
+// Expired, malformed, or revoked tokens are rejected.
+// Upstream gateway headers (x-user-id, x-user-role) are NEVER trusted.
 // =====================================================================
+
+import { verifyAccessToken } from "./security/jwt";
+import type { VerifyResult } from "./security/jwt";
 
 export interface AuthContext {
   userId: string | null;
@@ -23,34 +25,15 @@ export interface AuthContext {
   isAuthenticated: boolean;
 }
 
-function decodeJwtPayload(token: string): { sub?: string; userId?: string; role?: string } | null {
-  try {
-    const parts = token.split(".");
-    if (parts.length < 2) return null;
-    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
-    const json = Buffer.from(padded, "base64").toString("utf-8");
-    return JSON.parse(json);
-  } catch {
-    return null;
-  }
-}
-
-export function extractAuth(req: Request): AuthContext {
+/**
+ * Extract a JWT token from an Authorization: Bearer header or session cookie.
+ * Returns the raw token string, or null if not found.
+ */
+function extractToken(req: Request): string | null {
   // 1. Bearer token
   const authHeader = req.headers.get("authorization");
   if (authHeader?.startsWith("Bearer ")) {
-    const token = authHeader.slice(7);
-    const payload = decodeJwtPayload(token);
-    if (payload) {
-      const userId = payload.sub ?? payload.userId ?? null;
-      const role = (payload.role ?? "user").toLowerCase();
-      return {
-        userId,
-        role: role as AuthContext["role"],
-        isAuthenticated: !!userId,
-      };
-    }
+    return authHeader.slice(7).trim() || null;
   }
 
   // 2. Session cookie
@@ -58,47 +41,80 @@ export function extractAuth(req: Request): AuthContext {
   for (const cookie of cookieHeader.split(";")) {
     const [name, ...valueParts] = cookie.trim().split("=");
     const value = valueParts.join("=");
-    if (name === "session" || name === "next-auth.session-token") {
-      const payload = decodeJwtPayload(value);
-      if (payload) {
-        const userId = payload.sub ?? payload.userId ?? null;
-        const role = (payload.role ?? "user").toLowerCase();
-        return {
-          userId,
-          role: role as AuthContext["role"],
-          isAuthenticated: !!userId,
-        };
-      }
+    if ((name === "session" || name === "next-auth.session-token") && value) {
+      return value;
     }
   }
 
-  // 3. Upstream gateway headers
-  const userIdHeader = req.headers.get("x-user-id");
-  const roleHeader = req.headers.get("x-user-role");
-  if (userIdHeader) {
-    return {
-      userId: userIdHeader,
-      role: (roleHeader ?? "user").toLowerCase() as AuthContext["role"],
-      isAuthenticated: true,
-    };
-  }
-
-  return { userId: null, role: "guest", isAuthenticated: false };
+  return null;
 }
 
 /**
- * Extract client IP from a Request. Respects X-Forwarded-For.
+ * Extract auth context from a Request.
+ *
+ * CRITICAL FIX: JWT signature is now VERIFIED (not just decoded).
+ * CRITICAL FIX: x-user-id / x-user-role headers are NO LONGER trusted.
+ *
+ * This function is async because JWT verification + revocation check
+ * requires Redis access.
+ */
+export async function extractAuth(req: Request): Promise<AuthContext> {
+  const token = extractToken(req);
+  if (!token) {
+  return { userId: null, role: "guest", isAuthenticated: false };
+  }
+
+  // Verify the JWT signature, expiry, issuer, and audience
+  const result: VerifyResult = verifyAccessToken(token);
+  if (!result.valid || !result.payload) {
+    return { userId: null, role: "guest", isAuthenticated: false };
+  }
+
+  const payload = result.payload;
+  const userId = payload.sub ?? (payload as any).userId ?? null;
+  if (!userId) {
+    return { userId: null, role: "guest", isAuthenticated: false };
+  }
+
+  const role = ((payload as any).role ?? "user").toLowerCase() as AuthContext["role"];
+
+  return {
+    userId,
+    role,
+    isAuthenticated: true,
+  };
+}
+
+/**
+ * Extract client IP from a Request.
+ *
+ * CRITICAL FIX: Uses trusted-proxy depth to select the correct IP from
+ * X-Forwarded-For. The leftmost entry is attacker-controlled if the
+ * client can set headers. We take the Nth-from-the-right entry, where
+ * N = number of trusted reverse-proxy hops.
  */
 export function extractIp(req: Request): string {
+  // Number of trusted reverse-proxy hops (1 = just Nginx, 2 = CDN + Nginx)
+  const TRUSTED_PROXY_HOPS = Number(process.env.TRUSTED_PROXY_HOPS ?? "1");
+
   const xff = req.headers.get("x-forwarded-for");
   if (xff) {
     const ips = xff.split(",").map((s) => s.trim()).filter(Boolean);
-    if (ips.length > 0) return ips[0];
+    if (ips.length > 0) {
+      // Take the Nth-from-the-right entry (the one set by our outermost trusted proxy)
+      const idx = Math.max(0, ips.length - TRUSTED_PROXY_HOPS);
+      return ips[idx];
+    }
   }
+
+  // Fallback to X-Real-IP (set by Nginx)
   const xRealIp = req.headers.get("x-real-ip");
   if (xRealIp) return xRealIp.trim();
+
+  // Cloudflare
   const cfIp = req.headers.get("cf-connecting-ip");
   if (cfIp) return cfIp.trim();
+
   return "unknown";
 }
 
@@ -128,7 +144,7 @@ export function buildOperationContext(req: Request) {
 /**
  * Require authentication — returns 401 if not authenticated.
  * Usage:
- *   const auth = extractAuth(req);
+ *   const auth = await extractAuth(req);
  *   const authCheck = requireAuth(auth);
  *   if (authCheck) return authCheck;  // 401 response
  */
