@@ -321,17 +321,17 @@ function MatchRow({
       <div className="px-3 pt-0 pb-0.5 space-y-0">
         {/* 3-column stats: Prize Pool / Per Kill / Entry Fee */}
         <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-lg bg-overlay/60 px-0 py-0 text-center">
+          <div className="rounded-lg bg-overlay/60 px-0 py-0.5 text-center">
             <p className="text-[8px] uppercase tracking-wide text-text-3">Prize Pool</p>
             <p className="mt-0.5 font-mono text-sm font-bold text-gold">₹{match.prizePool}</p>
           </div>
-          <div className="rounded-lg bg-overlay/60 px-0 py-0 text-center">
+          <div className="rounded-lg bg-overlay/60 px-0 py-0.5 text-center">
             <p className="text-[8px] uppercase tracking-wide text-text-3">Per Kill</p>
             <p className="mt-0.5 font-mono text-sm font-bold text-blue-400">
               {match.perKill > 0 ? `₹${match.perKill}` : "0"}
             </p>
           </div>
-          <div className="rounded-lg bg-overlay/60 px-0 py-0 text-center">
+          <div className="rounded-lg bg-overlay/60 px-0 py-0.5 text-center">
             <p className="text-[8px] uppercase tracking-wide text-text-3">Entry Fee</p>
             <p className="mt-0.5 font-mono text-sm font-bold text-text-1">₹{match.entryFee}</p>
           </div>
@@ -339,15 +339,15 @@ function MatchRow({
 
         {/* 3-column info: Type / Version / Map (value below label) */}
         <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-lg bg-overlay/40 px-0 py-0 text-center">
+          <div className="rounded-lg bg-overlay/40 px-0 py-0.5 text-center">
             <p className="text-[8px] uppercase tracking-wide text-text-3">Type</p>
             <p className="mt-0.5 text-[11px] font-semibold text-text-1">{matchType}</p>
           </div>
-          <div className="rounded-lg bg-overlay/40 px-0 py-0 text-center">
+          <div className="rounded-lg bg-overlay/40 px-0 py-0.5 text-center">
             <p className="text-[8px] uppercase tracking-wide text-text-3">Version</p>
             <p className="mt-0.5 text-[11px] font-semibold text-text-1">TPP</p>
           </div>
-          <div className="rounded-lg bg-overlay/40 px-0 py-0 text-center">
+          <div className="rounded-lg bg-overlay/40 px-0 py-0.5 text-center">
             <p className="text-[8px] uppercase tracking-wide text-text-3">Map</p>
             <p className="mt-0.5 text-[11px] font-semibold text-text-1">{match.map}</p>
           </div>
