@@ -5,28 +5,31 @@
 // Path params: id = tournament ID
 // Body: { "entryFee": 100, "nonce": "client-uuid" }
 //
-// Returns:
-//   {
-//     "success": true,
-//     "ledgerEntryId": "...",
-//     "newWallet": { "availableCoins": 400, ... }
-//   }
+// Returns (standardized per spec):
+//   200 — { success, participantId, ledgerEntryId, slotsFilled, slotsTotal, isFull, newWallet }
+//   400 — INVALID_TOURNAMENT / INVALID_ENTRY_FEE
+//   402 — INSUFFICIENT_BALANCE
+//   404 — TOURNAMENT_NOT_FOUND / USER_NOT_FOUND / WALLET_NOT_FOUND
+//   409 — TOURNAMENT_FULL / ALREADY_JOINED / TOURNAMENT_STARTED / TOURNAMENT_CANCELLED / TOURNAMENT_NOT_ACTIVE
+//   423 — CONCURRENT_JOIN_CONFLICT
+//   429 — RATE_LIMITED
+//   500 — INTERNAL_ERROR
 //
-// Workflow (inside one SERIALIZABLE txn):
-//   1. Locks the wallet row (SELECT ... FOR UPDATE)
-//   2. Validates sufficient available coins
-//   3. Debits available coins (entry fee)
-//   4. Appends immutable ledger entry (TOURNAMENT_ENTRY)
-//   5. Appends immutable audit log
-//   6. Verifies wallet consistency
-//
-// Idempotent: same user + tournament + nonce = no double-charge.
-// Held coins are NEVER spendable — only available coins can be used.
+// The join operation is:
+//   - Idempotent (same nonce = no double-charge)
+//   - ACID (all operations in one PostgreSQL transaction)
+//   - Concurrency-safe (row-level locking + SERIALIZABLE isolation)
+//   - Fully audited (immutable wallet ledger + audit log)
 // =====================================================================
 
 import { NextResponse } from "next/server";
 import { extractAuth, requireAuth, buildOperationContext } from "@/lib/route-auth";
-import { debitTournamentEntry } from "@/lib/wallet-service";
+import { joinTournament } from "@/lib/tournament-join-service";
+import {
+  TournamentErrors,
+  tournamentErrorResponse,
+  tournamentSuccessResponse,
+} from "@/lib/tournament-errors";
 import { enforceRateLimit } from "@/lib/rate-limit-helpers";
 import { RateLimitEndpoint } from "@/lib/rate-limit-config";
 
@@ -49,50 +52,50 @@ export async function POST(
 
   const { id } = await params;
   if (!id) {
-    return NextResponse.json(
-      { error: "missing_id", message: "Tournament ID required" },
-      { status: 400 },
-    );
+    return tournamentErrorResponse(TournamentErrors.INVALID_TOURNAMENT());
   }
 
+  // Parse body
   let body: { entryFee?: number; nonce?: string };
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json(
-      { error: "invalid_json", message: "Request body must be valid JSON" },
-      { status: 400 },
+    return tournamentErrorResponse(
+      TournamentErrors.INVALID_TOURNAMENT({ reason: "invalid_json" }),
     );
   }
 
   const { entryFee, nonce } = body;
   if (!entryFee || typeof entryFee !== "number" || entryFee <= 0) {
-    return NextResponse.json(
-      { error: "invalid_entry_fee", message: "Entry fee must be a positive number" },
-      { status: 400 },
-    );
+    return tournamentErrorResponse(TournamentErrors.INVALID_ENTRY_FEE({
+      reason: "entry_fee_must_be_positive",
+    }));
   }
   if (!nonce || typeof nonce !== "string") {
-    return NextResponse.json(
-      { error: "missing_nonce", message: "Client nonce required for idempotency" },
-      { status: 400 },
+    return tournamentErrorResponse(
+      TournamentErrors.INVALID_TOURNAMENT({ reason: "missing_nonce" }),
     );
   }
 
-  const result = await debitTournamentEntry({
+  const result = await joinTournament({
     userId: auth.userId!,
     tournamentId: id,
-    amountRupees: entryFee,
+    entryFeeRupees: entryFee,
     clientNonce: nonce,
     ctx: buildOperationContext(req),
   });
 
   if (!result.success) {
-    return NextResponse.json(
-      { error: "join_failed", message: result.error },
-      { status: 400 },
-    );
+    return tournamentErrorResponse(result.error!);
   }
 
-  return NextResponse.json(result, { status: 201 });
+  return tournamentSuccessResponse({
+    participantId: result.participantId,
+    ledgerEntryId: result.ledgerEntryId,
+    slotsFilled: result.slotsFilled,
+    slotsTotal: result.slotsTotal,
+    isFull: result.isFull,
+    newWallet: result.newWallet,
+    idempotent: result.idempotent ?? false,
+  }, 201);
 }
