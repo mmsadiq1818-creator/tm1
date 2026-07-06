@@ -274,6 +274,14 @@ function MatchRow({
     ? "Solo"
     : "Duo";
 
+  // Select banner image based on mode
+  const bannerImage =
+    match.mode === "FF Solo" ? "/match-banner-ff-solo.png" :
+    match.mode === "FF Duo" ? "/match-banner-ff-duo.png" :
+    match.mode === "LW 1V1" || match.mode === "LW 2V2" ? "/match-banner-lw.png" :
+    match.mode === "CS 1V1" || match.mode === "CS 2V2" ? "/match-banner-cs.png" :
+    "/match-banner-ff-solo.png"; // fallback
+
   return (
     <motion.div
       initial={{ opacity: 0, x: -10 }}
@@ -285,7 +293,7 @@ function MatchRow({
       {/* Banner image */}
       <div className="relative">
         <img
-          src="/solo-match-banner.png"
+          src={bannerImage}
           alt="Tournament"
           className="h-36 w-full object-cover"
         />
@@ -423,6 +431,14 @@ function ResultsCard({
   const timeStr = schedule.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
   const joinedCount = match.joinedUsers?.length || 0;
 
+  // Select banner image based on mode
+  const bannerImage =
+    match.mode === "FF Solo" ? "/match-banner-ff-solo.png" :
+    match.mode === "FF Duo" ? "/match-banner-ff-duo.png" :
+    match.mode === "LW 1V1" || match.mode === "LW 2V2" ? "/match-banner-lw.png" :
+    match.mode === "CS 1V1" || match.mode === "CS 2V2" ? "/match-banner-cs.png" :
+    "/match-banner-ff-solo.png";
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -435,7 +451,7 @@ function ResultsCard({
       {match.mode === "FF Solo" && (
         <div className="relative">
           <img
-            src="/solo-match-banner.png"
+            src={bannerImage}
             alt="Solo Tournament"
             className="h-36 w-full object-cover"
           />

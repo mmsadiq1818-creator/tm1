@@ -110,61 +110,40 @@ export function MatchDetailView() {
         </div>
       </div>
 
-      {/* Hero banner */}
-      {match.mode === "FF Solo" && (
-        <div className="relative overflow-hidden rounded-2xl">
-          <img
-            src="/solo-match-banner.png"
-            alt="Solo Tournament"
-            className="h-48 w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
-          <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between">
-            <div>
-              <p className="text-lg font-bold text-white drop-shadow">{match.title}</p>
-              <p className="text-sm text-white/80">{match.title} · {card.gameName}</p>
-            </div>
-            {isOngoing ? (
-              <div className="flex items-center gap-1 rounded-md bg-red-500/90 px-2.5 py-1 text-[11px] font-bold uppercase text-white">
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
-                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
-                </span>
-                LIVE
-              </div>
-            ) : isCompleted ? (
-              <span className="rounded-md bg-slate-500/90 px-2.5 py-1 text-[11px] font-bold uppercase text-white">Completed</span>
-            ) : (
-              <span className="rounded-md bg-green-500/90 px-2.5 py-1 text-[11px] font-bold uppercase text-white">Upcoming</span>
-            )}
+      {/* Hero banner — mode-specific */}
+      <div className="relative overflow-hidden rounded-2xl">
+        <img
+          src={
+            match.mode === "FF Solo" ? "/match-banner-ff-solo.png" :
+            match.mode === "FF Duo" ? "/match-banner-ff-duo.png" :
+            match.mode === "LW 1V1" || match.mode === "LW 2V2" ? "/match-banner-lw.png" :
+            match.mode === "CS 1V1" || match.mode === "CS 2V2" ? "/match-banner-cs.png" :
+            "/match-banner-ff-solo.png"
+          }
+          alt="Tournament"
+          className="h-48 w-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+        <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between">
+          <div>
+            <p className="text-lg font-bold text-white drop-shadow">{match.title}</p>
+            <p className="text-sm text-white/80">{match.title} · {card.gameName}</p>
           </div>
-        </div>
-      )}
-
-      {/* Non-Solo header */}
-      {match.mode !== "FF Solo" && (
-        <div
-          className="rounded-2xl border p-4"
-          style={{
-            borderColor: `${card.primaryColor}40`,
-            background: `linear-gradient(135deg, ${card.primaryColor}15 0%, transparent 100%)`,
-          }}
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-lg font-bold text-text-1">{match.title}</p>
-              <p className="text-sm text-text-3">{match.title} · {card.gameName} · {match.mode}</p>
+          {isOngoing ? (
+            <div className="flex items-center gap-1 rounded-md bg-red-500/90 px-2.5 py-1 text-[11px] font-bold uppercase text-white">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
+              </span>
+              LIVE
             </div>
-            {isOngoing ? (
-              <span className="flex items-center gap-1 rounded-md bg-red-500/15 px-2.5 py-1 text-[11px] font-bold uppercase text-red-400">LIVE</span>
-            ) : isCompleted ? (
-              <span className="rounded-md bg-slate-500/15 px-2.5 py-1 text-[11px] font-bold uppercase text-slate-400">Completed</span>
-            ) : (
-              <span className="rounded-md bg-green-500/15 px-2.5 py-1 text-[11px] font-bold uppercase text-green-400">Upcoming</span>
-            )}
-          </div>
+          ) : isCompleted ? (
+            <span className="rounded-md bg-slate-500/90 px-2.5 py-1 text-[11px] font-bold uppercase text-white">Completed</span>
+          ) : (
+            <span className="rounded-md bg-green-500/90 px-2.5 py-1 text-[11px] font-bold uppercase text-white">Upcoming</span>
+          )}
         </div>
-      )}
+      </div>
 
       {/* Tabs */}
       <div className="mt-4 flex gap-1 rounded-xl border border-token bg-overlay p-1">
