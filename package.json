@@ -18,9 +18,16 @@
     "db:validate": "prisma validate",
     "socket:server": "node --import tsx src/server-socket.ts",
     "socket:server:prod": "NODE_ENV=production node --import tsx src/server-socket.ts",
-    "dev:all": "concurrently \"npm run dev\" \"npm run socket:server\""
+    "worker:dev": "node --import tsx src/server-worker.ts",
+    "worker:prod": "NODE_ENV=production node --import tsx src/server-worker.ts",
+    "dev:all": "concurrently \"npm run dev\" \"npm run socket:server\" \"npm run worker:dev\"",
+    "dev:web": "npm run dev",
+    "dev:socket": "npm run socket:server",
+    "dev:worker": "npm run worker:dev"
   },
   "dependencies": {
+    "@bull-board/api": "^8.1.0",
+    "@bull-board/express": "^8.1.0",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
@@ -59,6 +66,7 @@
     "@socket.io/redis-adapter": "^8.3.0",
     "@tanstack/react-query": "^5.82.0",
     "@tanstack/react-table": "^8.21.3",
+    "bullmq": "^5.79.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
