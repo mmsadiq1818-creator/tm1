@@ -110,7 +110,6 @@ export function generateAccessToken(userId: string, role: string): { token: stri
       sub: userId,
       role,
       type: "access",
-      jti,
     },
     accessSecret,
     {
