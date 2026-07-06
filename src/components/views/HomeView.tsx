@@ -28,17 +28,6 @@ export function HomeView() {
 
       {/* My Matches — 3 status buttons */}
       <div>
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-base font-bold text-text-1">My Matches</h2>
-          {joinedMatches.length > 0 && (
-            <button
-              onClick={() => navigate("my-matches")}
-              className="text-xs font-semibold text-brand hover:underline"
-            >
-              View All
-            </button>
-          )}
-        </div>
         <div className="grid grid-cols-3 gap-3">
           <MyMatchButton
             icon={RefreshCw}
