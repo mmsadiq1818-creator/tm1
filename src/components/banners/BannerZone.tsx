@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, ChevronRight, Info, AlertTriangle, CheckCircle, AlertCircle, Megaphone } from "lucide-react";
 import type { Banner } from "@/lib/types";
@@ -15,8 +15,8 @@ const ICONS: Record<string, React.ComponentType<{ className?: string; style?: Re
   promo: Megaphone,
 };
 
-function BannerStrip({ banner }: { banner: Banner }) {
-  const { dismissBanner, trackBannerClick, navigate } = useAppStore();
+function BannerStrip({ banner, onOpen }: { banner: Banner; onOpen: (banner: Banner) => void }) {
+  const { dismissBanner, trackBannerClick } = useAppStore();
   const meta = bannerTypeMeta(banner.type);
   const Icon = ICONS[banner.type] || Info;
 
@@ -27,10 +27,14 @@ function BannerStrip({ banner }: { banner: Banner }) {
       animate={{ opacity: 1, y: 0, height: "auto" }}
       exit={{ opacity: 0, height: 0, marginTop: 0 }}
       transition={{ type: "spring", stiffness: 400, damping: 30 }}
-      className="relative overflow-hidden rounded-xl border"
+      className="relative overflow-hidden rounded-xl border cursor-pointer"
       style={{
         backgroundColor: meta.bg,
         borderColor: meta.border,
+      }}
+      onClick={() => {
+        trackBannerClick(banner.id);
+        onOpen(banner);
       }}
     >
       <div className="flex items-center gap-3 p-3 sm:p-3.5">
@@ -58,14 +62,10 @@ function BannerStrip({ banner }: { banner: Banner }) {
         </div>
         {banner.ctaText && (
           <button
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation();
               trackBannerClick(banner.id);
-              if (banner.ctaAction?.startsWith("navigate:tournament:")) {
-                const tid = banner.ctaAction.split(":")[2];
-                navigate("tournament-detail", { tournamentId: tid });
-              } else if (banner.ctaAction === "navigate:tournaments") {
-                navigate("games");
-              }
+              onOpen(banner);
             }}
             className="flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold sm:text-[13px] transition-colors"
             style={{
@@ -80,7 +80,10 @@ function BannerStrip({ banner }: { banner: Banner }) {
         )}
         {banner.isDismissible && (
           <button
-            onClick={() => dismissBanner(banner.id)}
+            onClick={(e) => {
+              e.stopPropagation();
+              dismissBanner(banner.id);
+            }}
             className="shrink-0 rounded-lg p-1 transition-colors hover:bg-white/10"
             style={{ color: meta.text }}
             aria-label="Dismiss banner"
@@ -93,8 +96,117 @@ function BannerStrip({ banner }: { banner: Banner }) {
   );
 }
 
+// ============================================================
+// ANNOUNCEMENT MODAL — full announcement message
+// ============================================================
+function AnnouncementModal({ banner, onClose }: { banner: Banner; onClose: () => void }) {
+  const meta = bannerTypeMeta(banner.type);
+  const Icon = ICONS[banner.type] || Info;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ y: 50, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 50, opacity: 0 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-md max-h-[85vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border bg-base shadow-2xl"
+        style={{ borderColor: meta.border }}
+      >
+        {/* Header */}
+        <div
+          className="flex items-center gap-3 p-4 sticky top-0 z-10"
+          style={{ backgroundColor: meta.bg }}
+        >
+          <div
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+            style={{ backgroundColor: `${meta.icon}22` }}
+          >
+            <Icon className="h-5 w-5" style={{ color: meta.icon }} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-[10px] uppercase tracking-wide font-bold" style={{ color: meta.icon }}>
+              Announcement
+            </p>
+            <p className="truncate text-sm font-bold" style={{ color: meta.text }}>
+              {banner.title}
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-white/10"
+            style={{ color: meta.text }}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-4 space-y-3">
+          {banner.subtitle && (
+            <p className="text-sm font-semibold text-text-1">{banner.subtitle}</p>
+          )}
+          {banner.message && (
+            <p className="text-sm leading-relaxed text-text-2 whitespace-pre-wrap">{banner.message}</p>
+          )}
+
+          {/* Metadata */}
+          <div className="rounded-xl border border-token bg-overlay/40 p-3 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-text-3">Type</span>
+              <span className="font-semibold uppercase" style={{ color: meta.icon }}>{banner.type}</span>
+            </div>
+            {banner.priority !== undefined && (
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-text-3">Priority</span>
+                <span className="font-semibold text-text-2">{banner.priority}</span>
+              </div>
+            )}
+            {banner.createdAt && (
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-text-3">Created</span>
+                <span className="font-semibold text-text-2">
+                  {new Date(banner.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
+                </span>
+              </div>
+            )}
+            {banner.expiresAt && (
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-text-3">Expires</span>
+                <span className="font-semibold text-text-2">
+                  {new Date(banner.expiresAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* CTA button */}
+          {banner.ctaText && (
+            <button
+              onClick={onClose}
+              className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white transition-transform active:scale-95"
+              style={{ backgroundColor: meta.icon }}
+            >
+              {banner.ctaText}
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
 export function BannerZone({ targetScreen }: { targetScreen: "all" | "home" | "wallet" | "tournaments" | "profile" }) {
   const banners = useAppStore((s) => s.banners);
+  const [selectedBanner, setSelectedBanner] = useState<Banner | null>(null);
+
   const visibleBanners = banners
     .filter(
       (b) =>
@@ -109,13 +221,25 @@ export function BannerZone({ targetScreen }: { targetScreen: "all" | "home" | "w
   if (visibleBanners.length === 0) return null;
 
   return (
-    <div className="space-y-2">
-      <AnimatePresence mode="popLayout">
-        {visibleBanners.map((banner) => (
-          <BannerStrip key={banner.id} banner={banner} />
-        ))}
+    <>
+      <div className="space-y-2">
+        <AnimatePresence mode="popLayout">
+          {visibleBanners.map((banner) => (
+            <BannerStrip key={banner.id} banner={banner} onOpen={setSelectedBanner} />
+          ))}
+        </AnimatePresence>
+      </div>
+
+      {/* Full announcement modal */}
+      <AnimatePresence>
+        {selectedBanner && (
+          <AnnouncementModal
+            banner={selectedBanner}
+            onClose={() => setSelectedBanner(null)}
+          />
+        )}
       </AnimatePresence>
-    </div>
+    </>
   );
 }
 

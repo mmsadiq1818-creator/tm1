@@ -125,6 +125,7 @@ export interface Banner {
   type: BannerType;
   title: string;
   subtitle?: string;
+  message?: string;
   ctaText?: string;
   ctaAction?: string;
   targetScreen: TargetScreen;
