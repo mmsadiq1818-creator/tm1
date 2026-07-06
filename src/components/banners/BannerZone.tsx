@@ -97,100 +97,147 @@ function BannerStrip({ banner, onOpen }: { banner: Banner; onOpen: (banner: Bann
 }
 
 // ============================================================
-// ANNOUNCEMENT MODAL — full announcement message
+// ANNOUNCEMENT MODAL — full announcement message (matches video design)
 // ============================================================
 function AnnouncementModal({ banner, onClose }: { banner: Banner; onClose: () => void }) {
   const meta = bannerTypeMeta(banner.type);
   const Icon = ICONS[banner.type] || Info;
+
+  // Body text shown below the title — falls back to subtitle then message
+  const bodyText = banner.message || banner.subtitle || "";
+
+  // Format createdAt as "05 Jul" (DD MMM) to match the video
+  const createdLabel = banner.createdAt
+    ? new Date(banner.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
+    : null;
 
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
       onClick={onClose}
     >
       <motion.div
-        initial={{ y: 50, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 50, opacity: 0 }}
+        initial={{ scale: 0.92, opacity: 0, y: 10 }}
+        animate={{ scale: 1, opacity: 1, y: 0 }}
+        exit={{ scale: 0.92, opacity: 0, y: 10 }}
+        transition={{ type: "spring", stiffness: 380, damping: 28 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-md max-h-[85vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border bg-base shadow-2xl"
-        style={{ borderColor: meta.border }}
+        className="w-full max-w-sm rounded-2xl border shadow-2xl overflow-hidden"
+        style={{
+          backgroundColor: meta.bg,
+          borderColor: meta.border,
+          color: meta.text,
+        }}
       >
-        {/* Header */}
+        {/* Header — icon + "Announcement" label + close X */}
         <div
-          className="flex items-center gap-3 p-4 sticky top-0 z-10"
-          style={{ backgroundColor: meta.bg }}
+          className="flex items-center gap-3 px-4 py-3.5 border-b"
+          style={{ borderColor: `${meta.border}` }}
         >
           <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
             style={{ backgroundColor: `${meta.icon}22` }}
           >
             <Icon className="h-5 w-5" style={{ color: meta.icon }} />
           </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-[10px] uppercase tracking-wide font-bold" style={{ color: meta.icon }}>
-              Announcement
-            </p>
-            <p className="truncate text-sm font-bold" style={{ color: meta.text }}>
-              {banner.title}
-            </p>
-          </div>
+          <p
+            className="flex-1 text-[13px] font-bold uppercase tracking-wider"
+            style={{ color: meta.text }}
+          >
+            Announcement
+          </p>
           <button
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-white/10"
+            className="flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-white/10"
             style={{ color: meta.text }}
+            aria-label="Close announcement"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-4 space-y-3">
+        <div className="px-4 py-4 space-y-3">
+          {/* Title */}
+          <h2
+            className="text-[17px] font-bold leading-tight"
+            style={{ color: meta.text }}
+          >
+            {banner.title}
+          </h2>
+
+          {/* Body text shown above the DETAILS box (uses subtitle, then message) */}
           {banner.subtitle && (
-            <p className="text-sm font-semibold text-text-1">{banner.subtitle}</p>
-          )}
-          {banner.message && (
-            <p className="text-sm leading-relaxed text-text-2 whitespace-pre-wrap">{banner.message}</p>
+            <p
+              className="text-[13px] leading-relaxed"
+              style={{ color: meta.text, opacity: 0.92 }}
+            >
+              {banner.subtitle}
+            </p>
           )}
 
-          {/* Metadata */}
-          <div className="rounded-xl border border-token bg-overlay/40 p-3 space-y-1.5">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-text-3">Type</span>
-              <span className="font-semibold uppercase" style={{ color: meta.icon }}>{banner.type}</span>
+          {/* DETAILS sub-box */}
+          <div
+            className="rounded-xl border p-3.5 space-y-2"
+            style={{
+              backgroundColor: `${meta.icon}14`,
+              borderColor: `${meta.icon}33`,
+            }}
+          >
+            <p
+              className="text-[10px] font-bold uppercase tracking-widest"
+              style={{ color: meta.icon }}
+            >
+              Details
+            </p>
+
+            {/* Reiterated body text inside DETAILS box (uses message if present, else subtitle) */}
+            {bodyText && (
+              <p
+                className="text-[13px] leading-relaxed"
+                style={{ color: meta.text, opacity: 0.95 }}
+              >
+                {bodyText}
+              </p>
+            )}
+
+            {/* Metadata rows — "Type: warning", "Priority: 5", "Created: 05 Jul" */}
+            <div className="pt-1 space-y-1">
+              <div className="flex items-center text-[12px]" style={{ color: meta.text, opacity: 0.85 }}>
+                <span style={{ opacity: 0.7 }}>Type:&nbsp;</span>
+                <span className="font-semibold lowercase">{banner.type}</span>
+              </div>
+              {banner.priority !== undefined && (
+                <div className="flex items-center text-[12px]" style={{ color: meta.text, opacity: 0.85 }}>
+                  <span style={{ opacity: 0.7 }}>Priority:&nbsp;</span>
+                  <span className="font-semibold">{banner.priority}</span>
+                </div>
+              )}
+              {createdLabel && (
+                <div className="flex items-center text-[12px]" style={{ color: meta.text, opacity: 0.85 }}>
+                  <span style={{ opacity: 0.7 }}>Created:&nbsp;</span>
+                  <span className="font-semibold">{createdLabel}</span>
+                </div>
+              )}
+              {banner.expiresAt && (
+                <div className="flex items-center text-[12px]" style={{ color: meta.text, opacity: 0.85 }}>
+                  <span style={{ opacity: 0.7 }}>Expires:&nbsp;</span>
+                  <span className="font-semibold">
+                    {new Date(banner.expiresAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}
+                  </span>
+                </div>
+              )}
             </div>
-            {banner.priority !== undefined && (
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-text-3">Priority</span>
-                <span className="font-semibold text-text-2">{banner.priority}</span>
-              </div>
-            )}
-            {banner.createdAt && (
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-text-3">Created</span>
-                <span className="font-semibold text-text-2">
-                  {new Date(banner.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
-                </span>
-              </div>
-            )}
-            {banner.expiresAt && (
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-text-3">Expires</span>
-                <span className="font-semibold text-text-2">
-                  {new Date(banner.expiresAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
-                </span>
-              </div>
-            )}
           </div>
 
-          {/* CTA button */}
+          {/* CTA button (kept for promo banners with ctaText) */}
           {banner.ctaText && (
             <button
               onClick={onClose}
-              className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white transition-transform active:scale-95"
+              className="flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-[13px] font-bold text-white transition-transform active:scale-95"
               style={{ backgroundColor: meta.icon }}
             >
               {banner.ctaText}
