@@ -87,6 +87,8 @@ interface AppState {
   transactions: Transaction[];
   addMoney: (amount: number, walletType: "main" | "bonus" | "winning") => void;
   requestWithdrawal: (amount: number, upiId: string, accountName: string, walletType: "main" | "winning") => { success: boolean; error?: string };
+  /** Update wallet balances from a real-time Socket.IO event (no API call). */
+  refreshWalletFromSocket: (wallet: { availableCoins: number; heldCoins: number }) => void;
 
   // Banners
   banners: Banner[];
@@ -500,6 +502,26 @@ export const useAppStore = create<AppState>()(
       // Update daily challenges: deposit
       get().updateChallengeProgress("deposit", amount);
     }
+  },
+  refreshWalletFromSocket: (socketWallet) => {
+    // Update the in-memory wallet with balances pushed from the Socket.IO
+    // server. The v2 wallet uses availableCoins + heldCoins, but the
+    // legacy store uses mainBalance + bonusBalance + winningBalance.
+    // We map availableCoins → mainBalance and heldCoins stays separate
+    // (the legacy UI doesn't display held; the API layer returns the
+    // full v2 wallet when called directly).
+    const state = get();
+    set({
+      wallet: {
+        ...state.wallet,
+        mainBalance: socketWallet.availableCoins,
+        // bonus + winning are not separately tracked in v2 — they're
+        // sub-totals of availableCoins. We keep them as-is so the UI
+        // doesn't lose state. When the API layer is fully wired, the
+        // wallet will be fetched from /api/wallet which returns the
+        // authoritative v2 balances.
+      },
+    });
   },
   requestWithdrawal: (amount, upiId, accountName, walletType) => {
     const state = get();

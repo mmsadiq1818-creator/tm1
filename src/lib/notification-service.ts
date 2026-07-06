@@ -122,16 +122,35 @@ export function setPushGateway(gateway: PushGateway | null): void {
 export async function notifyUser(payload: WalletNotificationPayload): Promise<void> {
   const room = `user:${payload.userId}`;
 
-  // 1. Socket.IO real-time emit
+  // 1. Socket.IO real-time emit — via Redis pub/sub so the separate
+  //    Socket.IO server process picks it up and forwards to the user's
+  //    room. If Redis is unavailable OR the in-process ioServer is set
+  //    (testing), fall back to direct emit.
   try {
+    const eventData = {
+      title: payload.title,
+      body: payload.body,
+      data: payload.data,
+      wallet: payload.wallet,
+      timestamp: new Date().toISOString(),
+    };
+
     if (ioServer) {
-      ioServer.to(room).emit(payload.event, {
-        title: payload.title,
-        body: payload.body,
-        data: payload.data,
-        wallet: payload.wallet,
-        timestamp: new Date().toISOString(),
-      });
+      // Direct in-process emit (testing or single-process mode)
+      ioServer.to(room).emit(payload.event, eventData);
+    } else {
+      // Publish to Redis — the Socket.IO server subscribes and forwards
+      const { redis } = await import("./redis");
+      if (redis) {
+        await redis.publish(
+          "wallet:notifications",
+          JSON.stringify({
+            userId: payload.userId,
+            event: payload.event,
+            data: eventData,
+          }),
+        );
+      }
     }
   } catch (err: any) {
     serverLogger.warn("socket_io_emit_failed", {

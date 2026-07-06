@@ -27,6 +27,7 @@ import {
 } from "./idempotency";
 import { notifyUser } from "./notification-service";
 import { serverLogger } from "./logger";
+import { createOrder as createSpacePayOrder } from "./spacepay-client";
 import type {
   WalletV2,
   WalletLedger,
@@ -818,21 +819,43 @@ export async function createDepositRequest(params: {
   try {
     const spacePayOrderId = generateSpacePayOrderId();
 
-    // Create the pending deposit record
+    // Call Space Pay API to generate the QR code
+    // (falls back to mock QR when SPACEPAY_API_KEY is not set)
+    const spacePayResult = await createSpacePayOrder({
+      orderId: spacePayOrderId,
+      amountPaisa: amount,
+      userId,
+      description: `Wallet deposit — ₹${amountRupees}`,
+    });
+
+    if (!spacePayResult.success) {
+      // Failed to create Space Pay order — record the deposit as FAILED
+      // so we have an audit trail, then return the error.
+      await db.deposit.create({
+        data: {
+          userId,
+          amount,
+          status: "FAILED",
+          spacePayOrderId,
+          idempotencyKey: idemKey,
+          note: `Space Pay order creation failed: ${spacePayResult.error}`,
+        },
+      });
+      return { success: false, error: spacePayResult.error ?? "Space Pay order creation failed" };
+    }
+
+    // Create the pending deposit record (with the real QR from Space Pay)
     const deposit = await db.deposit.create({
       data: {
         userId,
         amount,
         status: "PENDING",
         spacePayOrderId,
+        spacePayPaymentId: spacePayResult.paymentId,
         idempotencyKey: idemKey,
-        qrCodeData: `spacepay://pay?order=${spacePayOrderId}&amount=${amountRupees}`,
+        qrCodeData: spacePayResult.qrCodeData ?? `spacepay://pay?order=${spacePayOrderId}`,
       },
     });
-
-    // TODO: call Space Pay API to generate the actual QR code
-    // For now we return a placeholder QR payload
-
     const result = {
       depositId: deposit.id,
       spacePayOrderId,

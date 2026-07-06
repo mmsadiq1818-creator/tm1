@@ -32,45 +32,12 @@
 // =====================================================================
 
 import { NextResponse } from "next/server";
-import crypto from "crypto";
 import { creditDeposit } from "@/lib/wallet-service";
+import { verifyWebhookSignature } from "@/lib/spacepay-client";
 import { serverLogger } from "@/lib/logger";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-// ---------------------------------------------------------------------
-// Signature verification
-// ---------------------------------------------------------------------
-
-/**
- * Verify the Space Pay webhook signature.
- *
- * Space Pay signs the webhook by computing HMAC-SHA256 of the raw
- * request body with the shared secret, then sending the hex digest in
- * the `X-SpacePay-Signature` header.
- *
- * We use `crypto.timingSafeEqual` to prevent timing attacks.
- */
-function verifySignature(rawBody: string, signatureHeader: string | null): boolean {
-  const secret = process.env.SPACEPAY_WEBHOOK_SECRET;
-  if (!secret) {
-    serverLogger.error("spacepay_webhook_secret_missing", {});
-    return false;
-  }
-  if (!signatureHeader) return false;
-
-  const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
-
-  // Both must be the same length for timingSafeEqual
-  if (expected.length !== signatureHeader.length) return false;
-
-  try {
-    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signatureHeader));
-  } catch {
-    return false;
-  }
-}
 
 // ---------------------------------------------------------------------
 // POST /api/webhooks/spacepay
@@ -80,8 +47,8 @@ export async function POST(req: Request) {
   const rawBody = await req.text();
   const signature = req.headers.get("x-spacepay-signature");
 
-  // 1. Verify signature
-  if (!verifySignature(rawBody, signature)) {
+  // 1. Verify signature using the Space Pay client helper
+  if (!verifyWebhookSignature(rawBody, signature)) {
     serverLogger.warn("spacepay_webhook_signature_failed", {
       hasSignature: !!signature,
     });
