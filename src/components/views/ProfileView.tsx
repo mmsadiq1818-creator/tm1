@@ -32,25 +32,8 @@ export function ProfileView() {
     <div className="space-y-5 fade-in">
       {/* Profile header */}
       <div className="rounded-2xl border border-token bg-raised p-5">
-        <div className="flex items-center gap-4">
-          <div className="relative">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl gradient-brand text-xl font-bold text-white sm:h-20 sm:w-20 sm:text-2xl">
-              {initials(user.name)}
-            </div>
-            <div className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-green-500 border-2 border-raised">
-              <Shield className="h-3 w-3 text-white" />
-            </div>
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="truncate text-lg font-bold text-text-1 sm:text-xl">{user.name}</h1>
-              <span className="rounded-md bg-green-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-green-400">
-                Verified
-              </span>
-            </div>
-            <p className="mt-0.5 truncate text-xs text-text-3">{user.email}</p>
-            <p className="mt-0.5 text-xs text-text-3">+91 {user.phone}</p>
-          </div>
+        {/* Top row: Edit + Customize buttons aligned to top right */}
+        <div className="mb-3 flex items-center justify-end gap-2">
           <button
             onClick={() => navigate("profile-edit")}
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-token bg-overlay text-text-2 transition-colors hover:text-text-1"
@@ -64,6 +47,20 @@ export function ProfileView() {
           >
             <Palette className="h-4 w-4" />
           </button>
+        </div>
+
+        {/* Avatar + name + contact info */}
+        <div className="flex items-center gap-4">
+          <div className="shrink-0">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl gradient-brand text-xl font-bold text-white sm:h-20 sm:w-20 sm:text-2xl">
+              {initials(user.name)}
+            </div>
+          </div>
+          <div className="flex-1 min-w-0">
+            <h1 className="truncate text-lg font-bold text-text-1 sm:text-xl">{user.name}</h1>
+            <p className="mt-1 break-all text-xs text-text-3">{user.email}</p>
+            <p className="mt-0.5 text-xs text-text-3">+91 {user.phone}</p>
+          </div>
         </div>
 
         {/* Referral code */}
