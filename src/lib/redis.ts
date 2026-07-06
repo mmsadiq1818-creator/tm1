@@ -88,14 +88,12 @@ function createClient(): Redis | null {
     lazyConnect: LAZY_CONNECT,
     // Connection-level timeout for the initial TCP handshake.
     connectTimeout: CONNECT_TIMEOUT_MS,
-    // Retry strategy: exponential backoff capped at 3s. After MAX_RETRIES
-    // failures, we stop trying and rely on the fallback path.
+    // Retry strategy: exponential backoff capped at 3s.
+    // CRITICAL FIX: Never give up — retry forever with capped backoff.
+    // Previously stopped after MAX_RETRIES (10), permanently disconnecting
+    // the client if Redis was down for >30s. Now retries indefinitely.
     retryStrategy: (times) => {
-      if (times > MAX_RETRIES) {
-        logRedis("error", "redis_retry_exhausted", { attempts: times });
-        return null; // stop reconnecting
-      }
-      const delay = Math.min(100 * 2 ** times, 3000);
+      const delay = Math.min(100 * 2 ** Math.min(times, 5), 3000);
       return delay;
     },
     maxRetriesPerRequest: 2, // fail fast per-request, don't pile up

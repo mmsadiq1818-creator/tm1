@@ -28,6 +28,14 @@
 import { Worker, type Job } from "bullmq";
 import { getConnectionOptionsPublic, closeAllQueues, QUEUE_NAMES, type QueueName } from "./lib/queue";
 import { serverLogger } from "./lib/logger";
+import { initTransports, installGlobalErrorHandlers } from "./lib/structured-logger";
+import { installShutdownHandlers, registerDefaultShutdownHandlers } from "./lib/graceful-shutdown";
+
+// CRITICAL FIX: Initialize infrastructure for worker process
+initTransports();
+installGlobalErrorHandlers();
+installShutdownHandlers();
+registerDefaultShutdownHandlers();
 import {
   handleTournamentCompletion,
   handlePrizeDistribution,

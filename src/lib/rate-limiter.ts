@@ -350,39 +350,26 @@ export function rateLimitHeaders(result: RateLimitResult): Record<string, string
 // The first non-trusted IP in the chain is the real client.
 // ---------------------------------------------------------------------
 
-const TRUSTED_PROXY_CIDRS = [
-  "10.0.0.0/8",
-  "172.16.0.0/12",
-  "192.168.0.0/16",
-  "127.0.0.0/8",
-  "169.254.0.0/16",
-  "::1/128",
-  "fc00::/7",
-  "fe80::/10",
-];
-
-function isTrustedIp(ip: string): boolean {
-  // Simple check — for full CIDR matching use ip-cidr package if needed
-  for (const cidr of TRUSTED_PROXY_CIDRS) {
-    const [base] = cidr.split("/");
-    if (ip.startsWith(base.split(".")[0] + ".") || ip === base) return true;
-    if (cidr.includes(":") && ip.startsWith("fe80")) return true;
-    if (cidr === "::1/128" && ip === "::1") return true;
-  }
-  return false;
-}
+// ---------------------------------------------------------------------
+// IP extraction — uses TRUSTED_PROXY_HOPS (same as route-auth.ts)
+// ---------------------------------------------------------------------
+// CRITICAL FIX: Replaced broken isTrustedIp() + leftmost-XFF logic with
+// the same TRUSTED_PROXY_HOPS-based approach used in route-auth.ts.
+// The old isTrustedIp() had broken CIDR matching that matched 172.* 
+// instead of 172.16-31.* — allowing rate-limit bypass.
+// ---------------------------------------------------------------------
 
 export function extractClientIp(headers: Headers): string {
-  // X-Forwarded-For: client, proxy1, proxy2, ...
+  const TRUSTED_PROXY_HOPS = Number(process.env.TRUSTED_PROXY_HOPS ?? "1");
+
   const xff = headers.get("x-forwarded-for");
   if (xff) {
     const ips = xff.split(",").map((s) => s.trim()).filter(Boolean);
-    // First non-trusted IP is the real client
-    for (const ip of ips) {
-      if (!isTrustedIp(ip)) return ip;
+    if (ips.length > 0) {
+      // Take the Nth-from-the-right entry (set by our outermost trusted proxy)
+      const idx = Math.max(0, ips.length - TRUSTED_PROXY_HOPS);
+      return ips[idx];
     }
-    // All trusted — return the first (closest to us)
-    if (ips.length > 0) return ips[0];
   }
 
   // X-Real-IP: set by nginx
@@ -393,6 +380,5 @@ export function extractClientIp(headers: Headers): string {
   const cfIp = headers.get("cf-connecting-ip");
   if (cfIp) return cfIp.trim();
 
-  // Fallback — Next.js request.ip (when available)
   return "unknown";
 }

@@ -128,7 +128,7 @@ export async function handleTournamentCompletion(
       if (winners.length > 0) {
         // Enqueue prize distribution job (async — don't block completion)
         const { enqueueJob, buildJobId } = await import("./queue");
-        await enqueueJob(
+        const prizeJobId = await enqueueJob(
           "prize-distribution",
           "distribute-prizes",
           {
@@ -141,6 +141,13 @@ export async function handleTournamentCompletion(
             nonce: `completion-${endedAt}`,
           }),
         );
+        // CRITICAL FIX: Log error if enqueue failed (prize distribution is critical)
+        if (!prizeJobId) {
+          serverLogger.error("prize_distribution_enqueue_failed", {
+            tournamentId,
+            winnersCount: winners.length,
+          });
+        }
       }
     }
 

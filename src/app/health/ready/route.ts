@@ -18,6 +18,7 @@ import { db } from "@/lib/db";
 import { redis, isRedisAvailable } from "@/lib/redis";
 import { getQueue, QUEUE_NAMES } from "@/lib/queue";
 import { serverLogger } from "@/lib/logger";
+import { isGracefulShutdownInProgress } from "@/lib/graceful-shutdown";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -77,6 +78,15 @@ function checkSocketIO(): CheckResult {
 }
 
 export async function GET() {
+  // CRITICAL FIX: Return 503 immediately during graceful shutdown
+  // so the load balancer stops sending traffic to this pod
+  if (isGracefulShutdownInProgress()) {
+    return NextResponse.json(
+      { status: "shutting_down", timestamp: new Date().toISOString() },
+      { status: 503 },
+    );
+  }
+
   const [pgCheck, redisCheck, bullmqCheck, socketCheck] = await Promise.all([
     checkPostgres(),
     checkRedis(),

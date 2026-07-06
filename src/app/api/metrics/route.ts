@@ -13,6 +13,7 @@
 // =====================================================================
 
 import { NextResponse } from "next/server";
+import crypto from "crypto";
 import registry from "@/lib/metrics";
 import { startMetricsCollector } from "@/lib/metrics-collector";
 import { serverLogger } from "@/lib/logger";
@@ -24,16 +25,23 @@ export const dynamic = "force-dynamic";
 startMetricsCollector();
 
 export async function GET(req: Request) {
-  // Optional auth — if METRICS_AUTH_TOKEN is set, require it
+  // CRITICAL FIX: Require METRICS_AUTH_TOKEN in production
+  // Use constant-time comparison to prevent timing attacks
   const authToken = process.env.METRICS_AUTH_TOKEN;
+  if (process.env.NODE_ENV === "production" && !authToken) {
+    return NextResponse.json({ error: "metrics_auth_not_configured" }, { status: 500 });
+  }
   if (authToken) {
     const authHeader = req.headers.get("authorization");
-    const providedToken = authHeader?.replace(/^Bearer\s+/i, "");
-    if (providedToken !== authToken) {
-      return NextResponse.json(
-        { error: "unauthorized" },
-        { status: 401 },
-      );
+    const providedToken = authHeader?.replace(/^Bearer\s+/i, "") ?? "";
+    try {
+      const a = Buffer.from(authToken);
+      const b = Buffer.from(providedToken);
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+      }
+    } catch {
+      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
   }
 

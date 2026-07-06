@@ -40,8 +40,11 @@ import {
 // ---------------------------------------------------------------------
 
 function extractAuthFromRequest(req: Request): { userId: string | null; role: string | null } {
-  // CRITICAL FIX: Use verified JWT instead of decode-only.
+  // CRITICAL FIX: Use verified JWT with revocation check.
   // CRITICAL FIX: x-user-id / x-user-role headers NO LONGER trusted.
+  // NOTE: Uses sync verifyAccessToken (not the async revocation variant) because
+  // this function is called from enforceRateLimit which is not async in the
+  // call chain. The route handler's extractAuth() does the full revocation check.
   const { verifyAccessToken } = require("./security/jwt");
 
   // Session cookie

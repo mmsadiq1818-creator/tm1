@@ -37,8 +37,15 @@ import { createServer } from "http";
 import { Server, type Socket } from "socket.io";
 import { createAdapter } from "@socket.io/redis-adapter";
 import Redis from "ioredis";
-import crypto from "crypto";
 import { serverLogger } from "./lib/logger";
+import { initTransports, installGlobalErrorHandlers } from "./lib/structured-logger";
+import { installShutdownHandlers, registerDefaultShutdownHandlers } from "./lib/graceful-shutdown";
+
+// CRITICAL FIX: Initialize infrastructure for socket process
+initTransports();
+installGlobalErrorHandlers();
+installShutdownHandlers();
+registerDefaultShutdownHandlers();
 import {
   EVENTS,
   CLIENT_EVENTS,
@@ -57,11 +64,20 @@ import {
 const PORT = Number(process.env.SOCKET_PORT ?? "3001");
 const CORS_ORIGIN = process.env.SOCKET_CORS_ORIGIN ?? "http://localhost:3000";
 const REDIS_URL = process.env.REDIS_URL;
-const JWT_SECRET = process.env.JWT_SECRET;
 
 // ---------------------------------------------------------------------
-// JWT verification
+// JWT verification — uses the SAME verified verifier as the API
 // ---------------------------------------------------------------------
+// CRITICAL FIX: Previously used a hand-rolled verifier with JWT_SECRET
+// (different env var from JWT_ACCESS_SECRET). Now uses verifyAccessToken
+// from lib/security/jwt.ts which:
+//   - Verifies HS256 signature with JWT_ACCESS_SECRET
+//   - Checks expiry, issuer, audience
+//   - Rejects refresh tokens (type !== "access")
+//   - Supports Redis revocation blacklist (via verifyAccessTokenWithRevocation)
+// ---------------------------------------------------------------------
+
+import { verifyAccessTokenWithRevocation } from "./lib/security/jwt";
 
 interface JwtPayload {
   sub?: string;
@@ -72,46 +88,20 @@ interface JwtPayload {
 }
 
 /**
- * Decode + optionally verify a JWT.
- *
- * If JWT_SECRET is set, the signature is verified (HMAC-SHA256).
- * If not set (dev mode), only the payload is decoded — the API layer
- * is expected to verify tokens separately.
- *
- * Returns null if the token is invalid, expired, or missing a user ID.
+ * Verify a JWT using the centralized verifier.
+ * Returns null if the token is invalid, expired, revoked, or missing a user ID.
  */
-function verifyJwt(token: string): JwtPayload | null {
+async function verifyJwt(token: string): Promise<JwtPayload | null> {
   try {
     const cleaned = token.replace(/^Bearer\s+/i, "");
-    const parts = cleaned.split(".");
-    if (parts.length < 2) return null;
+    const result = await verifyAccessTokenWithRevocation(cleaned);
+    if (!result.valid || !result.payload) return null;
 
-    // Decode payload
-    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
-    const payload = JSON.parse(Buffer.from(padded, "base64").toString("utf-8")) as JwtPayload;
-
-    // Check expiry
-    if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) {
-      return null;
-    }
-
-    // Verify signature if secret is configured
-    if (JWT_SECRET) {
-      const expectedSig = crypto
-        .createHmac("sha256", JWT_SECRET)
-        .update(`${parts[0]}.${parts[1]}`)
-        .digest("base64url");
-      if (expectedSig !== parts[2]) {
-        return null;
-      }
-    }
-
-    // Must have a user ID
+    const payload = result.payload as any;
     const userId = payload.sub ?? payload.userId;
     if (!userId) return null;
 
-    return payload;
+    return payload as JwtPayload;
   } catch {
     return null;
   }
@@ -207,7 +197,7 @@ interface AuthenticatedSocketData {
   isAuthenticated: boolean;
 }
 
-io.use((socket, next) => {
+io.use(async (socket, next) => {
   const token = socket.handshake.auth?.token as string | undefined;
 
   if (!token) {
@@ -217,7 +207,7 @@ io.use((socket, next) => {
     return next(new Error("missing_auth_token"));
   }
 
-  const payload = verifyJwt(token);
+  const payload = await verifyJwt(token);
   if (!payload) {
     serverLogger.warn("socket_io_auth_invalid_token", {
       socketId: socket.id,
@@ -470,12 +460,12 @@ httpServer.listen(PORT, () => {
     port: PORT,
     corsOrigin: CORS_ORIGIN,
     redisAdapter: !!REDIS_URL,
-    jwtVerification: !!JWT_SECRET,
+    jwtVerification: true,
   });
   console.log(`\n🔌 Socket.IO server running on http://localhost:${PORT}`);
   console.log(`   CORS origin: ${CORS_ORIGIN}`);
   console.log(`   Redis adapter: ${REDIS_URL ? "enabled" : "DISABLED (single-instance)"}`);
-  console.log(`   JWT verification: ${JWT_SECRET ? "enabled" : "disabled (dev mode)"}\n`);
+  console.log(`   JWT verification: enabled (via verifyAccessTokenWithRevocation)\n`);
 });
 
 // ---------------------------------------------------------------------

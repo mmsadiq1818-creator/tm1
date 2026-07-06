@@ -8,8 +8,9 @@
 // Security:
 //   1. Signature verification (HMAC-SHA256, timingSafeEqual)
 //   2. Payload validation (order_id, payment_id, amount, currency, status)
-//   3. Amount verification (webhook amount must match deposit amount)
-//   4. Idempotency (duplicate webhooks don't double-credit)
+//   3. Replay protection (timestamp must be within 5 minutes)
+//   4. Amount verification (webhook amount must match deposit amount)
+//   5. Idempotency (duplicate webhooks don't double-credit)
 //
 // Responses (standardized per spec):
 //   200 — webhook processed (or idempotent duplicate)
@@ -64,6 +65,21 @@ export async function POST(req: Request) {
   }
 
   const payload = validation.payload;
+
+  // CRITICAL FIX: Replay protection — reject webhooks older than 5 minutes
+  const webhookTimestamp = payload.data.paid_at || (parsed as any)?.timestamp;
+  if (webhookTimestamp) {
+    const webhookTime = new Date(webhookTimestamp).getTime();
+    if (isNaN(webhookTime) || Math.abs(Date.now() - webhookTime) > 5 * 60 * 1000) {
+      serverLogger.warn("spacepay_webhook_replay_rejected", {
+        timestamp: webhookTimestamp,
+      });
+      return NextResponse.json(
+        { error: "webhook_expired", message: "Webhook timestamp outside replay window" },
+        { status: 401 },
+      );
+    }
+  }
 
   serverLogger.info("spacepay_webhook_received", {
     event: payload.event,

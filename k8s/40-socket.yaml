@@ -34,6 +34,13 @@ spec:
       labels:
         app: socket
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: socket
           image: tournamenthub-api:latest
@@ -47,6 +54,11 @@ spec:
                 name: tournamenthub-config
             - secretRef:
                 name: tournamenthub-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               memory: 128Mi
@@ -64,7 +76,7 @@ spec:
               port: 3001
             initialDelaySeconds: 5
             periodSeconds: 10
-      terminationGracePeriodSeconds: 15
+      terminationGracePeriodSeconds: 30
 
 ---
 apiVersion: v1

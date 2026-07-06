@@ -198,7 +198,7 @@ export async function middleware(req: NextRequest) {
       "x-correlation-id": correlationId,
       // Forward internal-call marker so the check route can reject
       // external calls (prevents abuse).
-      "x-internal-call": process.env.INTERNAL_API_SECRET ?? "1",
+      "x-internal-call": process.env.INTERNAL_API_SECRET ?? "",
     },
     cache: "no-store",
   });

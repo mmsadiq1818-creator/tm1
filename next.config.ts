@@ -11,12 +11,12 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // Next.js dev requires unsafe-eval; tighten in prod
+      "script-src 'self' 'unsafe-inline'", // unsafe-inline needed for Next.js inline scripts; unsafe-eval removed
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data: https: blob:",
       "media-src 'self' blob:",
-      "connect-src 'self' ws: wss: https:", // Socket.IO + API
+      "connect-src 'self' wss: https:", // wss only (no insecure ws)
       "frame-ancestors 'none'", // prevent clickjacking (no iframes)
       "base-uri 'self'",
       "form-action 'self'",
@@ -125,9 +125,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   typescript: {
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: false,
   },
-  reactStrictMode: false,
+  reactStrictMode: true,
   // Allow the Z.ai live preview origin to load /_next/* resources.
   // Without this, Next.js blocks cross-origin dev requests from the
   // preview iframe and the live preview appears blank/broken.

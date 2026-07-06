@@ -1,0 +1,1511 @@
+     1→     1→// =====================================================================
+     2→     2→// TournamentHub Pro — Wallet Service (production-grade, v2)
+     3→     3→// =====================================================================
+     4→     4→//
+     5→     5→// All financial operations live here. Each one:
+     6→     6→//   - Runs inside a SERIALIZABLE PostgreSQL transaction
+     7→     7→//   - Acquires a row-level lock on the wallet (SELECT ... FOR UPDATE)
+     8→     8→//   - Records an immutable WalletLedger entry
+     9→     9→//   - Records an immutable FinancialAuditLog entry
+    10→    10→//   - Sends a user-scoped notification (Socket.IO + push)
+    11→    11→//   - Is idempotent (safe to retry)
+    12→    12→//   - Verifies wallet consistency after the operation
+    13→    13→//
+    14→    14→// Money is stored in PAISA (1 INR = 100 paisa) as BigInt. Convert
+    15→    15→// at the API boundary with rupeesToPaisa / paisaToRupees from db.ts.
+    16→    16→// =====================================================================
+    17→    17→
+    18→    18→import { db, runSerializableTx, rupeesToPaisa, paisaToRupees, type TxClient } from "./db";
+    19→    19→import {
+    20→    20→  claimIdempotencyKey,
+    21→    21→  recordIdempotencyResult,
+    22→    22→  releaseIdempotencyKey,
+    23→    23→  userOpIdempotencyKey,
+    24→    24→  adminOpIdempotencyKey,
+    25→    25→  webhookIdempotencyKey,
+    26→    26→  generateReferenceId,
+    27→    27→  generateSpacePayOrderId,
+    28→    28→} from "./idempotency";
+    29→    29→import { notifyUser } from "./notification-service";
+    30→    30→import { serverLogger } from "./logger";
+    31→    31→import { createOrder as createSpacePayOrder } from "./spacepay-client";
+    32→    32→import type {
+    33→    33→  WalletV2,
+    34→    34→  WalletLedger,
+    35→    35→  Deposit,
+    36→    36→  Withdrawal,
+    37→    37→  FinancialAuditLog,
+    38→    38→  LedgerTransactionSource,
+    39→    39→  LedgerTransactionType,
+    40→    40→} from "@prisma/client";
+    41→    41→
+    42→    42→// ---------------------------------------------------------------------
+    43→    43→// Types
+    44→    44→// ---------------------------------------------------------------------
+    45→    45→
+    46→    46→export interface WalletSnapshot {
+    47→    47→  userId: string;
+    48→    48→  availableCoins: number; // rupees
+    49→    49→  heldCoins: number; // rupees
+    50→    50→  totalDeposited: number;
+    51→    51→  totalWithdrawn: number;
+    52→    52→  totalWon: number;
+    53→    53→  totalSpent: number;
+    54→    54→  isFrozen: boolean;
+    55→    55→}
+    56→    56→
+    57→    57→export interface OperationContext {
+    58→    58→  ipAddress?: string | null;
+    59→    59→  userAgent?: string | null;
+    60→    60→  deviceInfo?: Record<string, unknown>;
+    61→    61→  reason?: string;
+    62→    62→}
+    63→    63→
+    64→    64→export interface WithdrawalRequestResult {
+    65→    65→  success: boolean;
+    66→    66→  error?: string;
+    67→    67→  withdrawalId?: string;
+    68→    68→  newWallet?: WalletSnapshot;
+    69→    69→}
+    70→    70→
+    71→    71→export interface DepositResult {
+    72→    72→  success: boolean;
+    73→    73→  error?: string;
+    74→    74→  depositId?: string;
+    75→    75→  ledgerEntryId?: string;
+    76→    76→  newWallet?: WalletSnapshot;
+    77→    77→}
+    78→    78→
+    79→    79→export interface AdminAdjustResult {
+    80→    80→  success: boolean;
+    81→    81→  error?: string;
+    82→    82→  ledgerEntryId?: string;
+    83→    83→  newWallet?: WalletSnapshot;
+    84→    84→}
+    85→    85→
+    86→    86→// ---------------------------------------------------------------------
+    87→    87→// Wallet helpers
+    88→    88→// ---------------------------------------------------------------------
+    89→    89→
+    90→    90→/**
+    91→    91→ * Lock a wallet row for the duration of the transaction.
+    92→    92→ * SELECT ... FOR UPDATE prevents concurrent writers from modifying
+    93→    93→ * the same wallet simultaneously.
+    94→    94→ */
+    95→    95→async function lockWalletV2(tx: TxClient, userId: string): Promise<WalletV2 | null> {
+    96→    96→  const rows = await tx.$queryRaw<{ id: string }[]>`
+    97→    97→    SELECT id FROM "wallets_v2" WHERE "userId" = ${userId} FOR UPDATE
+    98→    98→  `;
+    99→    99→  if (rows.length === 0) return null;
+   100→   100→  return tx.walletV2.findUnique({ where: { userId } });
+   101→   101→}
+   102→   102→
+   103→   103→/**
+   104→   104→ * Convert the DB WalletV2 row to the API-facing snapshot (rupees).
+   105→   105→ */
+   106→   106→function toSnapshot(w: WalletV2): WalletSnapshot {
+   107→   107→  return {
+   108→   108→    userId: w.userId,
+   109→   109→    availableCoins: paisaToRupees(w.availableCoins),
+   110→   110→    heldCoins: paisaToRupees(w.heldCoins),
+   111→   111→    totalDeposited: paisaToRupees(w.totalDeposited),
+   112→   112→    totalWithdrawn: paisaToRupees(w.totalWithdrawn),
+   113→   113→    totalWon: paisaToRupees(w.totalWon),
+   114→   114→    totalSpent: paisaToRupees(w.totalSpent),
+   115→   115→    isFrozen: w.isFrozen,
+   116→   116→  };
+   117→   117→}
+   118→   118→
+   119→   119→/**
+   120→   120→ * Verify wallet consistency after an operation.
+   121→   121→ * Invariants:
+   122→   122→ *   1. availableCoins >= 0 (also enforced by DB CHECK)
+   123→   123→ *   2. heldCoins >= 0 (also enforced by DB CHECK)
+   124→   124→ *   3. The ledger entry's availableAfter/heldAfter match the wallet's
+   125→   125→ *      current balances.
+   126→   126→ *
+   127→   127→ * If verification fails, the transaction is aborted (caller will roll
+   128→   128→ * back via the SERIALIZABLE txn wrapper).
+   129→   129→ */
+   130→   130→function verifyConsistency(wallet: WalletV2, ledger: WalletLedger): void {
+   131→   131→  if (wallet.availableCoins < 0n) {
+   132→   132→    throw new Error(`Wallet consistency violation: availableCoins < 0 for user ${wallet.userId}`);
+   133→   133→  }
+   134→   134→  if (wallet.heldCoins < 0n) {
+   135→   135→    throw new Error(`Wallet consistency violation: heldCoins < 0 for user ${wallet.userId}`);
+   136→   136→  }
+   137→   137→  if (wallet.availableCoins !== ledger.availableAfter) {
+   138→   138→    throw new Error(
+   139→   139→      `Wallet consistency violation: availableCoins (${wallet.availableCoins}) != ledger.availableAfter (${ledger.availableAfter})`,
+   140→   140→    );
+   141→   141→  }
+   142→   142→  if (wallet.heldCoins !== ledger.heldAfter) {
+   143→   143→    throw new Error(
+   144→   144→      `Wallet consistency violation: heldCoins (${wallet.heldCoins}) != ledger.heldAfter (${ledger.heldAfter})`,
+   145→   145→    );
+   146→   146→  }
+   147→   147→}
+   148→   148→
+   149→   149→/**
+   150→   150→ * Append a ledger entry. Append-only — the DB trigger will reject
+   151→   151→ * any UPDATE or DELETE attempt.
+   152→   152→ */
+   153→   153→async function appendLedger(
+   154→   154→  tx: TxClient,
+   155→   155→  params: {
+   156→   156→    userId: string;
+   157→   157→    depositId?: string;
+   158→   158→    tournamentId?: string;
+   159→   159→    matchId?: string;
+   160→   160→    transactionType: LedgerTransactionType;
+   161→   161→    transactionSource: LedgerTransactionSource;
+   162→   162→    amount: bigint; // paisa, signed
+   163→   163→    availableBefore: bigint;
+   164→   164→    availableAfter: bigint;
+   165→   165→    heldBefore: bigint;
+   166→   166→    heldAfter: bigint;
+   167→   167→    description: string;
+   168→   168→    idempotencyKey: string;
+   169→   169→  },
+   170→   170→): Promise<WalletLedger> {
+   171→   171→  return tx.walletLedger.create({
+   172→   172→    data: {
+   173→   173→      referenceId: generateReferenceId(),
+   174→   174→      userId: params.userId,
+   175→   175→      depositId: params.depositId,
+   176→   176→      tournamentId: params.tournamentId,
+   177→   177→      matchId: params.matchId,
+   178→   178→      transactionType: params.transactionType,
+   179→   179→      transactionSource: params.transactionSource,
+   180→   180→      amount: params.amount,
+   181→   181→      availableBefore: params.availableBefore,
+   182→   182→      availableAfter: params.availableAfter,
+   183→   183→      heldBefore: params.heldBefore,
+   184→   184→      heldAfter: params.heldAfter,
+   185→   185→      description: params.description,
+   186→   186→      idempotencyKey: params.idempotencyKey,
+   187→   187→    },
+   188→   188→  });
+   189→   189→}
+   190→   190→
+   191→   191→/**
+   192→   192→ * Append an audit log entry. Append-only.
+   193→   193→ */
+   194→   194→async function appendAuditLog(
+   195→   195→  tx: TxClient,
+   196→   196→  params: {
+   197→   197→    userId: string;
+   198→   198→    adminId?: string;
+   199→   199→    transactionId?: string;
+   200→   200→    depositId?: string;
+   201→   201→    withdrawalId?: string;
+   202→   202→    tournamentId?: string;
+   203→   203→    action: string;
+   204→   204→    availableBefore: bigint;
+   205→   205→    availableAfter: bigint;
+   206→   206→    heldBefore: bigint;
+   207→   207→    heldAfter: bigint;
+   208→   208→    ctx?: OperationContext;
+   209→   209→    idempotencyKey: string;
+   210→   210→  },
+   211→   211→): Promise<FinancialAuditLog> {
+   212→   212→  return tx.financialAuditLog.create({
+   213→   213→    data: {
+   214→   214→      userId: params.userId,
+   215→   215→      adminId: params.adminId,
+   216→   216→      transactionId: params.transactionId,
+   217→   217→      depositId: params.depositId,
+   218→   218→      withdrawalId: params.withdrawalId,
+   219→   219→      tournamentId: params.tournamentId,
+   220→   220→      action: params.action,
+   221→   221→      availableBefore: params.availableBefore,
+   222→   222→      availableAfter: params.availableAfter,
+   223→   223→      heldBefore: params.heldBefore,
+   224→   224→      heldAfter: params.heldAfter,
+   225→   225→      ipAddress: params.ctx?.ipAddress ?? null,
+   226→   226→      deviceInfo: (params.ctx?.deviceInfo ?? {}) as any,
+   227→   227→      reason: params.ctx?.reason ?? null,
+   228→   228→      metadata: { userAgent: params.ctx?.userAgent } as any,
+   229→   229→      idempotencyKey: params.idempotencyKey,
+   230→   230→    },
+   231→   231→  });
+   232→   232→}
+   233→   233→
+   234→   234→// ---------------------------------------------------------------------
+   235→   235→// 1. CREATE / GET WALLET
+   236→   236→// ---------------------------------------------------------------------
+   237→   237→
+   238→   238→/**
+   239→   239→ * Ensure a WalletV2 row exists for the user. Creates one if missing.
+   240→   240→ * Idempotent — safe to call multiple times.
+   241→   241→ */
+   242→   242→export async function ensureWallet(userId: string): Promise<WalletV2> {
+   243→   243→  // Try to find first
+   244→   244→  const existing = await db.walletV2.findUnique({ where: { userId } });
+   245→   245→  if (existing) return existing;
+   246→   246→
+   247→   247→  // Create — may race with another caller; the unique constraint on
+   248→   248→  // userId will dedup, so we catch P2002 and refetch.
+   249→   249→  try {
+   250→   250→    return await db.walletV2.create({
+   251→   251→      data: { userId },
+   252→   252→    });
+   253→   253→  } catch (err: any) {
+   254→   254→    if (err?.code === "P2002") {
+   255→   255→      return (await db.walletV2.findUnique({ where: { userId } }))!;
+   256→   256→    }
+   257→   257→    throw err;
+   258→   258→  }
+   259→   259→}
+   260→   260→
+   261→   261→export async function getWallet(userId: string): Promise<WalletSnapshot | null> {
+   262→   262→  const w = await db.walletV2.findUnique({ where: { userId } });
+   263→   263→  return w ? toSnapshot(w) : null;
+   264→   264→}
+   265→   265→
+   266→   266→// =====================================================================
+   267→   267→// 2. WITHDRAWAL REQUEST
+   268→   268→// =====================================================================
+   269→   269→//
+   270→   270→// User submits a withdrawal request.
+   271→   271→//
+   272→   272→// Step 1: Validate user exists, wallet exists, sufficient available
+   273→   273→//         coins, amount satisfies platform rules.
+   274→   274→// Step 2: Execute inside ONE PostgreSQL transaction:
+   275→   275→//         - Move coins: available → held
+   276→   276→//         - Create Withdrawal record (status = PENDING)
+   277→   277→//         - Append WalletLedger entry (source = WITHDRAWAL_HOLD)
+   278→   278→//         - Append FinancialAuditLog entry
+   279→   279→//         - Verify wallet consistency
+   280→   280→// =====================================================================
+   281→   281→
+   282→   282→export async function requestWithdrawal(params: {
+   283→   283→  userId: string;
+   284→   284→  amountRupees: number;
+   285→   285→  upiId: string;
+   286→   286→  accountName: string;
+   287→   287→  clientNonce: string; // unique per user request (prevents double-submit)
+   288→   288→  ctx?: OperationContext;
+   289→   289→}): Promise<WithdrawalRequestResult> {
+   290→   290→  const { userId, amountRupees, upiId, accountName, clientNonce, ctx } = params;
+   291→   291→  const amount = rupeesToPaisa(amountRupees);
+   292→   292→
+   293→   293→  // ---- Step 1: pre-validation (outside txn) ----
+   294→   294→  if (amount <= 0n) return { success: false, error: "Amount must be positive" };
+   295→   295→  if (!upiId || !upiId.includes("@")) return { success: false, error: "Invalid UPI ID" };
+   296→   296→  if (!accountName?.trim()) return { success: false, error: "Account name required" };
+   297→   297→
+   298→   298→  // Platform rules (configurable via env)
+   299→   299→  const minWithdrawalPaisa = rupeesToPaisa(Number(process.env.MIN_WITHDRAWAL_RUPEES ?? 100));
+   300→   300→  const maxWithdrawalDailyPaisa = rupeesToPaisa(Number(process.env.MAX_WITHDRAWAL_DAILY_RUPEES ?? 10000));
+   301→   301→  if (amount < minWithdrawalPaisa) {
+   302→   302→    return { success: false, error: `Minimum withdrawal is ₹${paisaToRupees(minWithdrawalPaisa)}` };
+   303→   303→  }
+   304→   304→
+   305→   305→  // CRITICAL FIX: Daily limit check moved INSIDE the transaction (after wallet lock)
+   306→   306→  // to prevent concurrent requests from bypassing the limit.
+   307→   307→  // (Previously checked outside the txn — two concurrent requests both passed.)
+   308→   308→
+   309→   309→  // ---- Idempotency check ----
+   310→   310→  const idemKey = userOpIdempotencyKey("withdrawal.request", userId, clientNonce);
+   311→   311→  const claim = await claimIdempotencyKey(idemKey, "withdrawal.request", userId);
+   312→   312→  if (!claim.claimed) {
+   313→   313→    serverLogger.info("withdrawal_request_dedup", { userId, idemKey });
+   314→   314→    return claim.result ?? { success: false, error: "Duplicate request" };
+   315→   315→  }
+   316→   316→
+   317→   317→  // ---- Step 2: execute inside a serializable txn ----
+   318→   318→  try {
+   319→   319→    const result = await runSerializableTx(async (tx) => {
+   320→   320→      const wallet = await lockWalletV2(tx, userId);
+   321→   321→      if (!wallet) throw new Error("Wallet not found");
+   322→   322→      if (wallet.isFrozen) throw new Error("Wallet is frozen");
+   323→   323→      if (wallet.availableCoins < amount) {
+   324→   324→        throw new Error(
+   325→   325→          `Insufficient available coins (have ₹${paisaToRupees(wallet.availableCoins)}, need ₹${paisaToRupees(amount)})`,
+   326→   326→        );
+   327→   327→      }
+   328→   328→
+   329→   329→      // CRITICAL FIX: Daily withdrawal limit check — INSIDE the transaction
+   330→   330→      // (after wallet lock) so concurrent requests can't bypass it.
+   331→   331→      const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+   332→   332→      const todayWithdrawals = await tx.withdrawal.aggregate({
+   333→   333→        where: {
+   334→   334→          userId,
+   335→   335→          createdAt: { gte: dayAgo },
+   336→   336→          status: { in: ["PENDING", "APPROVED"] },
+   337→   337→        },
+   338→   338→        _sum: { amount: true },
+   339→   339→      });
+   340→   340→      const todayTotal = todayWithdrawals._sum.amount ?? 0n;
+   341→   341→      if (todayTotal + amount > maxWithdrawalDailyPaisa) {
+   342→   342→        throw new Error(`Daily withdrawal limit is ₹${paisaToRupees(maxWithdrawalDailyPaisa)}`);
+   343→   343→      }
+   344→   344→
+   345→   345→      const availableBefore = wallet.availableCoins;
+   346→   346→      const heldBefore = wallet.heldCoins;
+   347→   347→      const availableAfter = availableBefore - amount;
+   348→   348→      const heldAfter = heldBefore + amount;
+   349→   349→
+   350→   350→      // Move coins: available → held
+   351→   351→      const updatedWallet = await tx.walletV2.update({
+   352→   352→        where: { userId },
+   353→   353→        data: {
+   354→   354→          availableCoins: availableAfter,
+   355→   355→          heldCoins: heldAfter,
+   356→   356→          version: { increment: 1 },
+   357→   357→        },
+   358→   358→      });
+   359→   359→
+   360→   360→      // Create withdrawal record (status = PENDING)
+   361→   361→      const withdrawal = await tx.withdrawal.create({
+   362→   362→        data: {
+   363→   363→          userId,
+   364→   364→          amount,
+   365→   365→          status: "PENDING",
+   366→   366→          upiId,
+   367→   367→          accountName,
+   368→   368→          idempotencyKey: idemKey,
+   369→   369→        },
+   370→   370→      });
+   371→   371→
+   372→   372→      // Append ledger entry
+   373→   373→      const ledger = await appendLedger(tx, {
+   374→   374→        userId,
+   375→   375→        transactionType: "DEBIT",
+   376→   376→        transactionSource: "WITHDRAWAL_HOLD",
+   377→   377→        amount: -amount, // negative = debit from available
+   378→   378→        availableBefore,
+   379→   379→        availableAfter,
+   380→   380→        heldBefore,
+   381→   381→        heldAfter,
+   382→   382→        description: `Withdrawal request to ${upiId} (held)`,
+   383→   383→        idempotencyKey: `${idemKey}|ledger`,
+   384→   384→      });
+   385→   385→
+   386→   386→      // Link withdrawal to the hold ledger entry
+   387→   387→      await tx.withdrawal.update({
+   388→   388→        where: { id: withdrawal.id },
+   389→   389→        data: { holdLedgerEntryId: ledger.id },
+   390→   390→      });
+   391→   391→
+   392→   392→      // Append audit log
+   393→   393→      await appendAuditLog(tx, {
+   394→   394→        userId,
+   395→   395→        withdrawalId: withdrawal.id,
+   396→   396→        transactionId: ledger.id,
+   397→   397→        action: "withdrawal.request",
+   398→   398→        availableBefore,
+   399→   399→        availableAfter,
+   400→   400→        heldBefore,
+   401→   401→        heldAfter,
+   402→   402→        ctx,
+   403→   403→        idempotencyKey: `${idemKey}|audit`,
+   404→   404→      });
+   405→   405→
+   406→   406→      // Verify consistency
+   407→   407→      verifyConsistency(updatedWallet, ledger);
+   408→   408→
+   409→   409→      return { withdrawalId: withdrawal.id, wallet: toSnapshot(updatedWallet) };
+   410→   410→    });
+   411→   411→
+   412→   412→    // Record idempotency result
+   413→   413→    await recordIdempotencyResult(idemKey, result);
+   414→   414→
+   415→   415→    // Notify user (best-effort, after commit)
+   416→   416→    void notifyUser({
+   417→   417→      userId,
+   418→   418→      event: "wallet.admin.adjustment", // we'll add a withdrawal.requested event later
+   419→   419→      title: "Withdrawal Requested",
+   420→   420→      body: `Your withdrawal of ₹${amountRupees} is pending admin review.`,
+   421→   421→      data: { withdrawalId: result.withdrawalId },
+   422→   422→      wallet: result.wallet,
+   423→   423→    }).catch(() => {});
+   424→   424→
+   425→   425→    serverLogger.info("withdrawal_requested", {
+   426→   426→      userId,
+   427→   427→      withdrawalId: result.withdrawalId,
+   428→   428→      amount: amountRupees,
+   429→   429→    });
+   430→   430→
+   431→   431→    return { success: true, ...result };
+   432→   432→  } catch (err: any) {
+   433→   433→    serverLogger.error("withdrawal_request_failed", {
+   434→   434→      userId,
+   435→   435→      message: err.message,
+   436→   436→      idemKey,
+   437→   437→    });
+   438→   438→    await releaseIdempotencyKey(idemKey).catch(() => {});
+   439→   439→
+   440→   440→    return { success: false, error: err.message };
+   441→   441→  }
+   442→   442→}
+   443→   443→
+   444→   444→// =====================================================================
+   445→   445→// 3. WITHDRAWAL APPROVE (admin)
+   446→   446→// =====================================================================
+   447→   447→
+   448→   448→export async function approveWithdrawal(params: {
+   449→   449→  withdrawalId: string;
+   450→   450→  adminId: string;
+   451→   451→  adminNote?: string;
+   452→   452→  ctx?: OperationContext;
+   453→   453→}): Promise<WithdrawalRequestResult> {
+   454→   454→  const { withdrawalId, adminId, adminNote, ctx } = params;
+   455→   455→
+   456→   456→  // Idempotency — same admin can't approve twice
+   457→   457→  const idemKey = adminOpIdempotencyKey("withdrawal.approve", withdrawalId, adminId);
+   458→   458→  const claim = await claimIdempotencyKey(idemKey, "withdrawal.approve", adminId);
+   459→   459→  if (!claim.claimed) {
+   460→   460→    serverLogger.info("withdrawal_approve_dedup", { withdrawalId, adminId, idemKey });
+   461→   461→    return claim.result ?? { success: false, error: "Duplicate approve" };
+   462→   462→  }
+   463→   463→
+   464→   464→  try {
+   465→   465→    const result = await runSerializableTx(async (tx) => {
+   466→   466→      // Lock the withdrawal row
+   467→   467→      const rows = await tx.$queryRaw<{ id: string }[]>`
+   468→   468→        SELECT id FROM "withdrawals_v2" WHERE "id" = ${withdrawalId} FOR UPDATE
+   469→   469→      `;
+   470→   470→      if (rows.length === 0) throw new Error("Withdrawal not found");
+   471→   471→      const withdrawal = await tx.withdrawal.findUnique({ where: { id: withdrawalId } });
+   472→   472→      if (!withdrawal) throw new Error("Withdrawal not found");
+   473→   473→      if (withdrawal.status !== "PENDING") {
+   474→   474→        throw new Error(`Cannot approve withdrawal in status ${withdrawal.status}`);
+   475→   475→      }
+   476→   476→
+   477→   477→      // Lock the wallet
+   478→   478→      const wallet = await lockWalletV2(tx, withdrawal.userId);
+   479→   479→      if (!wallet) throw new Error("Wallet not found");
+   480→   480→
+   481→   481→      const availableBefore = wallet.availableCoins;
+   482→   482→      const heldBefore = wallet.heldCoins;
+   483→   483→      const heldAfter = heldBefore - withdrawal.amount;
+   484→   484→      // Available doesn't change — coins were already moved to held during request
+   485→   485→      const availableAfter = availableBefore;
+   486→   486→
+   487→   487→      if (heldAfter < 0n) throw new Error("Held coins would go negative");
+   488→   488→
+   489→   489→      // Permanently deduct held coins
+   490→   490→      const updatedWallet = await tx.walletV2.update({
+   491→   491→        where: { userId: withdrawal.userId },
+   492→   492→        data: {
+   493→   493→          heldCoins: heldAfter,
+   494→   494→          totalWithdrawn: { increment: withdrawal.amount },
+   495→   495→          version: { increment: 1 },
+   496→   496→        },
+   497→   497→      });
+   498→   498→
+   499→   499→      // Update withdrawal status
+   500→   500→      await tx.withdrawal.update({
+   501→   501→        where: { id: withdrawalId },
+   502→   502→        data: {
+   503→   503→          status: "APPROVED",
+   504→   504→          reviewedBy: adminId,
+   505→   505→          reviewedAt: new Date(),
+   506→   506→          adminNote,
+   507→   507→        },
+   508→   508→      });
+   509→   509→
+   510→   510→      // Append ledger entry
+   511→   511→      const ledger = await appendLedger(tx, {
+   512→   512→        userId: withdrawal.userId,
+   513→   513→        transactionType: "DEBIT",
+   514→   514→        transactionSource: "WITHDRAWAL_APPROVED",
+   515→   515→        amount: -withdrawal.amount,
+   516→   516→        availableBefore,
+   517→   517→        availableAfter,
+   518→   518→        heldBefore,
+   519→   519→        heldAfter,
+   520→   520→        description: `Withdrawal approved to ${withdrawal.upiId}`,
+   521→   521→        idempotencyKey: `${idemKey}|ledger`,
+   522→   522→      });
+   523→   523→
+   524→   524→      // Link resolve ledger entry
+   525→   525→      await tx.withdrawal.update({
+   526→   526→        where: { id: withdrawalId },
+   527→   527→        data: { resolveLedgerEntryId: ledger.id },
+   528→   528→      });
+   529→   529→
+   530→   530→      // Append audit log
+   531→   531→      await appendAuditLog(tx, {
+   532→   532→        userId: withdrawal.userId,
+   533→   533→        adminId,
+   534→   534→        withdrawalId: withdrawal.id,
+   535→   535→        transactionId: ledger.id,
+   536→   536→        action: "withdrawal.approve",
+   537→   537→        availableBefore,
+   538→   538→        availableAfter,
+   539→   539→        heldBefore,
+   540→   540→        heldAfter,
+   541→   541→        ctx: { ...ctx, reason: adminNote },
+   542→   542→        idempotencyKey: `${idemKey}|audit`,
+   543→   543→      });
+   544→   544→
+   545→   545→      // Verify consistency
+   546→   546→      verifyConsistency(updatedWallet, ledger);
+   547→   547→
+   548→   548→      return { withdrawalId, wallet: toSnapshot(updatedWallet) };
+   549→   549→    });
+   550→   550→
+   551→   551→    await recordIdempotencyResult(idemKey, result);
+   552→   552→
+   553→   553→    // Notify user
+   554→   554→    void notifyUser({
+   555→   555→      userId: (await db.withdrawal.findUnique({ where: { id: withdrawalId } }))!.userId,
+   556→   556→      event: "wallet.withdrawal.approved",
+   557→   557→      title: "Withdrawal Approved",
+   558→   558→      body: `Your withdrawal of ₹${paisaToRupees((await db.withdrawal.findUnique({ where: { id: withdrawalId } }))!.amount)} has been approved. Funds are being transferred to your UPI ID.`,
+   559→   559→      data: { withdrawalId },
+   560→   560→      wallet: result.wallet,
+   561→   561→    }).catch(() => {});
+   562→   562→
+   563→   563→    serverLogger.info("withdrawal_approved", { withdrawalId, adminId });
+   564→   564→    return { success: true, ...result };
+   565→   565→  } catch (err: any) {
+   566→   566→    serverLogger.error("withdrawal_approve_failed", {
+   567→   567→      withdrawalId,
+   568→   568→      adminId,
+   569→   569→      message: err.message,
+   570→   570→    });
+   571→   571→    await releaseIdempotencyKey(idemKey).catch(() => {});
+   572→   572→
+   573→   573→    return { success: false, error: err.message };
+   574→   574→  }
+   575→   575→}
+   576→   576→
+   577→   577→// =====================================================================
+   578→   578→// 4. WITHDRAWAL REJECT (admin)
+   579→   579→// =====================================================================
+   580→   580→
+   581→   581→export async function rejectWithdrawal(params: {
+   582→   582→  withdrawalId: string;
+   583→   583→  adminId: string;
+   584→   584→  rejectionReason: string;
+   585→   585→  ctx?: OperationContext;
+   586→   586→}): Promise<WithdrawalRequestResult> {
+   587→   587→  const { withdrawalId, adminId, rejectionReason, ctx } = params;
+   588→   588→
+   589→   589→  const idemKey = adminOpIdempotencyKey("withdrawal.reject", withdrawalId, adminId);
+   590→   590→  const claim = await claimIdempotencyKey(idemKey, "withdrawal.reject", adminId);
+   591→   591→  if (!claim.claimed) {
+   592→   592→    serverLogger.info("withdrawal_reject_dedup", { withdrawalId, adminId, idemKey });
+   593→   593→    return claim.result ?? { success: false, error: "Duplicate reject" };
+   594→   594→  }
+   595→   595→
+   596→   596→  try {
+   597→   597→    const result = await runSerializableTx(async (tx) => {
+   598→   598→      const rows = await tx.$queryRaw<{ id: string }[]>`
+   599→   599→        SELECT id FROM "withdrawals_v2" WHERE "id" = ${withdrawalId} FOR UPDATE
+   600→   600→      `;
+   601→   601→      if (rows.length === 0) throw new Error("Withdrawal not found");
+   602→   602→      const withdrawal = await tx.withdrawal.findUnique({ where: { id: withdrawalId } });
+   603→   603→      if (!withdrawal) throw new Error("Withdrawal not found");
+   604→   604→      if (withdrawal.status !== "PENDING") {
+   605→   605→        throw new Error(`Cannot reject withdrawal in status ${withdrawal.status}`);
+   606→   606→      }
+   607→   607→
+   608→   608→      const wallet = await lockWalletV2(tx, withdrawal.userId);
+   609→   609→      if (!wallet) throw new Error("Wallet not found");
+   610→   610→
+   611→   611→      const availableBefore = wallet.availableCoins;
+   612→   612→      const heldBefore = wallet.heldCoins;
+   613→   613→      const heldAfter = heldBefore - withdrawal.amount;
+   614→   614→      const availableAfter = availableBefore + withdrawal.amount;
+   615→   615→
+   616→   616→      // Return held coins → available
+   617→   617→      const updatedWallet = await tx.walletV2.update({
+   618→   618→        where: { userId: withdrawal.userId },
+   619→   619→        data: {
+   620→   620→          availableCoins: availableAfter,
+   621→   621→          heldCoins: heldAfter,
+   622→   622→          version: { increment: 1 },
+   623→   623→        },
+   624→   624→      });
+   625→   625→
+   626→   626→      await tx.withdrawal.update({
+   627→   627→        where: { id: withdrawalId },
+   628→   628→        data: {
+   629→   629→          status: "REJECTED",
+   630→   630→          reviewedBy: adminId,
+   631→   631→          reviewedAt: new Date(),
+   632→   632→          rejectionReason,
+   633→   633→        },
+   634→   634→      });
+   635→   635→
+   636→   636→      const ledger = await appendLedger(tx, {
+   637→   637→        userId: withdrawal.userId,
+   638→   638→        transactionType: "CREDIT",
+   639→   639→        transactionSource: "WITHDRAWAL_REJECTED",
+   640→   640→        amount: withdrawal.amount, // positive = credit back to available
+   641→   641→        availableBefore,
+   642→   642→        availableAfter,
+   643→   643→        heldBefore,
+   644→   644→        heldAfter,
+   645→   645→        description: `Withdrawal rejected: ${rejectionReason}`,
+   646→   646→        idempotencyKey: `${idemKey}|ledger`,
+   647→   647→      });
+   648→   648→
+   649→   649→      await tx.withdrawal.update({
+   650→   650→        where: { id: withdrawalId },
+   651→   651→        data: { resolveLedgerEntryId: ledger.id },
+   652→   652→      });
+   653→   653→
+   654→   654→      await appendAuditLog(tx, {
+   655→   655→        userId: withdrawal.userId,
+   656→   656→        adminId,
+   657→   657→        withdrawalId: withdrawal.id,
+   658→   658→        transactionId: ledger.id,
+   659→   659→        action: "withdrawal.reject",
+   660→   660→        availableBefore,
+   661→   661→        availableAfter,
+   662→   662→        heldBefore,
+   663→   663→        heldAfter,
+   664→   664→        ctx: { ...ctx, reason: rejectionReason },
+   665→   665→        idempotencyKey: `${idemKey}|audit`,
+   666→   666→      });
+   667→   667→
+   668→   668→      verifyConsistency(updatedWallet, ledger);
+   669→   669→
+   670→   670→      return { withdrawalId, wallet: toSnapshot(updatedWallet) };
+   671→   671→    });
+   672→   672→
+   673→   673→    await recordIdempotencyResult(idemKey, result);
+   674→   674→
+   675→   675→    // Notify user
+   676→   676→    const w = await db.withdrawal.findUnique({ where: { id: withdrawalId } });
+   677→   677→    if (w) {
+   678→   678→      void notifyUser({
+   679→   679→        userId: w.userId,
+   680→   680→        event: "wallet.withdrawal.rejected",
+   681→   681→        title: "Withdrawal Rejected",
+   682→   682→        body: `Your withdrawal of ₹${paisaToRupees(w.amount)} was rejected. Reason: ${rejectionReason}. Funds returned to your available balance.`,
+   683→   683→        data: { withdrawalId },
+   684→   684→        wallet: result.wallet,
+   685→   685→      }).catch(() => {});
+   686→   686→    }
+   687→   687→
+   688→   688→    serverLogger.info("withdrawal_rejected", { withdrawalId, adminId });
+   689→   689→    return { success: true, ...result };
+   690→   690→  } catch (err: any) {
+   691→   691→    serverLogger.error("withdrawal_reject_failed", {
+   692→   692→      withdrawalId,
+   693→   693→      adminId,
+   694→   694→      message: err.message,
+   695→   695→    });
+   696→   696→    await releaseIdempotencyKey(idemKey).catch(() => {});
+   697→   697→
+   698→   698→    return { success: false, error: err.message };
+   699→   699→  }
+   700→   700→}
+   701→   701→
+   702→   702→// =====================================================================
+   703→   703→// 5. WITHDRAWAL CANCEL (user-initiated)
+   704→   704→// =====================================================================
+   705→   705→
+   706→   706→export async function cancelWithdrawal(params: {
+   707→   707→  withdrawalId: string;
+   708→   708→  userId: string;
+   709→   709→  ctx?: OperationContext;
+   710→   710→}): Promise<WithdrawalRequestResult> {
+   711→   711→  const { withdrawalId, userId, ctx } = params;
+   712→   712→
+   713→   713→  const idemKey = userOpIdempotencyKey("withdrawal.cancel", userId, withdrawalId);
+   714→   714→  const claim = await claimIdempotencyKey(idemKey, "withdrawal.cancel", userId);
+   715→   715→  if (!claim.claimed) {
+   716→   716→    return claim.result ?? { success: false, error: "Duplicate cancel" };
+   717→   717→  }
+   718→   718→
+   719→   719→  try {
+   720→   720→    const result = await runSerializableTx(async (tx) => {
+   721→   721→      const rows = await tx.$queryRaw<{ id: string }[]>`
+   722→   722→        SELECT id FROM "withdrawals_v2" WHERE "id" = ${withdrawalId} FOR UPDATE
+   723→   723→      `;
+   724→   724→      if (rows.length === 0) throw new Error("Withdrawal not found");
+   725→   725→      const withdrawal = await tx.withdrawal.findUnique({ where: { id: withdrawalId } });
+   726→   726→      if (!withdrawal) throw new Error("Withdrawal not found");
+   727→   727→      if (withdrawal.userId !== userId) throw new Error("Not your withdrawal");
+   728→   728→      if (withdrawal.status !== "PENDING") {
+   729→   729→        throw new Error(`Cannot cancel withdrawal in status ${withdrawal.status}`);
+   730→   730→      }
+   731→   731→
+   732→   732→      const wallet = await lockWalletV2(tx, userId);
+   733→   733→      if (!wallet) throw new Error("Wallet not found");
+   734→   734→
+   735→   735→      const availableBefore = wallet.availableCoins;
+   736→   736→      const heldBefore = wallet.heldCoins;
+   737→   737→      const heldAfter = heldBefore - withdrawal.amount;
+   738→   738→      const availableAfter = availableBefore + withdrawal.amount;
+   739→   739→
+   740→   740→      const updatedWallet = await tx.walletV2.update({
+   741→   741→        where: { userId },
+   742→   742→        data: {
+   743→   743→          availableCoins: availableAfter,
+   744→   744→          heldCoins: heldAfter,
+   745→   745→          version: { increment: 1 },
+   746→   746→        },
+   747→   747→      });
+   748→   748→
+   749→   749→      await tx.withdrawal.update({
+   750→   750→        where: { id: withdrawalId },
+   751→   751→        data: { status: "CANCELLED" },
+   752→   752→      });
+   753→   753→
+   754→   754→      const ledger = await appendLedger(tx, {
+   755→   755→        userId,
+   756→   756→        transactionType: "CREDIT",
+   757→   757→        transactionSource: "WITHDRAWAL_CANCELLED",
+   758→   758→        amount: withdrawal.amount,
+   759→   759→        availableBefore,
+   760→   760→        availableAfter,
+   761→   761→        heldBefore,
+   762→   762→        heldAfter,
+   763→   763→        description: "Withdrawal cancelled by user",
+   764→   764→        idempotencyKey: `${idemKey}|ledger`,
+   765→   765→      });
+   766→   766→
+   767→   767→      await tx.withdrawal.update({
+   768→   768→        where: { id: withdrawalId },
+   769→   769→        data: { resolveLedgerEntryId: ledger.id },
+   770→   770→      });
+   771→   771→
+   772→   772→      await appendAuditLog(tx, {
+   773→   773→        userId,
+   774→   774→        withdrawalId: withdrawal.id,
+   775→   775→        transactionId: ledger.id,
+   776→   776→        action: "withdrawal.cancel",
+   777→   777→        availableBefore,
+   778→   778→        availableAfter,
+   779→   779→        heldBefore,
+   780→   780→        heldAfter,
+   781→   781→        ctx,
+   782→   782→        idempotencyKey: `${idemKey}|audit`,
+   783→   783→      });
+   784→   784→
+   785→   785→      verifyConsistency(updatedWallet, ledger);
+   786→   786→
+   787→   787→      return { withdrawalId, wallet: toSnapshot(updatedWallet) };
+   788→   788→    });
+   789→   789→
+   790→   790→    await recordIdempotencyResult(idemKey, result);
+   791→   791→    serverLogger.info("withdrawal_cancelled", { withdrawalId, userId });
+   792→   792→    return { success: true, ...result };
+   793→   793→  } catch (err: any) {
+   794→   794→    serverLogger.error("withdrawal_cancel_failed", {
+   795→   795→      withdrawalId,
+   796→   796→      userId,
+   797→   797→      message: err.message,
+   798→   798→    });
+   799→   799→    await releaseIdempotencyKey(idemKey).catch(() => {});
+   800→   800→
+   801→   801→    return { success: false, error: err.message };
+   802→   802→  }
+   803→   803→}
+   804→   804→
+   805→   805→// =====================================================================
+   806→   806→// 6. DEPOSIT — create pending deposit + QR (called by /api/wallet/deposit)
+   807→   807→// =====================================================================
+   808→   808→
+   809→   809→export async function createDepositRequest(params: {
+   810→   810→  userId: string;
+   811→   811→  amountRupees: number;
+   812→   812→  clientNonce: string;
+   813→   813→  ctx?: OperationContext;
+   814→   814→}): Promise<
+   815→   815→  | { success: true; depositId: string; spacePayOrderId: string; qrCodeData: string }
+   816→   816→  | { success: false; error: string }
+   817→   817→> {
+   818→   818→  const { userId, amountRupees, clientNonce } = params;
+   819→   819→  const amount = rupeesToPaisa(amountRupees);
+   820→   820→
+   821→   821→  if (amount <= 0n) return { success: false, error: "Amount must be positive" };
+   822→   822→  const minDeposit = rupeesToPaisa(Number(process.env.MIN_DEPOSIT_RUPEES ?? 50));
+   823→   823→  const maxDeposit = rupeesToPaisa(Number(process.env.MAX_DEPOSIT_RUPEES ?? 100000));
+   824→   824→  if (amount < minDeposit) return { success: false, error: `Minimum deposit is ₹${paisaToRupees(minDeposit)}` };
+   825→   825→  if (amount > maxDeposit) return { success: false, error: `Maximum deposit is ₹${paisaToRupees(maxDeposit)}` };
+   826→   826→
+   827→   827→  const idemKey = userOpIdempotencyKey("deposit.create", userId, clientNonce);
+   828→   828→  const claim = await claimIdempotencyKey(idemKey, "deposit.create", userId);
+   829→   829→  if (!claim.claimed) {
+   830→   830→    return claim.result ?? { success: false, error: "Duplicate request" };
+   831→   831→  }
+   832→   832→
+   833→   833→  try {
+   834→   834→    const spacePayOrderId = generateSpacePayOrderId();
+   835→   835→
+   836→   836→    // Call Space Pay API to generate the QR code
+   837→   837→    // (falls back to mock QR when SPACEPAY_API_KEY is not set)
+   838→   838→    const spacePayResult = await createSpacePayOrder({
+   839→   839→      orderId: spacePayOrderId,
+   840→   840→      amountPaisa: amount,
+   841→   841→      userId,
+   842→   842→      description: `Wallet deposit — ₹${amountRupees}`,
+   843→   843→    });
+   844→   844→
+   845→   845→    if (!spacePayResult.success) {
+   846→   846→      // Failed to create Space Pay order — record the deposit as FAILED
+   847→   847→      // so we have an audit trail, then return the error.
+   848→   848→      await db.deposit.create({
+   849→   849→        data: {
+   850→   850→          userId,
+   851→   851→          amount,
+   852→   852→          status: "FAILED",
+   853→   853→          spacePayOrderId,
+   854→   854→          idempotencyKey: idemKey,
+   855→   855→          note: `Space Pay order creation failed: ${spacePayResult.error}`,
+   856→   856→        },
+   857→   857→      });
+   858→   858→      return { success: false, error: spacePayResult.error ?? "Space Pay order creation failed" };
+   859→   859→    }
+   860→   860→
+   861→   861→    // Create the pending deposit record (with the real QR from Space Pay)
+   862→   862→    const deposit = await db.deposit.create({
+   863→   863→      data: {
+   864→   864→        userId,
+   865→   865→        amount,
+   866→   866→        status: "PENDING",
+   867→   867→        spacePayOrderId,
+   868→   868→        spacePayPaymentId: spacePayResult.paymentId,
+   869→   869→        idempotencyKey: idemKey,
+   870→   870→        qrCodeData: spacePayResult.qrCodeData ?? `spacepay://pay?order=${spacePayOrderId}`,
+   871→   871→      },
+   872→   872→    });
+   873→   873→    const result = {
+   874→   874→      depositId: deposit.id,
+   875→   875→      spacePayOrderId,
+   876→   876→      qrCodeData: deposit.qrCodeData!,
+   877→   877→    };
+   878→   878→    await recordIdempotencyResult(idemKey, { success: true, ...result });
+   879→   879→
+   880→   880→    serverLogger.info("deposit_created", { userId, depositId: deposit.id, amount: amountRupees });
+   881→   881→    return { success: true, ...result };
+   882→   882→  } catch (err: any) {
+   883→   883→    serverLogger.error("deposit_create_failed", { userId, message: err.message });
+   884→   884→    await releaseIdempotencyKey(idemKey).catch(() => {});
+   885→   885→
+   886→   886→    return { success: false, error: err.message };
+   887→   887→  }
+   888→   888→}
+   889→   889→
+   890→   890→// =====================================================================
+   891→   891→// 7. DEPOSIT — credit wallet after webhook verification
+   892→   892→// =====================================================================
+   893→   893→//
+   894→   894→// Called by the Space Pay webhook handler AFTER verifying the webhook
+   895→   895→// signature. This is the ONLY path that credits coins.
+   896→   896→//
+   897→   897→// Idempotency: the Space Pay payment ID is the dedup key. If the same
+   898→   898→// payment webhook is delivered twice, the second call is a no-op.
+   899→   899→// =====================================================================
+   900→   900→
+   901→   901→export async function creditDeposit(params: {
+   902→   902→  spacePayPaymentId: string;
+   903→   903→  spacePayOrderId: string;
+   904→   904→  webhookSignature: string;
+   905→   905→  ctx?: OperationContext;
+   906→   906→}): Promise<DepositResult> {
+   907→   907→  const { spacePayPaymentId, spacePayOrderId, webhookSignature, ctx } = params;
+   908→   908→
+   909→   909→  // Idempotency — key on payment ID + event type
+   910→   910→  const idemKey = webhookIdempotencyKey(spacePayPaymentId, "deposit.credit");
+   911→   911→  const claim = await claimIdempotencyKey(idemKey, "deposit.credit");
+   912→   912→  if (!claim.claimed) {
+   913→   913→    serverLogger.info("deposit_credit_dedup", { spacePayPaymentId, idemKey });
+   914→   914→    return claim.result ?? { success: false, error: "Duplicate webhook" };
+   915→   915→  }
+   916→   916→
+   917→   917→  try {
+   918→   918→    const result = await runSerializableTx(async (tx) => {
+   919→   919→      // Find the deposit by order ID
+   920→   920→      const deposit = await tx.deposit.findUnique({
+   921→   921→        where: { spacePayOrderId },
+   922→   922→      });
+   923→   923→      if (!deposit) throw new Error("Deposit not found for order ID");
+   924→   924→      if (deposit.status === "COMPLETED") {
+   925→   925→        // Already credited (race with another webhook) — return success
+   926→   926→        throw new Error("ALREADY_COMPLETED");
+   927→   927→      }
+   928→   928→      if (deposit.status === "EXPIRED" || deposit.status === "FAILED") {
+   929→   929→        throw new Error(`Cannot credit deposit in status ${deposit.status}`);
+   930→   930→      }
+   931→   931→
+   932→   932→      // Lock the wallet
+   933→   933→      const wallet = await lockWalletV2(tx, deposit.userId);
+   934→   934→      if (!wallet) throw new Error("Wallet not found");
+   935→   935→
+   936→   936→      const availableBefore = wallet.availableCoins;
+   937→   937→      const heldBefore = wallet.heldCoins;
+   938→   938→      const availableAfter = availableBefore + deposit.amount;
+   939→   939→      const heldAfter = heldBefore;
+   940→   940→
+   941→   941→      // Credit available coins
+   942→   942→      const updatedWallet = await tx.walletV2.update({
+   943→   943→        where: { userId: deposit.userId },
+   944→   944→        data: {
+   945→   945→          availableCoins: availableAfter,
+   946→   946→          totalDeposited: { increment: deposit.amount },
+   947→   947→          version: { increment: 1 },
+   948→   948→        },
+   949→   949→      });
+   950→   950→
+   951→   951→      // Update deposit status
+   952→   952→      const updatedDeposit = await tx.deposit.update({
+   953→   953→        where: { id: deposit.id },
+   954→   954→        data: {
+   955→   955→          status: "COMPLETED",
+   956→   956→          spacePayPaymentId,
+   957→   957→          webhookVerifiedAt: new Date(),
+   958→   958→          webhookSignature,
+   959→   959→          completedAt: new Date(),
+   960→   960→        },
+   961→   961→      });
+   962→   962→
+   963→   963→      // Append ledger entry
+   964→   964→      const ledger = await appendLedger(tx, {
+   965→   965→        userId: deposit.userId,
+   966→   966→        depositId: deposit.id,
+   967→   967→        transactionType: "CREDIT",
+   968→   968→        transactionSource: "DEPOSIT",
+   969→   969→        amount: deposit.amount,
+   970→   970→        availableBefore,
+   971→   971→        availableAfter,
+   972→   972→        heldBefore,
+   973→   973→        heldAfter,
+   974→   974→        description: `Deposit via Space Pay (order ${spacePayOrderId})`,
+   975→   975→        idempotencyKey: `${idemKey}|ledger`,
+   976→   976→      });
+   977→   977→
+   978→   978→      // Link deposit to ledger entry
+   979→   979→      await tx.deposit.update({
+   980→   980→        where: { id: deposit.id },
+   981→   981→        data: { ledgerEntryId: ledger.id },
+   982→   982→      });
+   983→   983→
+   984→   984→      // Append audit log
+   985→   985→      await appendAuditLog(tx, {
+   986→   986→        userId: deposit.userId,
+   987→   987→        depositId: deposit.id,
+   988→   988→        transactionId: ledger.id,
+   989→   989→        action: "deposit.credit",
+   990→   990→        availableBefore,
+   991→   991→        availableAfter,
+   992→   992→        heldBefore,
+   993→   993→        heldAfter,
+   994→   994→        ctx,
+   995→   995→        idempotencyKey: `${idemKey}|audit`,
+   996→   996→      });
+   997→   997→
+   998→   998→      verifyConsistency(updatedWallet, ledger);
+   999→   999→
+  1000→  1000→      return {
+  1001→  1001→        depositId: updatedDeposit.id,
+  1002→  1002→        ledgerEntryId: ledger.id,
+  1003→  1003→        wallet: toSnapshot(updatedWallet),
+  1004→  1004→      };
+  1005→  1005→    });
+  1006→  1006→
+  1007→  1007→    await recordIdempotencyResult(idemKey, { success: true, ...result });
+  1008→  1008→
+  1009→  1009→    // Notify user
+  1010→  1010→    void notifyUser({
+  1011→  1011→      userId: (await db.deposit.findUnique({ where: { id: result.depositId } }))!.userId,
+  1012→  1012→      event: "wallet.deposit.success",
+  1013→  1013→      title: "Deposit Successful",
+  1014→  1014→      body: `₹${paisaToRupees((await db.deposit.findUnique({ where: { id: result.depositId } }))!.amount)} has been credited to your wallet.`,
+  1015→  1015→      data: { depositId: result.depositId },
+  1016→  1016→      wallet: result.wallet,
+  1017→  1017→    }).catch(() => {});
+  1018→  1018→
+  1019→  1019→    serverLogger.info("deposit_credited", {
+  1020→  1020→      depositId: result.depositId,
+  1021→  1021→      spacePayPaymentId,
+  1022→  1022→    });
+  1023→  1023→    return { success: true, ...result };
+  1024→  1024→  } catch (err: any) {
+  1025→  1025→    if (err.message === "ALREADY_COMPLETED") {
+  1026→  1026→      // Return success for already-credited deposits (idempotent)
+  1027→  1027→      const deposit = await db.deposit.findUnique({ where: { spacePayOrderId } });
+  1028→  1028→      return {
+  1029→  1029→        success: true,
+  1030→  1030→        depositId: deposit?.id,
+  1031→  1031→        error: "Already completed (idempotent)",
+  1032→  1032→      };
+  1033→  1033→    }
+  1034→  1034→    serverLogger.error("deposit_credit_failed", {
+  1035→  1035→      spacePayOrderId,
+  1036→  1036→      message: err.message,
+  1037→  1037→    });
+  1038→  1038→    await releaseIdempotencyKey(idemKey).catch(() => {});
+  1039→  1039→
+  1040→  1040→    return { success: false, error: err.message };
+  1041→  1041→  }
+  1042→  1042→}
+  1043→  1043→
+  1044→  1044→// =====================================================================
+  1045→  1045→// 8. TOURNAMENT JOIN (debit available)
+  1046→  1046→// =====================================================================
+  1047→  1047→
+  1048→  1048→export async function debitTournamentEntry(params: {
+  1049→  1049→  userId: string;
+  1050→  1050→  tournamentId: string;
+  1051→  1051→  amountRupees: number;
+  1052→  1052→  clientNonce: string;
+  1053→  1053→  ctx?: OperationContext;
+  1054→  1054→}): Promise<AdminAdjustResult> {
+  1055→  1055→  const { userId, tournamentId, amountRupees, clientNonce, ctx } = params;
+  1056→  1056→  const amount = rupeesToPaisa(amountRupees);
+  1057→  1057→
+  1058→  1058→  if (amount <= 0n) return { success: false, error: "Amount must be positive" };
+  1059→  1059→
+  1060→  1060→  const idemKey = userOpIdempotencyKey("tournament.join", userId, `${tournamentId}:${clientNonce}`);
+  1061→  1061→  const claim = await claimIdempotencyKey(idemKey, "tournament.join", userId);
+  1062→  1062→  if (!claim.claimed) {
+  1063→  1063→    return claim.result ?? { success: false, error: "Duplicate request" };
+  1064→  1064→  }
+  1065→  1065→
+  1066→  1066→  try {
+  1067→  1067→    const result = await runSerializableTx(async (tx) => {
+  1068→  1068→      const wallet = await lockWalletV2(tx, userId);
+  1069→  1069→      if (!wallet) throw new Error("Wallet not found");
+  1070→  1070→      if (wallet.isFrozen) throw new Error("Wallet is frozen");
+  1071→  1071→      if (wallet.availableCoins < amount) {
+  1072→  1072→        throw new Error("Insufficient available coins");
+  1073→  1073→      }
+  1074→  1074→
+  1075→  1075→      const availableBefore = wallet.availableCoins;
+  1076→  1076→      const heldBefore = wallet.heldCoins;
+  1077→  1077→      const availableAfter = availableBefore - amount;
+  1078→  1078→      const heldAfter = heldBefore;
+  1079→  1079→
+  1080→  1080→      const updatedWallet = await tx.walletV2.update({
+  1081→  1081→        where: { userId },
+  1082→  1082→        data: {
+  1083→  1083→          availableCoins: availableAfter,
+  1084→  1084→          totalSpent: { increment: amount },
+  1085→  1085→          version: { increment: 1 },
+  1086→  1086→        },
+  1087→  1087→      });
+  1088→  1088→
+  1089→  1089→      const ledger = await appendLedger(tx, {
+  1090→  1090→        userId,
+  1091→  1091→        tournamentId,
+  1092→  1092→        transactionType: "DEBIT",
+  1093→  1093→        transactionSource: "TOURNAMENT_ENTRY",
+  1094→  1094→        amount: -amount,
+  1095→  1095→        availableBefore,
+  1096→  1096→        availableAfter,
+  1097→  1097→        heldBefore,
+  1098→  1098→        heldAfter,
+  1099→  1099→        description: `Tournament entry fee (tournament ${tournamentId})`,
+  1100→  1100→        idempotencyKey: `${idemKey}|ledger`,
+  1101→  1101→      });
+  1102→  1102→
+  1103→  1103→      await appendAuditLog(tx, {
+  1104→  1104→        userId,
+  1105→  1105→        tournamentId,
+  1106→  1106→        transactionId: ledger.id,
+  1107→  1107→        action: "tournament.join",
+  1108→  1108→        availableBefore,
+  1109→  1109→        availableAfter,
+  1110→  1110→        heldBefore,
+  1111→  1111→        heldAfter,
+  1112→  1112→        ctx,
+  1113→  1113→        idempotencyKey: `${idemKey}|audit`,
+  1114→  1114→      });
+  1115→  1115→
+  1116→  1116→      verifyConsistency(updatedWallet, ledger);
+  1117→  1117→
+  1118→  1118→      return { ledgerEntryId: ledger.id, wallet: toSnapshot(updatedWallet) };
+  1119→  1119→    });
+  1120→  1120→
+  1121→  1121→    await recordIdempotencyResult(idemKey, { success: true, ...result });
+  1122→  1122→    serverLogger.info("tournament_entry_debited", { userId, tournamentId, amount: amountRupees });
+  1123→  1123→    return { success: true, ...result };
+  1124→  1124→  } catch (err: any) {
+  1125→  1125→    serverLogger.error("tournament_entry_failed", {
+  1126→  1126→      userId,
+  1127→  1127→      tournamentId,
+  1128→  1128→      message: err.message,
+  1129→  1129→    });
+  1130→  1130→    await releaseIdempotencyKey(idemKey).catch(() => {});
+  1131→  1131→
+  1132→  1132→    return { success: false, error: err.message };
+  1133→  1133→  }
+  1134→  1134→}
+  1135→  1135→
+  1136→  1136→// =====================================================================
+  1137→  1137→// 9. TOURNAMENT PRIZE (credit available)
+  1138→  1138→// =====================================================================
+  1139→  1139→
+  1140→  1140→export async function creditTournamentPrize(params: {
+  1141→  1141→  userId: string;
+  1142→  1142→  tournamentId: string;
+  1143→  1143→  amountRupees: number;
+  1144→  1144→  rank: number;
+  1145→  1145→  clientNonce: string;
+  1146→  1146→  ctx?: OperationContext;
+  1147→  1147→}): Promise<AdminAdjustResult> {
+  1148→  1148→  const { userId, tournamentId, amountRupees, rank, clientNonce, ctx } = params;
+  1149→  1149→  const amount = rupeesToPaisa(amountRupees);
+  1150→  1150→
+  1151→  1151→  if (amount <= 0n) return { success: false, error: "Amount must be positive" };
+  1152→  1152→
+  1153→  1153→  const idemKey = userOpIdempotencyKey("tournament.prize", userId, `${tournamentId}:${clientNonce}`);
+  1154→  1154→  const claim = await claimIdempotencyKey(idemKey, "tournament.prize", userId);
+  1155→  1155→  if (!claim.claimed) {
+  1156→  1156→    return claim.result ?? { success: false, error: "Duplicate request" };
+  1157→  1157→  }
+  1158→  1158→
+  1159→  1159→  try {
+  1160→  1160→    const result = await runSerializableTx(async (tx) => {
+  1161→  1161→      const wallet = await lockWalletV2(tx, userId);
+  1162→  1162→      if (!wallet) throw new Error("Wallet not found");
+  1163→  1163→
+  1164→  1164→      const availableBefore = wallet.availableCoins;
+  1165→  1165→      const heldBefore = wallet.heldCoins;
+  1166→  1166→      const availableAfter = availableBefore + amount;
+  1167→  1167→      const heldAfter = heldBefore;
+  1168→  1168→
+  1169→  1169→      const updatedWallet = await tx.walletV2.update({
+  1170→  1170→        where: { userId },
+  1171→  1171→        data: {
+  1172→  1172→          availableCoins: availableAfter,
+  1173→  1173→          totalWon: { increment: amount },
+  1174→  1174→          version: { increment: 1 },
+  1175→  1175→        },
+  1176→  1176→      });
+  1177→  1177→
+  1178→  1178→      const ledger = await appendLedger(tx, {
+  1179→  1179→        userId,
+  1180→  1180→        tournamentId,
+  1181→  1181→        transactionType: "CREDIT",
+  1182→  1182→        transactionSource: "TOURNAMENT_PRIZE",
+  1183→  1183→        amount,
+  1184→  1184→        availableBefore,
+  1185→  1185→        availableAfter,
+  1186→  1186→        heldBefore,
+  1187→  1187→        heldAfter,
+  1188→  1188→        description: `Tournament prize for rank #${rank} (tournament ${tournamentId})`,
+  1189→  1189→        idempotencyKey: `${idemKey}|ledger`,
+  1190→  1190→      });
+  1191→  1191→
+  1192→  1192→      await appendAuditLog(tx, {
+  1193→  1193→        userId,
+  1194→  1194→        tournamentId,
+  1195→  1195→        transactionId: ledger.id,
+  1196→  1196→        action: "tournament.prize",
+  1197→  1197→        availableBefore,
+  1198→  1198→        availableAfter,
+  1199→  1199→        heldBefore,
+  1200→  1200→        heldAfter,
+  1201→  1201→        ctx,
+  1202→  1202→        idempotencyKey: `${idemKey}|audit`,
+  1203→  1203→      });
+  1204→  1204→
+  1205→  1205→      verifyConsistency(updatedWallet, ledger);
+  1206→  1206→
+  1207→  1207→      return { ledgerEntryId: ledger.id, wallet: toSnapshot(updatedWallet) };
+  1208→  1208→    });
+  1209→  1209→
+  1210→  1210→    await recordIdempotencyResult(idemKey, { success: true, ...result });
+  1211→  1211→
+  1212→  1212→    // Notify user
+  1213→  1213→    void notifyUser({
+  1214→  1214→      userId,
+  1215→  1215→      event: "wallet.tournament.prize",
+  1216→  1216→      title: "Tournament Prize Credited",
+  1217→  1217→      body: `You won ₹${amountRupees} for rank #${rank}! Credited to your wallet.`,
+  1218→  1218→      data: { tournamentId, rank },
+  1219→  1219→      wallet: result.wallet,
+  1220→  1220→    }).catch(() => {});
+  1221→  1221→
+  1222→  1222→    serverLogger.info("tournament_prize_credited", { userId, tournamentId, amount: amountRupees });
+  1223→  1223→    return { success: true, ...result };
+  1224→  1224→  } catch (err: any) {
+  1225→  1225→    serverLogger.error("tournament_prize_failed", {
+  1226→  1226→      userId,
+  1227→  1227→      tournamentId,
+  1228→  1228→      message: err.message,
+  1229→  1229→    });
+  1230→  1230→    await releaseIdempotencyKey(idemKey).catch(() => {});
+  1231→  1231→
+  1232→  1232→    return { success: false, error: err.message };
+  1233→  1233→  }
+  1234→  1234→}
+  1235→  1235→
+  1236→  1236→// =====================================================================
+  1237→  1237→// 10. ADMIN ADJUSTMENT (credit or debit)
+  1238→  1238→// =====================================================================
+  1239→  1239→
+  1240→  1240→export async function adminAdjustWallet(params: {
+  1241→  1241→  userId: string;
+  1242→  1242→  adminId: string;
+  1243→  1243→  amountRupees: number; // positive = credit, negative = debit
+  1244→  1244→  direction: "credit" | "debit";
+  1245→  1245→  reason: string;
+  1246→  1246→  clientNonce: string;
+  1247→  1247→  ctx?: OperationContext;
+  1248→  1248→}): Promise<AdminAdjustResult> {
+  1249→  1249→  const { userId, adminId, direction, reason, clientNonce, ctx } = params;
+  1250→  1250→  const amount = rupeesToPaisa(Math.abs(params.amountRupees));
+  1251→  1251→
+  1252→  1252→  if (amount <= 0n) return { success: false, error: "Amount must be positive" };
+  1253→  1253→  if (!reason?.trim()) return { success: false, error: "Reason required" };
+  1254→  1254→
+  1255→  1255→  const idemKey = adminOpIdempotencyKey("admin.adjust", userId, `${adminId}:${clientNonce}`);
+  1256→  1256→  const claim = await claimIdempotencyKey(idemKey, "admin.adjust", adminId);
+  1257→  1257→  if (!claim.claimed) {
+  1258→  1258→    return claim.result ?? { success: false, error: "Duplicate request" };
+  1259→  1259→  }
+  1260→  1260→
+  1261→  1261→  try {
+  1262→  1262→    const result = await runSerializableTx(async (tx) => {
+  1263→  1263→      const wallet = await lockWalletV2(tx, userId);
+  1264→  1264→      if (!wallet) throw new Error("Wallet not found");
+  1265→  1265→
+  1266→  1266→      const availableBefore = wallet.availableCoins;
+  1267→  1267→      const heldBefore = wallet.heldCoins;
+  1268→  1268→
+  1269→  1269→      let availableAfter: bigint;
+  1270→  1270→      let signedAmount: bigint;
+  1271→  1271→      if (direction === "credit") {
+  1272→  1272→        availableAfter = availableBefore + amount;
+  1273→  1273→        signedAmount = amount;
+  1274→  1274→      } else {
+  1275→  1275→        if (availableBefore < amount) throw new Error("Insufficient available coins");
+  1276→  1276→        availableAfter = availableBefore - amount;
+  1277→  1277→        signedAmount = -amount;
+  1278→  1278→      }
+  1279→  1279→      const heldAfter = heldBefore;
+  1280→  1280→
+  1281→  1281→      const updatedWallet = await tx.walletV2.update({
+  1282→  1282→        where: { userId },
+  1283→  1283→        data: {
+  1284→  1284→          availableCoins: availableAfter,
+  1285→  1285→          version: { increment: 1 },
+  1286→  1286→        },
+  1287→  1287→      });
+  1288→  1288→
+  1289→  1289→      const ledger = await appendLedger(tx, {
+  1290→  1290→        userId,
+  1291→  1291→        transactionType: direction === "credit" ? "CREDIT" : "DEBIT",
+  1292→  1292→        transactionSource: "ADMIN_ADJUSTMENT",
+  1293→  1293→        amount: signedAmount,
+  1294→  1294→        availableBefore,
+  1295→  1295→        availableAfter,
+  1296→  1296→        heldBefore,
+  1297→  1297→        heldAfter,
+  1298→  1298→        description: `Admin ${direction} by ${adminId}: ${reason}`,
+  1299→  1299→        idempotencyKey: `${idemKey}|ledger`,
+  1300→  1300→      });
+  1301→  1301→
+  1302→  1302→      await appendAuditLog(tx, {
+  1303→  1303→        userId,
+  1304→  1304→        adminId,
+  1305→  1305→        transactionId: ledger.id,
+  1306→  1306→        action: `admin.adjust.${direction}`,
+  1307→  1307→        availableBefore,
+  1308→  1308→        availableAfter,
+  1309→  1309→        heldBefore,
+  1310→  1310→        heldAfter,
+  1311→  1311→        ctx: { ...ctx, reason },
+  1312→  1312→        idempotencyKey: `${idemKey}|audit`,
+  1313→  1313→      });
+  1314→  1314→
+  1315→  1315→      verifyConsistency(updatedWallet, ledger);
+  1316→  1316→
+  1317→  1317→      return { ledgerEntryId: ledger.id, wallet: toSnapshot(updatedWallet) };
+  1318→  1318→    });
+  1319→  1319→
+  1320→  1320→    await recordIdempotencyResult(idemKey, { success: true, ...result });
+  1321→  1321→
+  1322→  1322→    // Notify user
+  1323→  1323→    void notifyUser({
+  1324→  1324→      userId,
+  1325→  1325→      event: "wallet.admin.adjustment",
+  1326→  1326→      title: direction === "credit" ? "Wallet Credited" : "Wallet Debited",
+  1327→  1327→      body: `Admin ${direction}ed ₹${paisaToRupees(amount)}. Reason: ${reason}`,
+  1328→  1328→      data: { adminId, direction },
+  1329→  1329→      wallet: result.wallet,
+  1330→  1330→    }).catch(() => {});
+  1331→  1331→
+  1332→  1332→    serverLogger.info("admin_adjustment", { userId, adminId, direction, amount: params.amountRupees });
+  1333→  1333→    return { success: true, ...result };
+  1334→  1334→  } catch (err: any) {
+  1335→  1335→    serverLogger.error("admin_adjustment_failed", {
+  1336→  1336→      userId,
+  1337→  1337→      adminId,
+  1338→  1338→      message: err.message,
+  1339→  1339→    });
+  1340→  1340→    await releaseIdempotencyKey(idemKey).catch(() => {});
+  1341→  1341→
+  1342→  1342→    return { success: false, error: err.message };
+  1343→  1343→  }
+  1344→  1344→}
+  1345→  1345→
+  1346→  1346→// =====================================================================
+  1347→  1347→// 11. LEDGER QUERIES (paginated, cursor-based)
+  1348→  1348→// =====================================================================
+  1349→  1349→
+  1350→  1350→export async function getWalletLedger(
+  1351→  1351→  userId: string,
+  1352→  1352→  cursor?: string,
+  1353→  1353→  limit = 20,
+  1354→  1354→) {
+  1355→  1355→  const items = await db.walletLedger.findMany({
+  1356→  1356→    where: {
+  1357→  1357→      userId,
+  1358→  1358→      ...(cursor ? { id: { lt: cursor } } : {}),
+  1359→  1359→    },
+  1360→  1360→    orderBy: { id: "desc" },
+  1361→  1361→    take: limit + 1,
+  1362→  1362→  });
+  1363→  1363→  const hasMore = items.length > limit;
+  1364→  1364→  const sliced = hasMore ? items.slice(0, limit) : items;
+  1365→  1365→  return {
+  1366→  1366→    items: sliced.map((l) => ({
+  1367→  1367→      ...l,
+  1368→  1368→      amountRupees: paisaToRupees(l.amount),
+  1369→  1369→      availableBeforeRupees: paisaToRupees(l.availableBefore),
+  1370→  1370→      availableAfterRupees: paisaToRupees(l.availableAfter),
+  1371→  1371→      heldBeforeRupees: paisaToRupees(l.heldBefore),
+  1372→  1372→      heldAfterRupees: paisaToRupees(l.heldAfter),
+  1373→  1373→    })),
+  1374→  1374→    nextCursor: sliced.length > 0 ? sliced[sliced.length - 1].id : null,
+  1375→  1375→    hasMore,
+  1376→  1376→  };
+  1377→  1377→}
+  1378→  1378→
+  1379→  1379→export async function getWithdrawals(
+  1380→  1380→  userId: string,
+  1381→  1381→  cursor?: string,
+  1382→  1382→  limit = 20,
+  1383→  1383→) {
+  1384→  1384→  const items = await db.withdrawal.findMany({
+  1385→  1385→    where: {
+  1386→  1386→      userId,
+  1387→  1387→      ...(cursor ? { id: { lt: cursor } } : {}),
+  1388→  1388→    },
+  1389→  1389→    orderBy: { id: "desc" },
+  1390→  1390→    take: limit + 1,
+  1391→  1391→  });
+  1392→  1392→  const hasMore = items.length > limit;
+  1393→  1393→  const sliced = hasMore ? items.slice(0, limit) : items;
+  1394→  1394→  return {
+  1395→  1395→    items: sliced.map((w) => ({
+  1396→  1396→      ...w,
+  1397→  1397→      amountRupees: paisaToRupees(w.amount),
+  1398→  1398→    })),
+  1399→  1399→    nextCursor: sliced.length > 0 ? sliced[sliced.length - 1].id : null,
+  1400→  1400→    hasMore,
+  1401→  1401→  };
+  1402→  1402→}
+  1403→  1403→
+  1404→  1404→// =====================================================================
+  1405→  1405→// 12. TOURNAMENT REFUND (admin credits back entry fee)
+  1406→  1406→// =====================================================================
+  1407→  1407→//
+  1408→  1408→// Called when a tournament is cancelled or a participant is ejected.
+  1409→  1409→// Credits the entry fee back to the user's available balance.
+  1410→  1410→//
+  1411→  1411→// Idempotent: same tournament + user + nonce = no double-refund.
+  1412→  1412→// =====================================================================
+  1413→  1413→
+  1414→  1414→export async function creditTournamentRefund(params: {
+  1415→  1415→  userId: string;
+  1416→  1416→  tournamentId: string;
+  1417→  1417→  amountRupees: number;
+  1418→  1418→  reason: string;
+  1419→  1419→  clientNonce: string;
+  1420→  1420→  ctx?: OperationContext;
+  1421→  1421→}): Promise<AdminAdjustResult> {
+  1422→  1422→  const { userId, tournamentId, amountRupees, reason, clientNonce, ctx } = params;
+  1423→  1423→  const amount = rupeesToPaisa(amountRupees);
+  1424→  1424→
+  1425→  1425→  if (amount <= 0n) return { success: false, error: "Amount must be positive" };
+  1426→  1426→  if (!reason?.trim()) return { success: false, error: "Reason required" };
+  1427→  1427→
+  1428→  1428→  const idemKey = userOpIdempotencyKey("tournament.refund", userId, `${tournamentId}:${clientNonce}`);
+  1429→  1429→  const claim = await claimIdempotencyKey(idemKey, "tournament.refund", userId);
+  1430→  1430→  if (!claim.claimed) {
+  1431→  1431→    return claim.result ?? { success: false, error: "Duplicate request" };
+  1432→  1432→  }
+  1433→  1433→
+  1434→  1434→  try {
+  1435→  1435→    const result = await runSerializableTx(async (tx) => {
+  1436→  1436→      const wallet = await lockWalletV2(tx, userId);
+  1437→  1437→      if (!wallet) throw new Error("Wallet not found");
+  1438→  1438→
+  1439→  1439→      const availableBefore = wallet.availableCoins;
+  1440→  1440→      const heldBefore = wallet.heldCoins;
+  1441→  1441→      const availableAfter = availableBefore + amount;
+  1442→  1442→      const heldAfter = heldBefore;
+  1443→  1443→
+  1444→  1444→      // Credit available + decrement totalSpent (refund reverses the entry fee)
+  1445→  1445→      const updatedWallet = await tx.walletV2.update({
+  1446→  1446→        where: { userId },
+  1447→  1447→        data: {
+  1448→  1448→          availableCoins: availableAfter,
+  1449→  1449→          totalSpent: { decrement: amount },
+  1450→  1450→          version: { increment: 1 },
+  1451→  1451→        },
+  1452→  1452→      });
+  1453→  1453→
+  1454→  1454→      const ledger = await appendLedger(tx, {
+  1455→  1455→        userId,
+  1456→  1456→        tournamentId,
+  1457→  1457→        transactionType: "CREDIT",
+  1458→  1458→        transactionSource: "TOURNAMENT_REFUND",
+  1459→  1459→        amount,
+  1460→  1460→        availableBefore,
+  1461→  1461→        availableAfter,
+  1462→  1462→        heldBefore,
+  1463→  1463→        heldAfter,
+  1464→  1464→        description: `Tournament refund: ${reason} (tournament ${tournamentId})`,
+  1465→  1465→        idempotencyKey: `${idemKey}|ledger`,
+  1466→  1466→      });
+  1467→  1467→
+  1468→  1468→      await appendAuditLog(tx, {
+  1469→  1469→        userId,
+  1470→  1470→        tournamentId,
+  1471→  1471→        transactionId: ledger.id,
+  1472→  1472→        action: "tournament.refund",
+  1473→  1473→        availableBefore,
+  1474→  1474→        availableAfter,
+  1475→  1475→        heldBefore,
+  1476→  1476→        heldAfter,
+  1477→  1477→        ctx: { ...ctx, reason },
+  1478→  1478→        idempotencyKey: `${idemKey}|audit`,
+  1479→  1479→      });
+  1480→  1480→
+  1481→  1481→      verifyConsistency(updatedWallet, ledger);
+  1482→  1482→
+  1483→  1483→      return { ledgerEntryId: ledger.id, wallet: toSnapshot(updatedWallet) };
+  1484→  1484→    });
+  1485→  1485→
+  1486→  1486→    await recordIdempotencyResult(idemKey, { success: true, ...result });
+  1487→  1487→
+  1488→  1488→    // Notify user
+  1489→  1489→    void notifyUser({
+  1490→  1490→      userId,
+  1491→  1491→      event: "wallet.admin.adjustment",
+  1492→  1492→      title: "Tournament Refund",
+  1493→  1493→      body: `₹${amountRupees} refunded for tournament cancellation. Reason: ${reason}`,
+  1494→  1494→      data: { tournamentId, reason },
+  1495→  1495→      wallet: result.wallet,
+  1496→  1496→    }).catch(() => {});
+  1497→  1497→
+  1498→  1498→    serverLogger.info("tournament_refund_credited", { userId, tournamentId, amount: amountRupees });
+  1499→  1499→    return { success: true, ...result };
+  1500→  1500→  } catch (err: any) {
+  1501→  1501→    serverLogger.error("tournament_refund_failed", {
+  1502→  1502→      userId,
+  1503→  1503→      tournamentId,
+  1504→  1504→      message: err.message,
+  1505→  1505→    });
+  1506→  1506→    await releaseIdempotencyKey(idemKey).catch(() => {});
+  1507→  1507→
+  1508→  1508→    return { success: false, error: err.message };
+  1509→  1509→  }
+  1510→  1510→}
+  1511→  1511→

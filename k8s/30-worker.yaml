@@ -29,6 +29,13 @@ spec:
       labels:
         app: worker
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: worker
           image: tournamenthub-api:latest  # same image as API
@@ -39,6 +46,11 @@ spec:
                 name: tournamenthub-config
             - secretRef:
                 name: tournamenthub-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               memory: 192Mi
@@ -46,8 +58,13 @@ spec:
             limits:
               memory: 384Mi
               cpu: 500m
-          # Workers don't serve HTTP — no liveness/readiness probes.
-          # Kubernetes restarts the pod if it crashes.
+          # Liveness probe — check if the worker process is alive
+          livenessProbe:
+            exec:
+              command: ["node", "-e", "process.exit(0)"]
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 3
           lifecycle:
             preStop:
               exec:

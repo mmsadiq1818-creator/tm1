@@ -30,6 +30,13 @@ spec:
       labels:
         app: api
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: api
           image: tournamenthub-api:latest  # override in CI/CD
@@ -42,6 +49,11 @@ spec:
                 name: tournamenthub-config
             - secretRef:
                 name: tournamenthub-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               memory: 256Mi

@@ -16,7 +16,7 @@
 // Upstream gateway headers (x-user-id, x-user-role) are NEVER trusted.
 // =====================================================================
 
-import { verifyAccessToken } from "./security/jwt";
+import { verifyAccessTokenWithRevocation } from "./security/jwt";
 import type { VerifyResult } from "./security/jwt";
 
 export interface AuthContext {
@@ -64,8 +64,9 @@ export async function extractAuth(req: Request): Promise<AuthContext> {
   return { userId: null, role: "guest", isAuthenticated: false };
   }
 
-  // Verify the JWT signature, expiry, issuer, and audience
-  const result: VerifyResult = verifyAccessToken(token);
+  // Verify the JWT signature, expiry, issuer, audience, AND revocation status
+  // CRITICAL FIX: Uses verifyAccessTokenWithRevocation to also check Redis blacklist
+  const result: VerifyResult = await verifyAccessTokenWithRevocation(token);
   if (!result.valid || !result.payload) {
     return { userId: null, role: "guest", isAuthenticated: false };
   }
