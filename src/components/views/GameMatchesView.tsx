@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import type { GameMatch, GameMatchCard, KillSubmission } from "@/lib/types";
+import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
 import { useNow } from "@/lib/useNow";
 
@@ -28,7 +28,7 @@ import { useNow } from "@/lib/useNow";
 type TabFilter = "all" | "ongoing" | "upcoming" | "completed";
 
 export function GameMatchesView() {
-  const { navigate, navParams, editableMatchCards, joinMatch, pushToast, wallet, joinedMatchIds, user, killSubmissions } = useAppStore();
+  const { navigate, navParams, editableMatchCards, joinMatch, pushToast, wallet, joinedMatchIds, user } = useAppStore();
   useNow(30000); // re-render every 30s so match status stays live
   const gameSlug = navParams?.gameSlug;
   const mode = navParams?.mode;
@@ -216,7 +216,6 @@ export function GameMatchesView() {
               match={match}
               card={card}
               delay={idx * 0.05}
-              killSubmissions={killSubmissions.filter((s) => s.matchId === match.id)}
               currentUserId={user?.id}
             />
           ))}
@@ -406,32 +405,22 @@ function MatchRow({
 }
 
 // ============================================================
-// RESULTS CARD — shows completed match with kills + prize distribution
+// RESULTS CARD — shows completed match info + joined players
 // ============================================================
 function ResultsCard({
   match,
   card,
   delay,
-  killSubmissions,
   currentUserId,
 }: {
   match: GameMatch;
   card: GameMatchCard;
   delay: number;
-  killSubmissions: KillSubmission[];
   currentUserId?: string;
 }) {
   const schedule = new Date(match.startTime);
   const dateStr = schedule.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
   const timeStr = schedule.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
-
-  // Sort submissions by kills descending (top killers first)
-  const sortedSubs = [...killSubmissions]
-    .filter((s) => s.status === "approved")
-    .sort((a, b) => b.kills - a.kills);
-
-  const totalKills = sortedSubs.reduce((s, x) => s + x.kills, 0);
-  const totalPrize = sortedSubs.reduce((s, x) => s + x.rewardAmount, 0);
   const joinedCount = match.joinedUsers?.length || 0;
 
   return (
@@ -496,101 +485,57 @@ function ResultsCard({
         )}
       </div>
 
-      {/* Results header */}
-      <div className="px-3 pt-3">
-        <h3 className="flex items-center gap-1.5 text-sm font-bold text-text-1">
+      {/* Players list */}
+      <div className="p-3">
+        <h3 className="flex items-center gap-1.5 text-sm font-bold text-text-1 mb-2">
           <Trophy className="h-4 w-4 text-gold" />
-          Match Results — Kill Distribution
+          Match Participants ({joinedCount})
         </h3>
-        <p className="mt-0.5 text-[10px] text-text-3">
-          {sortedSubs.length} players rewarded · {totalKills} total kills · ₹{totalPrize.toLocaleString("en-IN")} distributed
-        </p>
-      </div>
-
-      {/* Results table */}
-      {sortedSubs.length > 0 ? (
-        <div className="p-3">
-          {/* Table header */}
-          <div className="grid grid-cols-12 gap-2 border-b border-token pb-1.5 text-[9px] font-bold uppercase tracking-wide text-text-3">
-            <div className="col-span-1">Rank</div>
-            <div className="col-span-4">Player</div>
-            <div className="col-span-2 text-center">Kills</div>
-            <div className="col-span-2 text-center">Per Kill</div>
-            <div className="col-span-3 text-right">Prize Won</div>
-          </div>
-
-          {/* Player rows */}
-          <div className="mt-1 space-y-1">
-            {sortedSubs.map((sub, idx) => {
-              const isMe = sub.userId === currentUserId;
-              const isFirst = idx === 0;
+        {match.joinedUsers && match.joinedUsers.length > 0 ? (
+          <div className="space-y-1">
+            {match.joinedUsers.map((u, idx) => {
+              const isMe = u.id === currentUserId;
               return (
                 <div
-                  key={sub.id}
+                  key={u.id}
                   className={cn(
                     "grid grid-cols-12 gap-2 items-center rounded-lg px-2 py-2 text-[11px]",
                     isMe ? "bg-brand/10 border border-brand/20" : "bg-overlay/30",
                   )}
                 >
-                  {/* Rank */}
-                  <div className="col-span-1 flex items-center gap-0.5">
-                    {isFirst ? (
-                      <Crown className="h-3 w-3 text-gold" />
-                    ) : (
-                      <span className="font-mono text-text-3">#{idx + 1}</span>
-                    )}
+                  <div className="col-span-1">
+                    <span className="font-mono text-text-3">#{idx + 1}</span>
                   </div>
-
-                  {/* Player name + avatar */}
-                  <div className="col-span-4 flex items-center gap-1.5 min-w-0">
+                  <div className="col-span-8 flex items-center gap-1.5 min-w-0">
                     <div
                       className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white"
-                      style={{ backgroundColor: isFirst ? "#F59E0B" : card.primaryColor }}
+                      style={{ backgroundColor: card.primaryColor }}
                     >
-                      {sub.userAvatar || sub.userName.charAt(0)}
+                      {u.name.charAt(0).toUpperCase()}
                     </div>
                     <span className="truncate font-semibold text-text-1">
-                      {sub.userName}
+                      {u.name}
                       {isMe && <span className="ml-1 text-[9px] text-brand">(You)</span>}
                     </span>
                   </div>
-
-                  {/* Kills */}
-                  <div className="col-span-2 text-center">
-                    <span className="font-mono font-bold text-blue-400">{sub.kills}</span>
-                  </div>
-
-                  {/* Per-kill rate */}
-                  <div className="col-span-2 text-center">
-                    <span className="font-mono text-text-3">₹{sub.perKillRate}</span>
-                  </div>
-
-                  {/* Prize won */}
-                  <div className="col-span-3 text-right">
-                    <span className="font-mono font-bold text-green-400">+₹{sub.rewardAmount}</span>
+                  <div className="col-span-3 text-right text-[10px] text-text-3 truncate">
+                    {u.inGameName || "—"}
                   </div>
                 </div>
               );
             })}
           </div>
-
-          {/* Totals footer */}
-          <div className="mt-2 grid grid-cols-12 gap-2 border-t border-token pt-2 text-[10px] font-bold">
-            <div className="col-span-5 text-text-3">TOTALS</div>
-            <div className="col-span-2 text-center font-mono text-blue-400">{totalKills}</div>
-            <div className="col-span-2"></div>
-            <div className="col-span-3 text-right font-mono text-green-400">₹{totalPrize.toLocaleString("en-IN")}</div>
+        ) : (
+          <div className="p-6 text-center">
+            <Users className="mx-auto h-8 w-8 text-text-3" />
+            <p className="mt-2 text-sm font-medium text-text-2">No participants</p>
+            <p className="mt-1 text-[11px] text-text-3">No users joined this match.</p>
           </div>
-        </div>
-      ) : (
-        <div className="p-6 text-center">
-          <Crosshair className="mx-auto h-8 w-8 text-text-3" />
-          <p className="mt-2 text-sm font-medium text-text-2">No kill submissions approved yet</p>
-          <p className="mt-1 text-[11px] text-text-3">
-            Results will appear here once the admin approves kill submissions for this match.
-          </p>
-        </div>
-      )}
+        )}
+        <p className="mt-3 text-center text-[10px] text-text-3">
+          Kill rewards are credited by admin via the Record Kills tab. Check your wallet for credited rewards.
+        </p>
+      </div>
     </motion.div>
   );
 }

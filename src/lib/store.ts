@@ -23,8 +23,6 @@ import type {
   Achievement,
   ProfileCustomization,
   DailyChallenge,
-  KillSubmission,
-  KycDetails,
   AdminUser,
 } from "./types";
 import {
@@ -66,7 +64,7 @@ interface AppState {
   // Auth
   user: User | null;
   isAuthenticated: boolean;
-  login: (user?: User) => void;
+  login: (user?: Partial<User>) => void;
   logout: () => void;
 
   // Navigation
@@ -130,10 +128,6 @@ interface AppState {
   unbanUser: (userId: string) => void;
   freezeUserWallet: (userId: string) => void;
   unfreezeUserWallet: (userId: string) => void;
-  // KYC actions
-  submitKyc: (details: Omit<KycDetails, "status" | "submittedAt" | "approvedAt" | "rejectionReason">) => { success: boolean; error?: string };
-  approveKyc: (userId: string) => void;
-  rejectKyc: (userId: string, rejectionReason: string) => void;
   adminAdjustWallet: (params: {
     userId: string;
     walletType: WalletType;
@@ -146,34 +140,6 @@ interface AppState {
   createTournament: (data: Partial<Tournament>) => void;
   cancelTournament: (tournamentId: string, reason: string) => void;
   declareTournamentResults: (tournamentId: string, rankings: { userId: string; userName: string; rank: number; prizeWon: number }[]) => { success: boolean; error?: string; creditedCount?: number };
-
-  // ============ PER-KILL REWARD SUBMISSIONS ============
-  killSubmissions: KillSubmission[];
-  /** User submits their kill count + screenshot for a joined match */
-  submitKillSubmission: (params: {
-    matchId: string;
-    kills: number;
-    imagePreview: string;
-    imageName?: string;
-  }) => { success: boolean; error?: string; submissionId?: string };
-  /** Admin approves — auto-credits kills × perKillRate to user's winning wallet */
-  approveKillSubmission: (submissionId: string, adminNote?: string) => { success: boolean; error?: string; newBalance?: number };
-  /** Approve a kill submission with an overridden reward amount (admin discretion) */
-  approveKillSubmissionWithOverride: (submissionId: string, overrideAmount: number, kills?: number, adminNote?: string) => { success: boolean; error?: string; newBalance?: number };
-  /** Admin rejects — no credit issued, marked with note */
-  rejectKillSubmission: (submissionId: string, adminNote?: string) => { success: boolean; error?: string };
-  /** Bulk approve all pending submissions for a match */
-  bulkApproveByMatch: (matchId: string) => { success: boolean; approvedCount?: number; totalCredited?: number; error?: string };
-  /** Admin manually credits a kill reward for a joined user who didn't submit */
-  adminManualCreditKill: (params: {
-    matchId: string;
-    userId: string;
-    userName: string;
-    userAvatar?: string;
-    kills: number;
-    perKillRate: number;
-    adminNote?: string;
-  }) => { success: boolean; error?: string; submissionId?: string; newBalance?: number };
 
   // ============ SUPER ADMIN ============
   fraudAlerts: FraudAlert[];
@@ -229,13 +195,98 @@ export const useAppStore = create<AppState>()(
   // ============ AUTH ============
   user: null,
   isAuthenticated: false,
-  login: (user) =>
-    set({
-      user: user || CURRENT_USER,
-      isAuthenticated: true,
-      currentView: "home",
-      history: [],
-    }),
+  login: (user) => {
+    const state = get();
+    // Detect first-time registration: user provides registration data (name + email)
+    // AND there's no existing logged-in user. Create a FRESH user with clean wallet.
+    const isRegistration = !!user?.name && !!user?.email && !!user?.selectedGame && !state.user;
+
+    if (isRegistration) {
+      const now = new Date().toISOString();
+      const newUserId = genId("u");
+      const newUser: User = {
+        id: newUserId,
+        name: user.name!,
+        email: user.email!,
+        phone: user.phone || "",
+        avatar: undefined,
+        referralCode: (user.name!.slice(0, 4).toUpperCase() + Math.floor(Math.random() * 900 + 100)),
+        referredBy: user.referredBy,
+        role: "user",
+        isBanned: false,
+        tournamentsPlayed: 0,
+        tournamentsWon: 0,
+        totalEarnings: 0,
+        createdAt: now,
+        selectedGame: user.selectedGame,
+        inGameName: user.inGameName,
+        inGameUid: user.inGameUid,
+      };
+      const newWallet: Wallet = {
+        userId: newUserId,
+        mainBalance: 0,
+        bonusBalance: 50,
+        winningBalance: 0,
+        isFrozen: false,
+        totalDeposited: 0,
+        totalWithdrawn: 0,
+        totalWon: 0,
+      };
+      const walletBonusTxn: Transaction = {
+        id: genId("tx"),
+        userId: newUserId,
+        walletId: `w-${newUserId}`,
+        type: "bonus",
+        walletType: "bonus",
+        amount: 50,
+        balanceBefore: 0,
+        balanceAfter: 50,
+        status: "success",
+        reference: genReference("WB"),
+        note: "Welcome bonus — ₹50 credited on registration",
+        createdAt: now,
+      };
+      const newAdminUser: AdminUser = {
+        id: newUserId,
+        name: newUser.name,
+        email: newUser.email,
+        phone: newUser.phone,
+        isBanned: false,
+        isFrozen: false,
+        joinedAt: now,
+        mainBalance: 0,
+        bonusBalance: 50,
+        winningBalance: 0,
+        tournaments: 0,
+        selectedGame: newUser.selectedGame,
+        inGameName: newUser.inGameName,
+        inGameUid: newUser.inGameUid,
+      };
+      set({
+        user: newUser,
+        isAuthenticated: true,
+        currentView: "home",
+        history: [],
+        wallet: newWallet,
+        transactions: [walletBonusTxn, ...state.transactions],
+        adminUsers: [newAdminUser, ...state.adminUsers],
+      });
+    } else {
+      // Returning user / demo login — merge with existing or use CURRENT_USER
+      const newUser = user ? { ...CURRENT_USER, ...state.user, ...user } as User : CURRENT_USER;
+      set({
+        user: newUser,
+        isAuthenticated: true,
+        currentView: "home",
+        history: [],
+        adminUsers: state.adminUsers.map((u) =>
+          u.id === newUser.id
+            ? { ...u, name: newUser.name, email: newUser.email, phone: newUser.phone, selectedGame: newUser.selectedGame, inGameName: newUser.inGameName, inGameUid: newUser.inGameUid }
+            : u,
+        ),
+      });
+    }
+  },
   logout: () =>
     set({
       user: null,
@@ -456,8 +507,6 @@ export const useAppStore = create<AppState>()(
       walletType === "main" ? state.wallet.mainBalance : state.wallet.winningBalance;
     if (amount < 100) return { success: false, error: "Minimum withdrawal is ₹100" };
     if (amount > 50000) return { success: false, error: "Daily withdrawal limit is ₹50,000" };
-    if (walletType === "winning" && state.user?.kycStatus !== "approved")
-      return { success: false, error: "KYC required to withdraw from winning wallet" };
     if (amount > availableBalance)
       return { success: false, error: "Insufficient balance in selected wallet" };
 
@@ -647,6 +696,42 @@ export const useAppStore = create<AppState>()(
 
   // ============ NOTIFICATIONS ============
   notifications: NOTIFICATIONS,
+  fraudAlerts: FRAUD_ALERTS,
+  auditLogs: AUDIT_LOGS,
+  platformSettings: PLATFORM_SETTINGS,
+  adminsList: ADMINS_LIST,
+  revenueByGame: REVENUE_BY_GAME,
+  resolveFraudAlert: (id, status) =>
+    set((s) => ({
+      fraudAlerts: s.fraudAlerts.map((f) =>
+        f.id === id ? { ...f, status } : f,
+      ),
+    })),
+  updatePlatformSettings: (settings) =>
+    set((s) => ({ platformSettings: { ...s.platformSettings, ...settings } })),
+  toggleAdminStatus: (adminId) =>
+    set((s) => ({
+      adminsList: s.adminsList.map((a) =>
+        a.id === adminId ? { ...a, isActive: !a.isActive } : a,
+      ),
+    })),
+  createAdmin: ({ name, email, role, permissions }) => {
+    const state = get();
+    const exists = state.adminsList.some((a) => a.email === email);
+    if (exists) return { success: false, error: "Admin with this email already exists" };
+    const newAdmin = {
+      id: genId("admin"),
+      name,
+      email,
+      role,
+      permissions,
+      isActive: true,
+      createdAt: new Date().toISOString(),
+      lastLoginAt: new Date().toISOString(),
+    };
+    set({ adminsList: [newAdmin, ...state.adminsList] });
+    return { success: true };
+  },
   markNotificationRead: (id) =>
     set((state) => ({
       notifications: state.notifications.map((n) =>
@@ -703,7 +788,6 @@ export const useAppStore = create<AppState>()(
   revenueChart: REVENUE_CHART_DATA,
   leaderboard: GLOBAL_LEADERBOARD,
   quickAlertPresets: QUICK_ALERT_PRESETS,
-  killSubmissions: [] as KillSubmission[],
 
   // ============ ADMIN ACTIONS ============
   approveWithdrawal: (id, adminNote) => {
@@ -954,179 +1038,6 @@ export const useAppStore = create<AppState>()(
       ),
     })),
 
-  // ============ KYC ACTIONS ============
-  submitKyc: (details) => {
-    const state = get();
-    if (!state.user) return { success: false, error: "Not logged in" };
-    // Validate required fields
-    if (!details.panNumber || !details.aadhaarNumber || !details.fullName || !details.upiId) {
-      return { success: false, error: "PAN, Aadhaar, Full Name, and UPI are required" };
-    }
-    // PAN format: 5 letters + 4 digits + 1 letter
-    if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(details.panNumber)) {
-      return { success: false, error: "Invalid PAN format (e.g. ABCDE1234F)" };
-    }
-    // Aadhaar: 12 digits, optionally formatted as XXXX-XXXX-XXXX
-    const aadhaarDigits = details.aadhaarNumber.replace(/[^0-9]/g, "");
-    if (aadhaarDigits.length !== 12) {
-      return { success: false, error: "Aadhaar must be 12 digits" };
-    }
-    // IFSC: 4 letters + 0 + 6 alphanumeric
-    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(details.ifscCode)) {
-      return { success: false, error: "Invalid IFSC format (e.g. HDFC0001234)" };
-    }
-    // UPI: name@bank
-    if (!/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(details.upiId)) {
-      return { success: false, error: "Invalid UPI ID (format: name@bank)" };
-    }
-    // Bank account number: at least 9 digits
-    if (details.bankAccountNumber.replace(/[^0-9]/g, "").length < 9) {
-      return { success: false, error: "Bank account number must be at least 9 digits" };
-    }
-
-    const now = new Date().toISOString();
-    const kycRecord: KycDetails = {
-      ...details,
-      status: "pending",
-      submittedAt: now,
-      approvedAt: undefined,
-      rejectionReason: undefined,
-    };
-
-    set((s) => ({
-      // Update current user
-      user: s.user ? { ...s.user, kycStatus: "pending" as const, kycDetails: kycRecord } : s.user,
-      // Mirror to adminUsers so admin sees the submission
-      adminUsers: s.adminUsers.map((u) =>
-        u.id === s.user?.id
-          ? { ...u, kycStatus: "pending" as const, kycDetails: kycRecord }
-          : u,
-      ),
-      notifications: [
-        {
-          id: genId("n"),
-          userId: s.user?.id || "u1",
-          type: "kyc",
-          title: "KYC Submitted",
-          body: `Your KYC verification is under review. PAN: ${details.panNumber}. Approval takes 24-48 hours.`,
-          isRead: false,
-          createdAt: now,
-          actionLabel: "View",
-          actionView: "kyc",
-        },
-        ...s.notifications,
-      ],
-    }));
-    return { success: true };
-  },
-  approveKyc: (userId) => {
-    const state = get();
-    const user = state.adminUsers.find((u) => u.id === userId);
-    if (!user) return;
-    if (user.kycStatus !== "pending") return;
-    const now = new Date().toISOString();
-    const adminName = "Super Admin";
-
-    set((s) => ({
-      adminUsers: s.adminUsers.map((u) =>
-        u.id === userId
-          ? {
-              ...u,
-              kycStatus: "approved" as const,
-              kycDetails: u.kycDetails
-                ? { ...u.kycDetails, status: "approved" as const, approvedAt: now, rejectionReason: undefined }
-                : u.kycDetails,
-            }
-          : u,
-      ),
-      // If this is the current user, update live user state too
-      user: s.user?.id === userId
-        ? { ...s.user, kycStatus: "approved" as const, kycDetails: s.user.kycDetails ? { ...s.user.kycDetails, status: "approved" as const, approvedAt: now, rejectionReason: undefined } : s.user.kycDetails }
-        : s.user,
-      notifications: [
-        {
-          id: genId("n"),
-          userId,
-          type: "kyc",
-          title: "KYC Approved ✓",
-          body: `Your KYC verification has been approved. You can now withdraw from your winning wallet.`,
-          isRead: false,
-          createdAt: now,
-          actionLabel: "View",
-          actionView: "wallet",
-        },
-        ...s.notifications,
-      ],
-      auditLogs: [
-        {
-          id: genId("audit"),
-          adminId: "admin-1",
-          adminName,
-          action: "KYC_APPROVE",
-          entity: "User",
-          entityId: userId,
-          summary: `Approved KYC for ${user.name} (PAN: ${user.kycDetails?.panNumber || "N/A"})`,
-          ip: "192.168.1.1",
-          createdAt: now,
-        },
-        ...s.auditLogs,
-      ],
-    }));
-  },
-  rejectKyc: (userId, rejectionReason) => {
-    const state = get();
-    const user = state.adminUsers.find((u) => u.id === userId);
-    if (!user) return;
-    if (user.kycStatus !== "pending") return;
-    const now = new Date().toISOString();
-    const adminName = "Super Admin";
-
-    set((s) => ({
-      adminUsers: s.adminUsers.map((u) =>
-        u.id === userId
-          ? {
-              ...u,
-              kycStatus: "rejected" as const,
-              kycDetails: u.kycDetails
-                ? { ...u.kycDetails, status: "rejected" as const, rejectionReason, approvedAt: undefined }
-                : u.kycDetails,
-            }
-          : u,
-      ),
-      user: s.user?.id === userId
-        ? { ...s.user, kycStatus: "rejected" as const, kycDetails: s.user.kycDetails ? { ...s.user.kycDetails, status: "rejected" as const, rejectionReason, approvedAt: undefined } : s.user.kycDetails }
-        : s.user,
-      notifications: [
-        {
-          id: genId("n"),
-          userId,
-          type: "kyc",
-          title: "KYC Rejected",
-          body: `Your KYC verification was rejected. Reason: ${rejectionReason}. Please update your details and resubmit.`,
-          isRead: false,
-          createdAt: now,
-          actionLabel: "View",
-          actionView: "kyc",
-        },
-        ...s.notifications,
-      ],
-      auditLogs: [
-        {
-          id: genId("audit"),
-          adminId: "admin-1",
-          adminName,
-          action: "KYC_REJECT",
-          entity: "User",
-          entityId: userId,
-          summary: `Rejected KYC for ${user.name}. Reason: ${rejectionReason}`,
-          ip: "192.168.1.1",
-          createdAt: now,
-        },
-        ...s.auditLogs,
-      ],
-    }));
-  },
-
   adminAdjustWallet: ({ userId, walletType, action, amount, note, transactionType }) => {
     const state = get();
     const user = state.adminUsers.find((u) => u.id === userId);
@@ -1325,31 +1236,6 @@ export const useAppStore = create<AppState>()(
     if (tournament.status === "cancelled")
       return { success: false, error: "Cannot declare results for cancelled tournament" };
 
-    // ── NEW BEHAVIOUR ──────────────────────────────────────────────
-    // Result declaration NO LONGER credits rank-based prizes.
-    // Credit is ONLY based on approved kill submissions (kills × perKill),
-    // which happens via the Kill Rewards approval flow.
-    //
-    // When result is declared we:
-    //   1. Auto-approve ALL pending kill submissions (so users get credited)
-    //   2. Mark the tournament as completed
-    //   3. Log to audit trail
-    //   4. Notify all users whose submissions were auto-approved
-    // ────────────────────────────────────────────────────────────────
-
-    // Auto-approve all pending kill submissions
-    const pendingSubs = state.killSubmissions.filter((s) => s.status === "pending");
-    let autoApprovedCount = 0;
-    let totalAutoCredited = 0;
-
-    for (const sub of pendingSubs) {
-      const r = get().approveKillSubmission(sub.id, "Auto-approved on result declaration");
-      if (r.success) {
-        autoApprovedCount++;
-        totalAutoCredited += sub.rewardAmount;
-      }
-    }
-
     const now = new Date().toISOString();
 
     set((s) => ({
@@ -1369,7 +1255,7 @@ export const useAppStore = create<AppState>()(
           action: "DECLARE_RESULTS",
           entity: "Tournament",
           entityId: tournamentId,
-          summary: `Declared results for ${tournament.name}. No rank-based prizes credited. Auto-approved ${autoApprovedCount} kill submissions (₹${totalAutoCredited} total kill rewards already credited via Kill Rewards approval).`,
+          summary: `Declared results for ${tournament.name}. Kill rewards are credited manually by admin via the Record Kills tab.`,
           ip: "13.232.45.12",
           createdAt: now,
         },
@@ -1377,338 +1263,7 @@ export const useAppStore = create<AppState>()(
       ],
     }));
 
-    return { success: true, creditedCount: autoApprovedCount };
-  },
-
-  // ============ PER-KILL REWARD SUBMISSIONS ============
-  submitKillSubmission: ({ matchId, kills, imagePreview, imageName }) => {
-    const state = get();
-    if (!state.user) return { success: false, error: "Not logged in" };
-    if (kills < 0) return { success: false, error: "Kills must be 0 or more" };
-    if (!imagePreview) return { success: false, error: "Screenshot required" };
-    if (!state.joinedMatchIds.includes(matchId)) {
-      return { success: false, error: "You haven't joined this match" };
-    }
-    // Find the match + card across all editable match cards
-    let matchInfo: { match: any; card: any } | null = null;
-    for (const card of state.editableMatchCards) {
-      const m = card.matches.find((mm: any) => mm.id === matchId);
-      if (m) { matchInfo = { match: m, card }; break; }
-    }
-    if (!matchInfo) return { success: false, error: "Match not found" };
-    // Prevent duplicate pending submissions for the same match
-    const existing = state.killSubmissions.find(
-      (s) => s.matchId === matchId && s.userId === state.user!.id && s.status === "pending",
-    );
-    if (existing) {
-      return { success: false, error: "You already have a pending submission for this match" };
-    }
-
-    const { match, card } = matchInfo;
-    const perKillRate = match.perKill ?? 0;
-    const rewardAmount = kills * perKillRate;
-    const submission: KillSubmission = {
-      id: genId("ks"),
-      matchId,
-      matchName: card.gameName,
-      matchTitle: match.title,
-      gameName: card.gameName,
-      gameSlug: card.gameSlug,
-      mode: match.mode,
-      map: match.map,
-      userId: state.user.id,
-      userName: state.user.name,
-      userAvatar: state.profileCustomization?.avatarEmoji,
-      kills,
-      perKillRate,
-      rewardAmount,
-      imagePreview,
-      imageName,
-      status: "pending",
-      submittedAt: new Date().toISOString(),
-    };
-    set((s) => ({ killSubmissions: [submission, ...s.killSubmissions] }));
-    return { success: true, submissionId: submission.id };
-  },
-
-  approveKillSubmission: (submissionId, adminNote) => {
-    const state = get();
-    const sub = state.killSubmissions.find((s) => s.id === submissionId);
-    if (!sub) return { success: false, error: "Submission not found" };
-    if (sub.status !== "pending") return { success: false, error: `Already ${sub.status}` };
-
-    // Credit reward to user's winning wallet via existing adminAdjustWallet
-    const credit = get().adminAdjustWallet({
-      userId: sub.userId,
-      walletType: "winning",
-      action: "credit",
-      amount: sub.rewardAmount,
-      note: `Kill reward — ${sub.matchTitle} (${sub.kills} kills × ₹${sub.perKillRate})`,
-      transactionType: "kill_reward",
-    });
-    if (!credit.success) {
-      return { success: false, error: credit.error };
-    }
-
-    // Find the linked transaction (most recent kill_reward for this user)
-    const linkedTx = get().transactions.find(
-      (t) => t.userId === sub.userId && t.type === "kill_reward" && t.amount === sub.rewardAmount,
-    );
-
-    set((s) => ({
-      killSubmissions: s.killSubmissions.map((x) =>
-        x.id === submissionId
-          ? {
-              ...x,
-              status: "approved",
-              reviewedAt: new Date().toISOString(),
-              reviewedBy: "Super Admin",
-              adminNote,
-              creditedWallet: "winning",
-              transactionId: linkedTx?.id,
-            }
-          : x,
-      ),
-    }));
-    return { success: true, newBalance: credit.newBalance };
-  },
-
-  rejectKillSubmission: (submissionId, adminNote) => {
-    const state = get();
-    const sub = state.killSubmissions.find((s) => s.id === submissionId);
-    if (!sub) return { success: false, error: "Submission not found" };
-    if (sub.status !== "pending") return { success: false, error: `Already ${sub.status}` };
-
-    set((s) => ({
-      killSubmissions: s.killSubmissions.map((x) =>
-        x.id === submissionId
-          ? {
-              ...x,
-              status: "rejected",
-              reviewedAt: new Date().toISOString(),
-              reviewedBy: "Super Admin",
-              adminNote,
-            }
-          : x,
-      ),
-    }));
-    return { success: true };
-  },
-
-  bulkApproveByMatch: (matchId) => {
-    const state = get();
-    const pending = state.killSubmissions.filter(
-      (s) => s.matchId === matchId && s.status === "pending",
-    );
-    if (pending.length === 0) {
-      return { success: false, error: "No pending submissions for this match" };
-    }
-    let approvedCount = 0;
-    let totalCredited = 0;
-    for (const sub of pending) {
-      const r = get().approveKillSubmission(sub.id);
-      if (r.success) {
-        approvedCount++;
-        totalCredited += sub.rewardAmount;
-      }
-    }
-    return { success: true, approvedCount, totalCredited };
-  },
-
-  approveKillSubmissionWithOverride: (submissionId, overrideAmount, kills, adminNote) => {
-    const state = get();
-    const sub = state.killSubmissions.find((s) => s.id === submissionId);
-    if (!sub) return { success: false, error: "Submission not found" };
-    if (sub.status !== "pending") return { success: false, error: `Already ${sub.status}` };
-    if (overrideAmount < 0) return { success: false, error: "Amount must be ≥ 0" };
-
-    // Credit the OVERRIDDEN reward to the user's winning wallet
-    const credit = get().adminAdjustWallet({
-      userId: sub.userId,
-      walletType: "winning",
-      action: "credit",
-      amount: overrideAmount,
-      note: `Kill reward (admin override) — ${sub.matchTitle} (${kills ?? sub.kills} kills, ₹${overrideAmount} total)`,
-      transactionType: "kill_reward",
-    });
-    if (!credit.success) return { success: false, error: credit.error };
-
-    const linkedTx = get().transactions.find(
-      (t) => t.userId === sub.userId && t.type === "kill_reward" && t.amount === overrideAmount,
-    );
-
-    set((s) => ({
-      killSubmissions: s.killSubmissions.map((x) =>
-        x.id === submissionId
-          ? {
-              ...x,
-              status: "approved" as const,
-              kills: kills ?? x.kills,
-              rewardAmount: overrideAmount,
-              reviewedAt: new Date().toISOString(),
-              reviewedBy: "Super Admin",
-              adminNote: adminNote || `Admin override: ₹${overrideAmount} total`,
-              creditedWallet: "winning" as const,
-              transactionId: linkedTx?.id,
-            }
-          : x,
-      ),
-    }));
-    return { success: true, newBalance: credit.newBalance };
-  },
-
-  adminManualCreditKill: ({ matchId, userId, userName, userAvatar, kills, perKillRate, adminNote }) => {
-    const state = get();
-    if (kills < 0) return { success: false, error: "Kills must be ≥ 0" };
-    if (perKillRate < 0) return { success: false, error: "Per-kill rate must be ≥ 0" };
-
-    // Locate the match to pull canonical title / mode / map / game info
-    let matchInfo: { match: GameMatch; card: GameMatchCard } | null = null;
-    for (const card of state.editableMatchCards) {
-      const m = card.matches.find((mm) => mm.id === matchId);
-      if (m) { matchInfo = { match: m, card }; break; }
-    }
-    if (!matchInfo) return { success: false, error: "Match not found" };
-    const { match, card } = matchInfo;
-
-    const rewardAmount = kills * perKillRate;
-
-    // Credit the reward to the user's winning wallet
-    const credit = get().adminAdjustWallet({
-      userId,
-      walletType: "winning",
-      action: "credit",
-      amount: rewardAmount,
-      note: `Kill reward (admin-entered) — ${match.title} (${kills} kills × ₹${perKillRate})`,
-      transactionType: "kill_reward",
-    });
-    if (!credit.success) return { success: false, error: credit.error };
-
-    const linkedTx = get().transactions.find(
-      (t) => t.userId === userId && t.type === "kill_reward" && t.amount === rewardAmount,
-    );
-
-    // Record a new submission entry so it shows up in the audit trail
-    const submission: KillSubmission = {
-      id: genId("ks"),
-      matchId,
-      matchName: card.gameName,
-      matchTitle: match.title,
-      gameName: card.gameName,
-      gameSlug: card.gameSlug,
-      mode: match.mode,
-      map: match.map,
-      userId,
-      userName,
-      userAvatar,
-      kills,
-      perKillRate,
-      rewardAmount,
-      imagePreview: "", // admin-entered — no screenshot
-      imageName: undefined,
-      status: "approved",
-      submittedAt: new Date().toISOString(),
-      reviewedAt: new Date().toISOString(),
-      reviewedBy: "Super Admin",
-      adminNote: adminNote || "Manually credited by admin (no screenshot submitted)",
-      creditedWallet: "winning",
-      transactionId: linkedTx?.id,
-    };
-
-    set((s) => ({ killSubmissions: [submission, ...s.killSubmissions] }));
-    return { success: true, submissionId: submission.id, newBalance: credit.newBalance };
-  },
-
-  // ============ SUPER ADMIN ============
-  fraudAlerts: FRAUD_ALERTS,
-  auditLogs: AUDIT_LOGS,
-  platformSettings: PLATFORM_SETTINGS,
-  adminsList: ADMINS_LIST,
-  revenueByGame: REVENUE_BY_GAME,
-  resolveFraudAlert: (id, status) =>
-    set((state) => ({
-      fraudAlerts: state.fraudAlerts.map((f) =>
-        f.id === id ? { ...f, status } : f,
-      ),
-      auditLogs: [
-        {
-          id: genId("al"),
-          adminId: "a1",
-          adminName: "TournamentHub Admin",
-          action: "RESOLVE_FRAUD",
-          entity: "FraudAlert",
-          entityId: id,
-          summary: `Marked fraud alert ${id} as ${status}`,
-          ip: "13.232.45.12",
-          createdAt: new Date().toISOString(),
-        },
-        ...state.auditLogs,
-      ],
-    })),
-  updatePlatformSettings: (settings) =>
-    set((state) => ({
-      platformSettings: { ...state.platformSettings, ...settings },
-      auditLogs: [
-        {
-          id: genId("al"),
-          adminId: "a1",
-          adminName: "TournamentHub Admin",
-          action: "UPDATE_SETTINGS",
-          entity: "PlatformSettings",
-          entityId: "global",
-          summary: `Updated platform settings: ${Object.keys(settings).join(", ")}`,
-          ip: "13.232.45.12",
-          createdAt: new Date().toISOString(),
-        },
-        ...state.auditLogs,
-      ],
-    })),
-  toggleAdminStatus: (adminId) =>
-    set((state) => ({
-      adminsList: state.adminsList.map((a) =>
-        a.id === adminId ? { ...a, isActive: !a.isActive } : a,
-      ),
-    })),
-  createAdmin: (data) => {
-    const state = get();
-    // Validation
-    if (!data.name.trim()) return { success: false, error: "Name is required" };
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))
-      return { success: false, error: "Invalid email format" };
-    if (state.adminsList.some((a) => a.email.toLowerCase() === data.email.toLowerCase()))
-      return { success: false, error: "An admin with this email already exists" };
-    if (data.permissions.length === 0 && data.role === "admin")
-      return { success: false, error: "Select at least one permission" };
-
-    const newAdmin = {
-      id: genId("a"),
-      name: data.name.trim(),
-      email: data.email.trim().toLowerCase(),
-      role: data.role,
-      isActive: true,
-      permissions: data.role === "superadmin" ? ["*"] : data.permissions,
-      lastLoginAt: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
-    };
-
-    set({
-      adminsList: [...state.adminsList, newAdmin],
-      auditLogs: [
-        {
-          id: genId("al"),
-          adminId: "a1",
-          adminName: "TournamentHub Admin",
-          action: "CREATE_ADMIN",
-          entity: "Admin",
-          entityId: newAdmin.id,
-          summary: `Created ${newAdmin.role} account for ${newAdmin.name} (${newAdmin.email}) with permissions: ${newAdmin.permissions.join(", ")}`,
-          ip: "13.232.45.12",
-          createdAt: new Date().toISOString(),
-        },
-        ...state.auditLogs,
-      ],
-    });
-    return { success: true };
+    return { success: true, creditedCount: 0 };
   },
 
   // ============ REAL-TIME ============
@@ -2305,7 +1860,6 @@ export const useAppStore = create<AppState>()(
         transactions: state.transactions,
         joinedMatchIds: state.joinedMatchIds,
         joinedTournamentIds: state.joinedTournamentIds,
-        killSubmissions: state.killSubmissions,
         adminUsers: state.adminUsers,
         adminWithdrawals: state.adminWithdrawals,
         adminMetrics: state.adminMetrics,

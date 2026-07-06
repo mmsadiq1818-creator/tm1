@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Mail, Phone, Lock, User, Trophy, Eye, EyeOff, ArrowRight } from "lucide-react";
+import { Mail, Phone, Lock, User, Trophy, Eye, EyeOff, ArrowRight, Gamepad2, Hash } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { isValidEmail, isValidIndianPhone, passwordStrength, cn } from "@/lib/utils";
+import { GAME_CATEGORIES } from "@/lib/mock-data";
 
 type Mode = "login" | "register";
 type Tab = "email" | "phone" | "google";
@@ -24,6 +25,9 @@ export function AuthView({ mode }: { mode: Mode }) {
   const [phone, setPhone] = useState("");
   const [regPw, setRegPw] = useState("");
   const [referralCode, setReferralCode] = useState("");
+  const [selectedGame, setSelectedGame] = useState("");
+  const [inGameName, setInGameName] = useState("");
+  const [inGameUid, setInGameUid] = useState("");
 
   // OTP state
   const [otpPhone, setOtpPhone] = useState("");
@@ -62,8 +66,24 @@ export function AuthView({ mode }: { mode: Mode }) {
       pushToast({ title: "Weak password", description: "Use 8+ chars with numbers & symbols", variant: "destructive" });
       return;
     }
-    login();
-    pushToast({ title: "Welcome to TournamentHub Pro! 🎉", description: "₹50 bonus credited to your wallet.", variant: "success" });
+    if (!selectedGame) {
+      pushToast({ title: "Select your game", description: "Choose Free Fire MAX to continue", variant: "destructive" });
+      return;
+    }
+    if (!inGameName.trim()) {
+      pushToast({ title: "In-game name required", description: "Enter your display name in the game", variant: "destructive" });
+      return;
+    }
+    if (!inGameUid.trim()) {
+      pushToast({ title: "In-game UID required", description: "Enter your game UID / player ID", variant: "destructive" });
+      return;
+    }
+    login({ name, email, phone, selectedGame, inGameName, inGameUid, referredBy: referralCode.trim() || undefined });
+    pushToast({
+      title: "Welcome to TournamentHub Pro! 🎉",
+      description: `₹50 welcome bonus credited · You can now join ${GAME_CATEGORIES.find((g) => g.slug === selectedGame)?.name} matches`,
+      variant: "success",
+    });
     navigate("home");
   };
 
@@ -192,6 +212,52 @@ export function AuthView({ mode }: { mode: Mode }) {
                   value={referralCode}
                   onChange={setReferralCode}
                 />
+              )}
+
+              {/* Game selection + in-game details (registration only) */}
+              {mode === "register" && (
+                <>
+                  <div>
+                    <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-text-2">
+                      <Gamepad2 className="h-3.5 w-3.5" />
+                      Select Your Game
+                    </p>
+                    <div className="grid grid-cols-1 gap-2">
+                      {GAME_CATEGORIES.map((g) => (
+                        <button
+                          key={g.slug}
+                          onClick={() => setSelectedGame(g.slug)}
+                          className={cn(
+                            "flex items-center gap-2 rounded-xl border p-3 text-left transition-colors",
+                            selectedGame === g.slug
+                              ? "border-brand bg-brand/10"
+                              : "border-token bg-overlay hover:border-brand/40",
+                          )}
+                          style={selectedGame === g.slug ? { borderColor: g.primaryColor, backgroundColor: `${g.primaryColor}15` } : {}}
+                        >
+                          <span className="text-2xl">{g.iconUrl}</span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-text-1">{g.name}</p>
+                            <p className="text-[9px] text-text-3">{g.category}</p>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <Field
+                    icon={User}
+                    placeholder="In-Game Name (display name in game)"
+                    value={inGameName}
+                    onChange={setInGameName}
+                  />
+                  <Field
+                    icon={Hash}
+                    placeholder="In-Game UID / Player ID"
+                    value={inGameUid}
+                    onChange={setInGameUid}
+                  />
+                </>
               )}
 
               {mode === "login" && (

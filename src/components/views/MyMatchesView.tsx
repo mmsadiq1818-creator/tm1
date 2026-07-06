@@ -20,7 +20,6 @@ import { cn} from "@/lib/utils";
 import type { GameMatch, GameMatchCard } from "@/lib/types";
 import { RoomCredentials } from "@/components/game/RoomCredentials";
 import { MatchLeaderboard } from "@/components/game/MatchLeaderboard";
-import { SubmitKillsButton } from "@/components/game/SubmitKillsButton";
 import { JoinedUsersList } from "@/components/game/JoinedUsersList";
 import { getLiveMatchStatus } from "@/lib/gaming-adda-data";
 import { useNow } from "@/lib/useNow";
@@ -339,9 +338,6 @@ function MyMatchCard({
         {match.leaderboard && match.leaderboard.length > 0 && (
           <MatchLeaderboard entries={match.leaderboard} />
         )}
-
-        {/* Submit Kills button — uses shared component (only renders for joined users on ongoing/completed matches with perKill > 0) */}
-        <SubmitKillsButton match={match} card={card} variant="full" />
 
         {/* Leave button */}
         {!isOngoing && (

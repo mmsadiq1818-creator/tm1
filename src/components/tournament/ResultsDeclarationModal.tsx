@@ -29,33 +29,17 @@ export function ResultsDeclarationModal({
   tournamentId: string;
   onClose: () => void;
 }) {
-  const { tournaments, declareTournamentResults, pushToast, killSubmissions, editableMatchCards } = useAppStore();
+  const { tournaments, declareTournamentResults, pushToast, editableMatchCards } = useAppStore();
   const tournament = tournaments.find((t) => t.id === tournamentId);
   const [step, setStep] = useState<Step>(1);
 
-  // Find all kill submissions for matches belonging to this tournament's game
-  const pendingSubs = useMemo(() => {
-    if (!tournament) return [];
-    // Find the game card matching this tournament's game
-    const card = editableMatchCards.find((c) => c.gameName === tournament.game);
-    if (!card) return [];
-    // Get match IDs for this game
-    const matchIds = new Set(card.matches.map((m) => m.id));
-    // Return pending submissions for these matches
-    return killSubmissions.filter((s) => s.status === "pending" && matchIds.has(s.matchId));
-  }, [tournament, killSubmissions, editableMatchCards]);
+  // Kill rewards are no longer user-submitted — admin records them via Record Kills tab.
+  const pendingSubs: any[] = [];
+  const approvedSubs: any[] = [];
 
-  const approvedSubs = useMemo(() => {
-    if (!tournament) return [];
-    const card = editableMatchCards.find((c) => c.gameName === tournament.game);
-    if (!card) return [];
-    const matchIds = new Set(card.matches.map((m) => m.id));
-    return killSubmissions.filter((s) => s.status === "approved" && matchIds.has(s.matchId));
-  }, [tournament, killSubmissions, editableMatchCards]);
-
-  const pendingTotalCredit = pendingSubs.reduce((s, x) => s + x.rewardAmount, 0);
-  const approvedTotalCredit = approvedSubs.reduce((s, x) => s + x.rewardAmount, 0);
-  const totalCredit = pendingTotalCredit + approvedTotalCredit;
+  const pendingTotalCredit = 0;
+  const approvedTotalCredit = 0;
+  const totalCredit = 0;
 
   if (!tournament) return null;
 

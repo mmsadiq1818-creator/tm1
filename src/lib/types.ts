@@ -149,8 +149,6 @@ export interface User {
   referredBy?: string;
   role: "user" | "admin" | "superadmin";
   isBanned: boolean;
-  kycStatus: KycStatus;
-  kycDetails?: KycDetails;
   tournamentsPlayed: number;
   tournamentsWon: number;
   totalEarnings: number;
@@ -346,7 +344,7 @@ export interface GameMatch {
   startTime: string;
   status: "ongoing" | "upcoming" | "completed";
   /** List of users who joined this match */
-  joinedUsers?: { id: string; name: string; avatar?: string; joinedAt: string }[];
+  joinedUsers?: { id: string; name: string; avatar?: string; inGameName?: string; inGameUid?: string; joinedAt: string }[];
   /** Room credentials — generated 5 min before start */
   roomId?: string;
   roomPassword?: string;
@@ -427,35 +425,13 @@ export interface DailyChallenge {
 }
 
 // ============================================================
-// KYC VERIFICATION
-// ============================================================
-
-export type KycStatus = "pending" | "approved" | "rejected" | "not_submitted";
-
-export interface KycDetails {
-  status: KycStatus;
-  panNumber: string;
-  aadhaarNumber: string;
-  fullName: string;
-  dateOfBirth: string;
-  bankAccountNumber: string;
-  ifscCode: string;
-  bankName: string;
-  upiId: string;
-  submittedAt?: string;
-  approvedAt?: string;
-  rejectionReason?: string;
-}
-
-// Admin-side user record — extends User with wallet balances, KYC details,
+// Admin-side user record — extends User with wallet balances,
 // ban/freeze flags, and tournament count (for the admin dashboard user list).
 export interface AdminUser {
   id: string;
   name: string;
   email: string;
   phone: string;
-  kycStatus: KycStatus;
-  kycDetails?: KycDetails;
   isBanned: boolean;
   isFrozen: boolean;
   joinedAt: string;
@@ -463,6 +439,9 @@ export interface AdminUser {
   bonusBalance: number;
   winningBalance: number;
   tournaments: number;
+  selectedGame?: string;
+  inGameName?: string;
+  inGameUid?: string;
 }
 
 // ============================================================
@@ -484,42 +463,4 @@ export interface SupportTicket {
   createdAt: string;
   resolvedAt?: string;
   adminResponse?: string;
-}
-
-// ============================================================
-// PER-KILL REWARD SUBMISSIONS
-// Users submit kill count + screenshot after a match.
-// Admin reviews and approves — on approve, system auto-credits
-// kills × perKillRate to the user's winning wallet.
-// ============================================================
-
-export type KillSubmissionStatus = "pending" | "approved" | "rejected";
-
-export interface KillSubmission {
-  id: string;
-  matchId: string;
-  matchName: string;
-  matchTitle: string;
-  gameName: string;
-  gameSlug: string;
-  mode: string;
-  map: string;
-  userId: string;
-  userName: string;
-  userAvatar?: string;
-  kills: number;
-  perKillRate: number; // snapshot of match.perKill at submission time
-  rewardAmount: number; // kills × perKillRate
-  /** Base64 data URL of in-game stats screenshot */
-  imagePreview: string;
-  imageName?: string;
-  status: KillSubmissionStatus;
-  submittedAt: string;
-  reviewedAt?: string;
-  reviewedBy?: string;
-  adminNote?: string;
-  /** Wallet the reward was credited to on approval */
-  creditedWallet?: WalletType;
-  /** Linked transaction ID after approval credit */
-  transactionId?: string;
 }

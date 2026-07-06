@@ -139,20 +139,6 @@ export const CURRENT_USER: User = {
   referredBy: undefined,
   role: "user",
   isBanned: false,
-  kycStatus: "approved",
-  kycDetails: {
-    status: "approved",
-    panNumber: "ABCDE1234F",
-    aadhaarNumber: "123456789012",
-    fullName: "Arjun Sharma",
-    dateOfBirth: "1995-08-15",
-    bankAccountNumber: "12345678901",
-    ifscCode: "HDFC0001234",
-    bankName: "HDFC Bank",
-    upiId: "arjun@okhdfcbank",
-    submittedAt: new Date(Date.now() - 89 * 24 * 3600 * 1000).toISOString(),
-    approvedAt: new Date(Date.now() - 88 * 24 * 3600 * 1000).toISOString(),
-  },
   tournamentsPlayed: 47,
   tournamentsWon: 9,
   totalEarnings: 18450,
@@ -434,22 +420,10 @@ export const ADMIN_METRICS = {
 };
 
 export const ADMIN_USERS_LIST = [
-  { id: "u1", name: "Arjun Sharma", email: "arjun.sharma@gmail.com", phone: "9876543210", kycStatus: "approved" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(), mainBalance: 1250, bonusBalance: 50, winningBalance: 4280, tournaments: 47,
-    kycDetails: { status: "approved" as const, panNumber: "ABCDE1234F", aadhaarNumber: "123456789012", fullName: "Arjun Sharma", dateOfBirth: "1995-08-15", bankAccountNumber: "12345678901", ifscCode: "HDFC0001234", bankName: "HDFC Bank", upiId: "arjun@okhdfcbank", submittedAt: new Date(Date.now() - 89 * 24 * 3600 * 1000).toISOString(), approvedAt: new Date(Date.now() - 88 * 24 * 3600 * 1000).toISOString() } },
-  { id: "u2", name: "Priya Patel", email: "priya.patel@yahoo.com", phone: "9876512345", kycStatus: "approved" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString(), mainBalance: 450, bonusBalance: 0, winningBalance: 9800, tournaments: 102,
-    kycDetails: { status: "approved" as const, panNumber: "FGHIJ5678K", aadhaarNumber: "234567890123", fullName: "Priya Patel", dateOfBirth: "1997-03-22", bankAccountNumber: "98765432101", ifscCode: "AXIS0001234", bankName: "Axis Bank", upiId: "priya@okaxis", submittedAt: new Date(Date.now() - 59 * 24 * 3600 * 1000).toISOString(), approvedAt: new Date(Date.now() - 58 * 24 * 3600 * 1000).toISOString() } },
-  { id: "u3", name: "Rahul Verma", email: "rahul.verma@outlook.com", phone: "9876509876", kycStatus: "pending" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 5 * 24 * 3600 * 1000).toISOString(), mainBalance: 100, bonusBalance: 0, winningBalance: 0, tournaments: 2,
-    kycDetails: { status: "pending" as const, panNumber: "PQRSX9999Y", aadhaarNumber: "901234567890", fullName: "Rahul Verma", dateOfBirth: "2000-11-10", bankAccountNumber: "55556666778", ifscCode: "SBIN0005678", bankName: "State Bank of India", upiId: "rahul@oksbi", submittedAt: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString() } },
-  { id: "u4", name: "Sneha Reddy", email: "sneha.reddy@gmail.com", phone: "9876598765", kycStatus: "approved" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString(), mainBalance: 2400, bonusBalance: 25, winningBalance: 15600, tournaments: 78,
-    kycDetails: { status: "approved" as const, panNumber: "LMNOP3456Q", aadhaarNumber: "345678901234", fullName: "Sneha Reddy", dateOfBirth: "1993-07-19", bankAccountNumber: "11112222333", ifscCode: "HDFC0005678", bankName: "HDFC Bank", upiId: "sneha@okhdfcbank", submittedAt: new Date(Date.now() - 29 * 24 * 3600 * 1000).toISOString(), approvedAt: new Date(Date.now() - 28 * 24 * 3600 * 1000).toISOString() } },
-  { id: "u5", name: "Vikram Singh", email: "vikram.singh@gmail.com", phone: "9876543211", kycStatus: "rejected" as const, isBanned: true, isFrozen: true, joinedAt: new Date(Date.now() - 120 * 24 * 3600 * 1000).toISOString(), mainBalance: 0, bonusBalance: 0, winningBalance: 0, tournaments: 0,
-    kycDetails: { status: "rejected" as const, panNumber: "VKMRS1234Z", aadhaarNumber: "XXXX-XXXX-0000", fullName: "Vikram Singh", dateOfBirth: "1990-01-01", bankAccountNumber: "00000000000", ifscCode: "FAKE0000000", bankName: "Fake Bank", upiId: "vikram@fake", submittedAt: new Date(Date.now() - 100 * 24 * 3600 * 1000).toISOString(), rejectionReason: "Document mismatch — PAN name doesn't match bank account holder. Suspected fake documents." } },
-  { id: "u6", name: "Ananya Gupta", email: "ananya.gupta@gmail.com", phone: "9876543299", kycStatus: "approved" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 15 * 24 * 3600 * 1000).toISOString(), mainBalance: 800, bonusBalance: 0, winningBalance: 2400, tournaments: 18,
-    kycDetails: { status: "approved" as const, panNumber: "ANAG1234G", aadhaarNumber: "456789012345", fullName: "Ananya Gupta", dateOfBirth: "1998-04-25", bankAccountNumber: "99998888777", ifscCode: "ICIC0001234", bankName: "ICICI Bank", upiId: "ananya@okicici", submittedAt: new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString(), approvedAt: new Date(Date.now() - 13 * 24 * 3600 * 1000).toISOString() } },
-  { id: "u7", name: "Karan Malhotra", email: "karan.malhotra@gmail.com", phone: "9876511111", kycStatus: "pending" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString(), mainBalance: 50, bonusBalance: 0, winningBalance: 0, tournaments: 1,
-    kycDetails: { status: "pending" as const, panNumber: "KRMH5678M", aadhaarNumber: "678901234567", fullName: "Karan Malhotra", dateOfBirth: "1999-12-05", bankAccountNumber: "44445555666", ifscCode: "KOTK0001234", bankName: "Kotak Mahindra Bank", upiId: "karan@okkotak", submittedAt: new Date(Date.now() - 1 * 24 * 3600 * 1000).toISOString() } },
-  { id: "u8", name: "Meera Iyer", email: "meera.iyer@gmail.com", phone: "9876522222", kycStatus: "approved" as const, isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 45 * 24 * 3600 * 1000).toISOString(), mainBalance: 1500, bonusBalance: 75, winningBalance: 6800, tournaments: 54,
-    kycDetails: { status: "approved" as const, panNumber: "MEER9012I", aadhaarNumber: "567890123456", fullName: "Meera Iyer", dateOfBirth: "1994-09-30", bankAccountNumber: "77776666555", ifscCode: "ICIC0005678", bankName: "ICICI Bank", upiId: "meera@okicici", submittedAt: new Date(Date.now() - 44 * 24 * 3600 * 1000).toISOString(), approvedAt: new Date(Date.now() - 43 * 24 * 3600 * 1000).toISOString() } },
+  { id: "u1", name: "Arjun Sharma", email: "arjun.sharma@gmail.com", phone: "9876543210", isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(), mainBalance: 1250, bonusBalance: 50, winningBalance: 4280, tournaments: 47 },
+  { id: "u3", name: "Rahul Verma", email: "rahul.verma@outlook.com", phone: "9876509876", isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 5 * 24 * 3600 * 1000).toISOString(), mainBalance: 100, bonusBalance: 0, winningBalance: 0, tournaments: 2 },
+  { id: "u5", name: "Vikram Singh", email: "vikram.singh@gmail.com", phone: "9876543211", isBanned: true, isFrozen: true, joinedAt: new Date(Date.now() - 120 * 24 * 3600 * 1000).toISOString(), mainBalance: 0, bonusBalance: 0, winningBalance: 0, tournaments: 0 },
+  { id: "u7", name: "Karan Malhotra", email: "karan.malhotra@gmail.com", phone: "9876511111", isBanned: false, isFrozen: false, joinedAt: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString(), mainBalance: 50, bonusBalance: 0, winningBalance: 0, tournaments: 1 },
 ];
 
 export const ADMIN_WITHDRAWALS: WithdrawRequest[] = [

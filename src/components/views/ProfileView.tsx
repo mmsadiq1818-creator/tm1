@@ -37,20 +37,16 @@ export function ProfileView() {
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl gradient-brand text-xl font-bold text-white sm:h-20 sm:w-20 sm:text-2xl">
               {initials(user.name)}
             </div>
-            {user.kycStatus === "approved" && (
-              <div className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-green-500 border-2 border-raised">
-                <Shield className="h-3 w-3 text-white" />
-              </div>
-            )}
+            <div className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-green-500 border-2 border-raised">
+              <Shield className="h-3 w-3 text-white" />
+            </div>
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="truncate text-lg font-bold text-text-1 sm:text-xl">{user.name}</h1>
-              {user.kycStatus === "approved" && (
-                <span className="rounded-md bg-green-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-green-400">
-                  KYC
-                </span>
-              )}
+              <span className="rounded-md bg-green-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-green-400">
+                Verified
+              </span>
             </div>
             <p className="mt-0.5 truncate text-xs text-text-3">{user.email}</p>
             <p className="mt-0.5 text-xs text-text-3">+91 {user.phone}</p>
@@ -126,7 +122,6 @@ export function ProfileView() {
         <MenuItem icon={Gamepad2} label="My Matches" onClick={() => navigate("my-matches")} />
         <MenuItem icon={Gift} label="Referrals & Earnings" onClick={() => navigate("referral")} badge="₹50/refer" />
         <MenuItem icon={Bell} label="Notifications" onClick={() => navigate("notifications")} />
-        <MenuItem icon={Shield} label="KYC Verification" onClick={() => navigate("kyc")} badge={user.kycStatus} />
         <MenuItem icon={FileText} label="Rules & Fair Play" onClick={() => navigate("rules")} />
         <MenuItem icon={HelpCircle} label="Support & Help" onClick={() => navigate("support")} />
         <MenuItem icon={Settings} label="Settings" onClick={() => navigate("settings")} />

@@ -63,13 +63,11 @@ import { formatCurrency, formatCurrencyCompact, relativeTime, bannerTypeMeta, cn
 import type { BannerType, TargetScreen, GameMatch } from "@/lib/types";
 import { ResultsDeclarationModal } from "@/components/tournament/ResultsDeclarationModal";
 
-type AdminTab = "dashboard" | "banners" | "tournaments" | "users" | "withdrawals" | "wallets" | "kills" | "kyc";
+type AdminTab = "dashboard" | "banners" | "tournaments" | "users" | "withdrawals" | "wallets" | "record-kills";
 
 export function AdminDashboardView() {
   const [tab, setTab] = useState<AdminTab>("dashboard");
   const { navigate } = useAppStore();
-  const pendingKillCount = useAppStore((s) => s.killSubmissions.filter((sub) => sub.status === "pending").length);
-  const pendingKycCount = useAppStore((s) => s.adminUsers.filter((u) => u.kycStatus === "pending").length);
 
   return (
     <div className="space-y-5 fade-in">
@@ -115,8 +113,7 @@ export function AdminDashboardView() {
           { key: "tournaments", label: "Tournaments", icon: Trophy },
           { key: "users", label: "Users", icon: Users },
           { key: "wallets", label: "Wallets", icon: IndianRupee },
-          { key: "kills", label: "Kill Rewards", icon: Crosshair },
-          { key: "kyc", label: "KYC Review", icon: Shield },
+          { key: "record-kills", label: "Record Kills", icon: Crosshair },
           { key: "withdrawals", label: "Withdrawals", icon: Wallet },
         ] as { key: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[]).map((t) => (
           <button
@@ -131,16 +128,6 @@ export function AdminDashboardView() {
           >
             <t.icon className="h-3.5 w-3.5" />
             {t.label}
-            {t.key === "kills" && pendingKillCount > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
-                {pendingKillCount}
-              </span>
-            )}
-            {t.key === "kyc" && pendingKycCount > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-yellow-500 px-1 text-[9px] font-bold text-black">
-                {pendingKycCount}
-              </span>
-            )}
           </button>
         ))}
       </div>
@@ -150,8 +137,7 @@ export function AdminDashboardView() {
       {tab === "tournaments" && <TournamentsTab />}
       {tab === "users" && <UsersTab />}
       {tab === "wallets" && <WalletsTab />}
-      {tab === "kills" && <KillRewardsTab />}
-      {tab === "kyc" && <KycReviewTab />}
+      {tab === "record-kills" && <RecordKillsTab />}
       {tab === "withdrawals" && <WithdrawalsTab />}
     </div>
   );
@@ -789,7 +775,7 @@ function UsersTab() {
         <div className="grid grid-cols-12 gap-2 border-b border-token bg-overlay/50 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-text-3">
           <div className="col-span-4">User</div>
           <div className="col-span-3 hidden sm:block">Contact</div>
-          <div className="col-span-2">KYC</div>
+          <div className="col-span-2">Status</div>
           <div className="col-span-2">Balance</div>
           <div className="col-span-1 text-right">Action</div>
         </div>
@@ -807,12 +793,14 @@ function UsersTab() {
               <span
                 className={cn(
                   "rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase",
-                  u.kycStatus === "approved" ? "bg-green-500/15 text-green-400" :
-                  u.kycStatus === "pending" ? "bg-yellow-500/15 text-yellow-400" :
-                  "bg-red-500/15 text-red-400",
+                  u.isBanned
+                    ? "bg-red-500/15 text-red-400"
+                    : u.isFrozen
+                      ? "bg-yellow-500/15 text-yellow-400"
+                      : "bg-green-500/15 text-green-400",
                 )}
               >
-                {u.kycStatus}
+                {u.isBanned ? "Banned" : u.isFrozen ? "Frozen" : "Active"}
               </span>
             </div>
             <div className="col-span-2 font-mono text-[11px] text-text-1">
@@ -2130,1155 +2118,219 @@ function WithdrawalsTab() {
   );
 }
 
+
 // ============================================================
-// KILL REWARDS TAB — Per-kill submission review & approval
+// RECORD KILLS TAB — Admin manually records kills for joined users
 // ============================================================
-function KillRewardsTab() {
-  const {
-    killSubmissions,
-    approveKillSubmission,
-    approveKillSubmissionWithOverride,
-    rejectKillSubmission,
-    bulkApproveByMatch,
-    adminManualCreditKill,
-    pushToast,
-    adminUsers,
-    editableMatchCards,
-  } = useAppStore();
-  useNow(15000); // re-render every 15s so live status stays fresh
-  const [filter, setFilter] = useState<"pending" | "approved" | "rejected" | "all">("pending");
-  const [search, setSearch] = useState("");
-  const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
-  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
-  // Per-submission UI state
-  const [overrideId, setOverrideId] = useState<string | null>(null);
-  const [overrideAmount, setOverrideAmount] = useState("");
-  const [overrideKills, setOverrideKills] = useState("");
-  // Manual credit UI state — keyed by `${matchId}:${userId}`
-  const [manualCreditKey, setManualCreditKey] = useState<string | null>(null);
-  const [manualKills, setManualKills] = useState("");
-  const [manualPerKill, setManualPerKill] = useState("");
+function RecordKillsTab() {
+  const { editableMatchCards, pushToast, user } = useAppStore();
+  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
+  const [killInputs, setKillInputs] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
 
-  // ---- Build a match-centric view: one entry per match with per-user rows ----
-  type UserRow = {
-    userId: string;
-    userName: string;
-    userAvatar?: string;
-    joinedAt: string;
-    submission?: typeof killSubmissions[number];
-  };
-  type MatchGroup = {
-    matchId: string;
-    matchTitle: string;
-    gameName: string;
-    gameSlug: string;
-    gameIcon: string;
-    gameColor: string;
-    mode: string;
-    map: string;
-    perKill: number;
-    startTime: string;
-    slotsTotal: number;
-    rows: UserRow[];
-    pendingCount: number;
-    approvedCount: number;
-    rejectedCount: number;
-    noSubmissionCount: number;
-    totalPendingValue: number;
-    totalApprovedValue: number;
-    liveStatus: "upcoming" | "ongoing" | "completed";
+  const allMatches = useMemo(() => {
+    return editableMatchCards.flatMap((card) =>
+      card.matches.map((m) => ({
+        ...m,
+        gameName: card.gameName,
+        gameSlug: card.gameSlug,
+        gameIcon: card.icon,
+        primaryColor: card.primaryColor,
+      })),
+    );
+  }, [editableMatchCards]);
+
+  const selectedMatch = allMatches.find((m) => m.id === selectedMatchId);
+
+  const handleSelectMatch = (matchId: string) => {
+    setSelectedMatchId(matchId);
+    setKillInputs({});
   };
 
-  const matchGroups = useMemo<MatchGroup[]>(() => {
-    // Index submissions by (matchId, userId) — most recent first
-    const subsByMatch = new Map<string, typeof killSubmissions[number][]>();
-    killSubmissions.forEach((s) => {
-      const arr = subsByMatch.get(s.matchId) || [];
-      arr.push(s);
-      subsByMatch.set(s.matchId, arr);
-    });
-
-    const groups: MatchGroup[] = [];
-    editableMatchCards.forEach((card) => {
-      card.matches.forEach((match) => {
-        // Skip matches with no per-kill reward
-        if (!match.perKill || match.perKill <= 0) return;
-        const joinedUsers = match.joinedUsers || [];
-        const subs = subsByMatch.get(match.id) || [];
-
-        // Build rows: one per joined user
-        const rows: UserRow[] = joinedUsers.map((ju) => {
-          const userSubs = subs
-            .filter((s) => s.userId === ju.id)
-            .sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
-          return {
-            userId: ju.id,
-            userName: ju.name,
-            userAvatar: ju.avatar,
-            joinedAt: ju.joinedAt,
-            submission: userSubs[0],
-          };
-        });
-
-        // Also include submissions from users NOT in joinedUsers (e.g. they left)
-        subs.forEach((s) => {
-          if (!rows.some((r) => r.userId === s.userId)) {
-            rows.push({
-              userId: s.userId,
-              userName: s.userName,
-              userAvatar: s.userAvatar,
-              joinedAt: s.submittedAt,
-              submission: s,
-            });
-          }
-        });
-
-        // Skip matches with no joined users AND no submissions
-        if (rows.length === 0) return;
-
-        const pendingCount = rows.filter((r) => r.submission?.status === "pending").length;
-        const approvedCount = rows.filter((r) => r.submission?.status === "approved").length;
-        const rejectedCount = rows.filter((r) => r.submission?.status === "rejected").length;
-        const noSubmissionCount = rows.filter((r) => !r.submission).length;
-        const totalPendingValue = rows
-          .filter((r) => r.submission?.status === "pending")
-          .reduce((s, r) => s + (r.submission?.rewardAmount || 0), 0);
-        const totalApprovedValue = rows
-          .filter((r) => r.submission?.status === "approved")
-          .reduce((s, r) => s + (r.submission?.rewardAmount || 0), 0);
-
-        groups.push({
-          matchId: match.id,
-          
-          matchTitle: match.title,
-          gameName: card.gameName,
-          gameSlug: card.gameSlug,
-          gameIcon: card.icon,
-          gameColor: card.primaryColor,
-          mode: match.mode,
-          map: match.map,
-          perKill: match.perKill,
-          startTime: match.startTime,
-          slotsTotal: match.slotsTotal,
-          rows: rows.sort((a, b) => new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime()),
-          pendingCount,
-          approvedCount,
-          rejectedCount,
-          noSubmissionCount,
-          totalPendingValue,
-          totalApprovedValue,
-          liveStatus: getLiveMatchStatus(match),
-        });
-      });
-    });
-
-    const order: Record<string, number> = { ongoing: 0, upcoming: 1, completed: 2 };
-    return groups.sort((a, b) => {
-      if (a.liveStatus !== b.liveStatus) return order[a.liveStatus] - order[b.liveStatus];
-      return new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
-    });
-  }, [killSubmissions, editableMatchCards]);
-
-  // Apply filter: which matches to show
-  const filteredGroups = useMemo(() => {
-    return matchGroups
-      .filter((g) => {
-        if (filter === "all") return true;
-        if (filter === "pending") return g.pendingCount > 0;
-        if (filter === "approved") return g.approvedCount > 0;
-        if (filter === "rejected") return g.rejectedCount > 0;
-        return true;
-      })
-      .filter((g) => {
-        if (!search.trim()) return true;
-        const q = search.toLowerCase();
-        return (
-          g.matchTitle.toLowerCase().includes(q) ||
-          g.gameName.toLowerCase().includes(q) ||
-          g.mode.toLowerCase().includes(q) ||
-          g.rows.some((r) => r.userName.toLowerCase().includes(q))
-        );
-      });
-  }, [matchGroups, filter, search]);
-
-  // Overall stats
-  const stats = useMemo(() => {
-    const allSubs = killSubmissions;
-    return {
-      pending: allSubs.filter((s) => s.status === "pending").length,
-      approved: allSubs.filter((s) => s.status === "approved").length,
-      rejected: allSubs.filter((s) => s.status === "rejected").length,
-      totalKills: allSubs.filter((s) => s.status === "approved").reduce((s, x) => s + x.kills, 0),
-      pendingValue: allSubs.filter((s) => s.status === "pending").reduce((s, x) => s + x.rewardAmount, 0),
-      approvedValue: allSubs.filter((s) => s.status === "approved").reduce((s, x) => s + x.rewardAmount, 0),
-      matchesWithPlayers: matchGroups.length,
-    };
-  }, [killSubmissions, matchGroups]);
-
-  // ---- Action handlers ----
-  const handleApprove = (sub: typeof killSubmissions[number]) => {
-    const r = approveKillSubmission(sub.id);
-    if (r.success) {
-      pushToast({
-        title: "Approved \u2713",
-        description: `${sub.userName} credited \u20b9${sub.rewardAmount} to winning wallet (bal \u20b9${r.newBalance})`,
-        variant: "success",
-      });
-    } else {
-      pushToast({ title: "Approve failed", description: r.error, variant: "destructive" });
-    }
+  const handleKillChange = (userId: string, value: string) => {
+    const cleaned = value.replace(/[^0-9]/g, "").slice(0, 3);
+    setKillInputs((prev) => ({ ...prev, [userId]: cleaned }));
   };
 
-  const handleApproveOverride = (sub: typeof killSubmissions[number]) => {
-    const amt = parseFloat(overrideAmount);
-    if (isNaN(amt) || amt < 0) {
-      pushToast({ title: "Invalid amount", description: "Enter a valid reward amount", variant: "destructive" });
+  const handleRecordKills = () => {
+    if (!selectedMatch) return;
+    if (!selectedMatch.joinedUsers || selectedMatch.joinedUsers.length === 0) {
+      pushToast({ title: "No participants", description: "This match has no joined users.", variant: "destructive" });
       return;
     }
-    const kills = overrideKills.trim() ? parseInt(overrideKills) : undefined;
-    if (kills !== undefined && (isNaN(kills) || kills < 0)) {
-      pushToast({ title: "Invalid kills", description: "Kills must be a non-negative number", variant: "destructive" });
-      return;
+
+    // Use adminAdjustWallet to credit kill rewards
+    const state = useAppStore.getState();
+    let totalCredited = 0;
+    let creditedCount = 0;
+
+    for (const u of selectedMatch.joinedUsers) {
+      const kills = parseInt(killInputs[u.id] || "0", 10) || 0;
+      if (kills === 0) continue;
+
+      const rewardAmount = kills * selectedMatch.perKill;
+      const result = state.adminAdjustWallet({
+        userId: u.id,
+        walletType: "winning",
+        action: "credit",
+        amount: rewardAmount,
+        note: `Kill reward: ${kills} kills × ₹${selectedMatch.perKill} in ${selectedMatch.title}`,
+        transactionType: "kill_reward",
+      });
+
+      if (result.success) {
+        totalCredited += rewardAmount;
+        creditedCount++;
+      }
     }
-    const r = approveKillSubmissionWithOverride(sub.id, amt, kills);
-    if (r.success) {
+
+    if (creditedCount > 0) {
       pushToast({
-        title: "Approved with override \u2713",
-        description: `${sub.userName} credited \u20b9${amt} (bal \u20b9${r.newBalance})`,
+        title: "Kill rewards distributed ✓",
+        description: `${creditedCount} players credited. Total ₹${totalCredited} credited to winning wallets.`,
         variant: "success",
       });
-      setOverrideId(null);
-      setOverrideAmount("");
-      setOverrideKills("");
+      setKillInputs({});
     } else {
-      pushToast({ title: "Approve failed", description: r.error, variant: "destructive" });
+      pushToast({ title: "No kills entered", description: "Enter at least one kill for any player.", variant: "destructive" });
     }
-  };
-
-  const handleReject = (sub: typeof killSubmissions[number]) => {
-    const r = rejectKillSubmission(sub.id, "Rejected by admin");
-    if (r.success) {
-      pushToast({
-        title: "Rejected",
-        description: `${sub.userName}'s submission rejected`,
-        variant: "warning",
-      });
-    } else {
-      pushToast({ title: "Reject failed", description: r.error, variant: "destructive" });
-    }
-  };
-
-  const handleBulkApprove = (g: MatchGroup) => {
-    const r = bulkApproveByMatch(g.matchId);
-    if (r.success) {
-      pushToast({
-        title: `Bulk Approved \u2713`,
-        description: `${r.approvedCount} submissions for ${g.matchTitle} \u2014 \u20b9${r.totalCredited} credited`,
-        variant: "success",
-      });
-    } else {
-      pushToast({ title: "Bulk approve failed", description: r.error, variant: "destructive" });
-    }
-  };
-
-  const handleManualCredit = (g: MatchGroup, row: UserRow) => {
-    const kills = parseInt(manualKills);
-    if (isNaN(kills) || kills < 0) {
-      pushToast({ title: "Invalid kills", description: "Enter a non-negative kill count", variant: "destructive" });
-      return;
-    }
-    const perKill = manualPerKill.trim() ? parseFloat(manualPerKill) : g.perKill;
-    if (isNaN(perKill) || perKill < 0) {
-      pushToast({ title: "Invalid rate", description: "Enter a valid per-kill rate", variant: "destructive" });
-      return;
-    }
-    const r = adminManualCreditKill({
-      matchId: g.matchId,
-      userId: row.userId,
-      userName: row.userName,
-      userAvatar: row.userAvatar,
-      kills,
-      perKillRate: perKill,
-      adminNote: `Manual credit by admin for ${g.matchTitle}`,
-    });
-    if (r.success) {
-      const reward = kills * perKill;
-      pushToast({
-        title: "Manual Credit \u2713",
-        description: `${row.userName} credited \u20b9${reward} (${kills} \u00d7 \u20b9${perKill}) \u2014 bal \u20b9${r.newBalance}`,
-        variant: "success",
-      });
-      setManualCreditKey(null);
-      setManualKills("");
-      setManualPerKill("");
-    } else {
-      pushToast({ title: "Manual credit failed", description: r.error, variant: "destructive" });
-    }
-  };
-
-  const getWalletBal = (userId: string) => {
-    const u = adminUsers.find((x) => x.id === userId);
-    return u ? { winning: u.winningBalance, isFrozen: u.isFrozen } : null;
   };
 
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-sm font-bold text-text-1">Kill Reward Distribution</h3>
+        <h3 className="text-sm font-bold text-text-1">Record Kills & Distribute Rewards</h3>
         <p className="text-[11px] text-text-3">
-          Match-centric view \u2014 every joined player is listed per match. Review submissions, override amounts,
-          or manually credit. Protects against fraud by showing who joined but didn\u2019t submit.
+          Select a match, enter kills for each joined player, then submit to credit rewards (kills × per-kill rate) to winning wallets.
         </p>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <SummaryStat icon={Crosshair} label="Matches" value={stats.matchesWithPlayers.toString()} color="#7C3AED" />
-        <SummaryStat icon={Hourglass} label="Pending" value={stats.pending.toString()} color="#F59E0B" />
-        <SummaryStat icon={CheckCircle2} label="Approved" value={stats.approved.toString()} color="#10B981" />
-        <SummaryStat icon={XCircle} label="Rejected" value={stats.rejected.toString()} color="#EF4444" />
-      </div>
-
-      {/* Liability callout */}
-      {(stats.pendingValue > 0 || stats.approvedValue > 0) && (
-        <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-3 flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            <p className="text-[10px] uppercase tracking-wide text-text-3">Pending liability</p>
-            <p className="font-mono text-lg font-bold text-yellow-400">\u20b9{stats.pendingValue.toLocaleString("en-IN")}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-[10px] uppercase tracking-wide text-text-3">Already paid out</p>
-            <p className="font-mono text-sm font-bold text-green-400">\u20b9{stats.approvedValue.toLocaleString("en-IN")}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Filters + search */}
-      <div className="flex flex-wrap items-center gap-2">
-        {([
-          { key: "pending", label: `Pending (${stats.pending})` },
-          { key: "approved", label: `Approved (${stats.approved})` },
-          { key: "rejected", label: `Rejected (${stats.rejected})` },
-          { key: "all", label: `All Matches (${stats.matchesWithPlayers})` },
-        ] as const).map((f) => (
-          <button
-            key={f.key}
-            onClick={() => setFilter(f.key)}
-            className={cn(
-              "rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors",
-              filter === f.key
-                ? "border-brand bg-brand/15 text-brand"
-                : "border-token bg-overlay text-text-2 hover:text-text-1",
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
-        <div className="relative ml-auto w-full sm:w-56">
-          <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-3" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search match or player..."
-            className="w-full rounded-md border border-token bg-overlay py-1 pl-7 pr-2 text-[11px] text-text-1 placeholder:text-text-3 focus:border-brand focus:outline-none"
-          />
-        </div>
-      </div>
-
-      {/* Empty state */}
-      {filteredGroups.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-token bg-overlay/30 p-8 text-center">
-          <Camera className="mx-auto h-8 w-8 text-text-3" />
-          <p className="mt-2 text-sm font-semibold text-text-2">No {filter !== "all" ? filter : ""} matches</p>
-          <p className="text-[11px] text-text-3">
-            {filter === "pending"
-              ? "When users submit kill counts + screenshots, matches will appear here grouped with all joined players."
-              : "Try a different filter, or wait for users to join matches with per-kill rewards."}
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {filteredGroups.map((g) => (
-            <MatchKillCard
-              key={g.matchId}
-              group={g}
-              expanded={expandedMatchId === g.matchId}
-              onToggle={() => setExpandedMatchId(expandedMatchId === g.matchId ? null : g.matchId)}
-              walletLookup={getWalletBal}
-              onApprove={handleApprove}
-              onReject={handleReject}
-              onBulkApprove={() => handleBulkApprove(g)}
-              overrideId={overrideId}
-              setOverrideId={setOverrideId}
-              overrideAmount={overrideAmount}
-              setOverrideAmount={setOverrideAmount}
-              overrideKills={overrideKills}
-              setOverrideKills={setOverrideKills}
-              onApproveOverride={handleApproveOverride}
-              manualCreditKey={manualCreditKey}
-              setManualCreditKey={setManualCreditKey}
-              manualKills={manualKills}
-              setManualKills={setManualKills}
-              manualPerKill={manualPerKill}
-              setManualPerKill={setManualPerKill}
-              onManualCredit={(row) => handleManualCredit(g, row)}
-              onLightbox={setLightboxImage}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Image lightbox */}
-      {lightboxImage && (
-        <div
-          onClick={() => setLightboxImage(null)}
-          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4"
-        >
-          <button
-            onClick={() => setLightboxImage(null)}
-            className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
-          >
-            <X className="h-5 w-5" />
-          </button>
-          <img
-            src={lightboxImage}
-            alt="Kill proof full size"
-            className="max-w-full max-h-full object-contain rounded-lg"
-            onClick={(e) => e.stopPropagation()}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ============================================================
-// MATCH KILL CARD — one card per match, lists ALL joined users
-// ============================================================
-type MatchGroup = {
-  matchId: string;
-  matchTitle: string;
-  gameName: string;
-  gameSlug: string;
-  gameIcon: string;
-  gameColor: string;
-  mode: string;
-  map: string;
-  perKill: number;
-  startTime: string;
-  slotsTotal: number;
-  rows: {
-    userId: string;
-    userName: string;
-    userAvatar?: string;
-    joinedAt: string;
-    submission?: any;
-  }[];
-  pendingCount: number;
-  approvedCount: number;
-  rejectedCount: number;
-  noSubmissionCount: number;
-  totalPendingValue: number;
-  totalApprovedValue: number;
-  liveStatus: "upcoming" | "ongoing" | "completed";
-};
-
-function MatchKillCard({
-  group: g,
-  expanded,
-  onToggle,
-  walletLookup,
-  onApprove,
-  onReject,
-  onBulkApprove,
-  overrideId,
-  setOverrideId,
-  overrideAmount,
-  setOverrideAmount,
-  overrideKills,
-  setOverrideKills,
-  onApproveOverride,
-  manualCreditKey,
-  setManualCreditKey,
-  manualKills,
-  setManualKills,
-  manualPerKill,
-  setManualPerKill,
-  onManualCredit,
-  onLightbox,
-}: {
-  group: MatchGroup;
-  expanded: boolean;
-  onToggle: () => void;
-  walletLookup: (userId: string) => { winning: number; isFrozen: boolean } | null;
-  onApprove: (sub: any) => void;
-  onReject: (sub: any) => void;
-  onBulkApprove: () => void;
-  overrideId: string | null;
-  setOverrideId: (id: string | null) => void;
-  overrideAmount: string;
-  setOverrideAmount: (v: string) => void;
-  overrideKills: string;
-  setOverrideKills: (v: string) => void;
-  onApproveOverride: (sub: any) => void;
-  manualCreditKey: string | null;
-  setManualCreditKey: (k: string | null) => void;
-  manualKills: string;
-  setManualKills: (v: string) => void;
-  manualPerKill: string;
-  setManualPerKill: (v: string) => void;
-  onManualCredit: (row: { userId: string; userName: string; userAvatar?: string; joinedAt: string; submission?: any }) => void;
-  onLightbox: (img: string) => void;
-}) {
-  const schedule = new Date(g.startTime);
-  const dateStr = schedule.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
-  const timeStr = schedule.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
-  const fillPercent = g.slotsTotal > 0 ? (g.rows.length / g.slotsTotal) * 100 : 0;
-
-  return (
-    <div
-      className={cn(
-        "overflow-hidden rounded-xl border bg-raised",
-        g.liveStatus === "ongoing" ? "border-red-500/30" : "border-token",
-      )}
-      style={{ borderLeftWidth: "3px", borderLeftColor: g.gameColor }}
-    >
-      {/* Header — clickable */}
-      <button
-        onClick={onToggle}
-        className="flex w-full items-center gap-3 p-3 text-left transition-colors hover:bg-overlay/30"
-      >
-        <div className="text-2xl shrink-0">{g.gameIcon}</div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="rounded-md bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand shrink-0">
-              {g.matchTitle}
-            </span>
-            <p className="truncate text-sm font-bold text-text-1">{g.matchTitle}</p>
-            <LiveStatusBadge status={g.liveStatus} />
-            {g.pendingCount > 0 && (
-              <span className="rounded bg-yellow-500/15 px-1 py-0.5 text-[9px] font-bold uppercase text-yellow-400">
-                {g.pendingCount} pending
-              </span>
-            )}
-            {g.noSubmissionCount > 0 && (
-              <span className="rounded bg-slate-500/15 px-1 py-0.5 text-[9px] font-bold uppercase text-slate-400">
-                {g.noSubmissionCount} no submit
-              </span>
-            )}
-          </div>
-          <p className="truncate text-[11px] text-text-3">
-            {g.gameName} \u00b7 {g.mode} \u00b7 {g.map} \u00b7 {dateStr} {timeStr}
-          </p>
-          <p className="mt-0.5 flex items-center gap-2 text-[10px] text-text-3">
-            <span className="flex items-center gap-0.5 text-blue-400">
-              <Crosshair className="h-2.5 w-2.5" /> \u20b9{g.perKill}/kill
-            </span>
-            <span className="flex items-center gap-0.5 text-green-400">
-              <CheckCircle2 className="h-2.5 w-2.5" /> \u20b9{g.totalApprovedValue} paid
-            </span>
-            {g.totalPendingValue > 0 && (
-              <span className="flex items-center gap-0.5 text-yellow-400">
-                <Hourglass className="h-2.5 w-2.5" /> \u20b9{g.totalPendingValue} pending
-              </span>
-            )}
-          </p>
-        </div>
-        {/* Slots summary */}
-        <div className="text-right shrink-0">
-          <p className="font-mono text-sm font-bold text-text-1">
-            {g.rows.length}
-            <span className="text-text-3">/{g.slotsTotal}</span>
-          </p>
-          <p className="text-[9px] uppercase tracking-wide text-text-3">players</p>
-        </div>
-        <div className="shrink-0 text-text-3">
-          {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-        </div>
-      </button>
-
-      {/* Slots bar */}
-      <div className="px-3">
-        <div className="h-1 overflow-hidden rounded-full bg-overlay">
-          <div
-            className="h-full rounded-full transition-all"
-            style={{
-              width: `${fillPercent}%`,
-              backgroundColor: fillPercent >= 90 ? "#EF4444" : fillPercent >= 50 ? "#F59E0B" : g.gameColor,
-            }}
-          />
-        </div>
-      </div>
-
-      {/* Bulk action bar */}
-      {g.pendingCount > 0 && (
-        <div className="mt-1 flex items-center justify-between gap-2 border-t border-token bg-overlay/30 px-3 py-1.5">
-          <p className="text-[10px] text-text-3">
-            <span className="font-bold text-yellow-400">{g.pendingCount}</span> pending submissions awaiting review
-          </p>
-          <button
-            onClick={onBulkApprove}
-            className="flex items-center gap-1 rounded-md bg-brand px-2.5 py-1 text-[10px] font-bold text-white hover:bg-brand/90"
-          >
-            <Zap className="h-3 w-3" /> Approve All Pending
-          </button>
-        </div>
-      )}
-
-      {/* Expanded: full per-user table */}
-      {expanded && (
-        <div className="border-t border-token">
-          {/* Table header */}
-          <div className="grid grid-cols-12 gap-2 border-b border-token bg-overlay/50 px-3 py-1.5 text-[9px] font-bold uppercase tracking-wide text-text-3">
-            <div className="col-span-1">#</div>
-            <div className="col-span-4">Player</div>
-            <div className="col-span-2">Kills</div>
-            <div className="col-span-2">Reward</div>
-            <div className="col-span-3 text-right">Action</div>
-          </div>
-          {/* Rows */}
-          {g.rows.map((row, idx) => {
-            const sub = row.submission;
-            const wallet = walletLookup(row.userId);
-            const isOverride = overrideId === sub?.id;
-            const isManual = manualCreditKey === `${g.matchId}:${row.userId}`;
-            return (
-              <div key={`${g.matchId}-${row.userId}`} className="border-b border-token/50 last:border-b-0">
-                <div
-                  className={cn(
-                    "grid grid-cols-12 gap-2 px-3 py-2 items-center text-[11px]",
-                    sub?.status === "approved" && "bg-green-500/5",
-                    sub?.status === "rejected" && "bg-red-500/5",
-                    sub?.status === "pending" && "bg-yellow-500/5",
-                    !sub && "bg-slate-500/5",
-                  )}
-                >
-                  <div className="col-span-1 font-mono text-text-3">{idx + 1}</div>
-                  <div className="col-span-4 flex items-center gap-1.5 min-w-0">
-                    <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white" style={{ backgroundColor: idx === 0 ? "#F59E0B" : g.gameColor }}>
-                      {idx === 0 ? <Crown className="h-3 w-3" /> : row.userAvatar || row.userName.charAt(0)}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-text-1">{row.userName}</p>
-                      <p className="text-[9px] text-text-3">
-                        Joined {new Date(row.joinedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
-                        {wallet && <span className={cn("ml-1", wallet.isFrozen ? "text-red-400" : "text-text-3")}>\u00b7 \u20b9{wallet.winning} winning{wallet.isFrozen ? " FROZEN" : ""}</span>}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="col-span-2">
-                    {sub ? (
-                      <span className="font-mono font-bold text-text-1">{sub.kills}</span>
-                    ) : (
-                      <span className="text-text-3">\u2014</span>
-                    )}
-                  </div>
-                  <div className="col-span-2">
-                    {sub ? (
-                      <span className="font-mono font-bold text-green-400">\u20b9{sub.rewardAmount}</span>
-                    ) : (
-                      <span className="text-text-3">\u2014</span>
-                    )}
-                  </div>
-                  <div className="col-span-3 flex items-center justify-end gap-1 flex-wrap">
-                    {/* Pending submission: Approve / Override / Reject + View image */}
-                    {sub?.status === "pending" && (
-                      <>
-                        <button
-                          onClick={() => onApprove(sub)}
-                          disabled={wallet?.isFrozen}
-                          className="flex items-center gap-0.5 rounded bg-green-500/15 px-1.5 py-1 text-[9px] font-bold text-green-400 hover:bg-green-500/25 disabled:opacity-40"
-                          title="Approve & credit (uses submission kills \u00d7 per-kill rate)"
-                        >
-                          <Check className="h-2.5 w-2.5" /> Approve
-                        </button>
-                        <button
-                          onClick={() => {
-                            setOverrideId(isOverride ? null : sub.id);
-                            setOverrideAmount(String(sub.rewardAmount));
-                            setOverrideKills(String(sub.kills));
-                            setManualCreditKey(null);
-                          }}
-                          className={cn(
-                            "flex items-center gap-0.5 rounded px-1.5 py-1 text-[9px] font-bold",
-                            isOverride ? "bg-brand text-white" : "bg-overlay text-text-2 hover:text-text-1",
-                          )}
-                          title="Override reward amount (admin discretion)"
-                        >
-                          <Pencil className="h-2.5 w-2.5" /> Override
-                        </button>
-                        <button
-                          onClick={() => onReject(sub)}
-                          className="flex items-center gap-0.5 rounded bg-red-500/15 px-1.5 py-1 text-[9px] font-bold text-red-400 hover:bg-red-500/25"
-                        >
-                          <X className="h-2.5 w-2.5" />
-                        </button>
-                        {sub.imagePreview && (
-                          <button
-                            onClick={() => onLightbox(sub.imagePreview)}
-                            className="flex items-center gap-0.5 rounded border border-token px-1.5 py-1 text-[9px] font-semibold text-text-2 hover:text-text-1"
-                            title="View screenshot"
-                          >
-                            <ImageIcon className="h-2.5 w-2.5" />
-                          </button>
-                        )}
-                      </>
-                    )}
-                    {/* Approved: show paid badge + view image */}
-                    {sub?.status === "approved" && (
-                      <>
-                        <span className="rounded bg-green-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-green-400">Paid</span>
-                        {sub.imagePreview && (
-                          <button
-                            onClick={() => onLightbox(sub.imagePreview)}
-                            className="flex items-center gap-0.5 rounded border border-token px-1.5 py-1 text-[9px] font-semibold text-text-2 hover:text-text-1"
-                          >
-                            <ImageIcon className="h-2.5 w-2.5" />
-                          </button>
-                        )}
-                      </>
-                    )}
-                    {/* Rejected: show rejected badge + view image */}
-                    {sub?.status === "rejected" && (
-                      <>
-                        <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-red-400">Rejected</span>
-                        {sub.imagePreview && (
-                          <button
-                            onClick={() => onLightbox(sub.imagePreview)}
-                            className="flex items-center gap-0.5 rounded border border-token px-1.5 py-1 text-[9px] font-semibold text-text-2 hover:text-text-1"
-                          >
-                            <ImageIcon className="h-2.5 w-2.5" />
-                          </button>
-                        )}
-                      </>
-                    )}
-                    {/* No submission: manual credit button */}
-                    {!sub && (
-                      <button
-                        onClick={() => {
-                          setManualCreditKey(isManual ? null : `${g.matchId}:${row.userId}`);
-                          setManualKills("0");
-                          setManualPerKill(String(g.perKill));
-                          setOverrideId(null);
-                        }}
-                        className={cn(
-                          "flex items-center gap-0.5 rounded px-1.5 py-1 text-[9px] font-bold",
-                          isManual ? "bg-brand text-white" : "bg-blue-500/15 text-blue-400 hover:bg-blue-500/25",
-                        )}
-                        title="Manually credit kill reward (no screenshot submitted)"
-                      >
-                        <Calculator className="h-2.5 w-2.5" /> Manual Credit
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Override panel */}
-                {isOverride && sub?.status === "pending" && (
-                  <div className="border-t border-brand/20 bg-brand/5 px-3 py-2">
-                    <p className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-brand">
-                      <Pencil className="h-3 w-3" /> Override Reward
-                    </p>
-                    <div className="flex flex-wrap items-end gap-2">
-                      <label className="text-[10px] text-text-3">
-                        Kills
-                        <input
-                          type="number"
-                          min="0"
-                          value={overrideKills}
-                          onChange={(e) => setOverrideKills(e.target.value)}
-                          className="mt-0.5 block w-20 rounded-md border border-token bg-overlay px-2 py-1 text-[11px] text-text-1 focus:border-brand focus:outline-none"
-                        />
-                      </label>
-                      <label className="text-[10px] text-text-3">
-                        Reward (\u20b9 total)
-                        <input
-                          type="number"
-                          min="0"
-                          value={overrideAmount}
-                          onChange={(e) => setOverrideAmount(e.target.value)}
-                          className="mt-0.5 block w-28 rounded-md border border-token bg-overlay px-2 py-1 text-[11px] text-text-1 focus:border-brand focus:outline-none"
-                        />
-                      </label>
-                      <div className="flex-1 text-[10px] text-text-3">
-                        Default: {sub.kills} kills \u00d7 \u20b9{sub.perKillRate} = \u20b9{sub.rewardAmount}
-                      </div>
-                      <button
-                        onClick={() => onApproveOverride(sub)}
-                        className="flex items-center gap-1 rounded-md bg-green-500 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-green-500/90"
-                      >
-                        <Save className="h-3 w-3" /> Approve Override
-                      </button>
-                      <button
-                        onClick={() => { setOverrideId(null); setOverrideAmount(""); setOverrideKills(""); }}
-                        className="rounded-md border border-token px-2.5 py-1.5 text-[10px] font-semibold text-text-2 hover:text-text-1"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Manual credit panel */}
-                {isManual && !sub && (
-                  <div className="border-t border-blue-500/20 bg-blue-500/5 px-3 py-2">
-                    <p className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-blue-400">
-                      <Calculator className="h-3 w-3" /> Manual Credit \u2014 {row.userName}
-                    </p>
-                    <div className="flex flex-wrap items-end gap-2">
-                      <label className="text-[10px] text-text-3">
-                        Kills
-                        <input
-                          type="number"
-                          min="0"
-                          value={manualKills}
-                          onChange={(e) => setManualKills(e.target.value)}
-                          className="mt-0.5 block w-20 rounded-md border border-token bg-overlay px-2 py-1 text-[11px] text-text-1 focus:border-blue-500 focus:outline-none"
-                        />
-                      </label>
-                      <label className="text-[10px] text-text-3">
-                        Per-kill (\u20b9)
-                        <input
-                          type="number"
-                          min="0"
-                          value={manualPerKill}
-                          onChange={(e) => setManualPerKill(e.target.value)}
-                          className="mt-0.5 block w-24 rounded-md border border-token bg-overlay px-2 py-1 text-[11px] text-text-1 focus:border-blue-500 focus:outline-none"
-                        />
-                      </label>
-                      <div className="flex-1 text-[10px] text-text-3">
-                        Total: \u20b9{(parseInt(manualKills || "0") * (parseFloat(manualPerKill || "0") || 0)).toLocaleString("en-IN")}
-                      </div>
-                      <button
-                        onClick={() => onManualCredit(row)}
-                        disabled={wallet?.isFrozen}
-                        className="flex items-center gap-1 rounded-md bg-blue-500 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-blue-500/90 disabled:opacity-40"
-                      >
-                        <Save className="h-3 w-3" /> Credit Now
-                      </button>
-                      <button
-                        onClick={() => { setManualCreditKey(null); setManualKills(""); setManualPerKill(""); }}
-                        className="rounded-md border border-token px-2.5 py-1.5 text-[10px] font-semibold text-text-2 hover:text-text-1"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function LiveStatusBadge({ status }: { status: "upcoming" | "ongoing" | "completed" }) {
-  if (status === "ongoing") {
-    return (
-      <span className="flex items-center gap-0.5 rounded bg-red-500/15 px-1 py-0.5 text-[8px] font-bold uppercase text-red-400">
-        <span className="relative flex h-1.5 w-1.5">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
-        </span>
-        LIVE
-      </span>
-    );
-  }
-  if (status === "upcoming") {
-    return (
-      <span className="rounded bg-green-500/15 px-1 py-0.5 text-[8px] font-bold uppercase text-green-400">
-        UPCOMING
-      </span>
-    );
-  }
-  return (
-    <span className="rounded bg-slate-500/15 px-1 py-0.5 text-[8px] font-bold uppercase text-slate-400">
-      COMPLETED
-    </span>
-  );
-}
-
-function StatusBadge({ status }: { status: "pending" | "approved" | "rejected" }) {
-  if (status === "pending") {
-    return (
-      <span className="flex items-center gap-0.5 rounded bg-yellow-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-yellow-400">
-        <Hourglass className="h-2.5 w-2.5" /> Pending
-      </span>
-    );
-  }
-  if (status === "approved") {
-    return (
-      <span className="flex items-center gap-0.5 rounded bg-green-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-green-400">
-        <Check className="h-2.5 w-2.5" /> Approved
-      </span>
-    );
-  }
-  return (
-    <span className="flex items-center gap-0.5 rounded bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-red-400">
-      <X className="h-2.5 w-2.5" /> Rejected
-    </span>
-  );
-}
-
-function DetailRow({ label, value, mono, highlight }: { label: string; value: string; mono?: boolean; highlight?: "green" | "red" }) {
-  return (
-    <div className="flex items-center justify-between rounded bg-overlay/40 px-1.5 py-1">
-      <span className="text-text-3">{label}</span>
-      <span
-        className={cn(
-          "truncate font-semibold text-text-1 ml-2",
-          mono && "font-mono",
-          highlight === "green" && "text-green-400",
-          highlight === "red" && "text-red-400",
-        )}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
-// ============================================================
-// KYC REVIEW TAB — Admin reviews submitted KYC documents
-// ============================================================
-function KycReviewTab() {
-  const { adminUsers, approveKyc, rejectKyc, pushToast } = useAppStore();
-  const [filter, setFilter] = useState<"pending" | "approved" | "rejected" | "all">("pending");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [rejectingId, setRejectingId] = useState<string | null>(null);
-  const [rejectReason, setRejectReason] = useState("");
-
-  const stats = useMemo(() => {
-    const pending = adminUsers.filter((u) => u.kycStatus === "pending");
-    const approved = adminUsers.filter((u) => u.kycStatus === "approved");
-    const rejected = adminUsers.filter((u) => u.kycStatus === "rejected");
-    return {
-      pending: pending.length,
-      approved: approved.length,
-      rejected: rejected.length,
-      total: adminUsers.length,
-    };
-  }, [adminUsers]);
-
-  const filtered = useMemo(() => {
-    return adminUsers
-      .filter((u) => (filter === "all" ? true : u.kycStatus === filter))
-      .filter((u) => u.kycDetails) // only show users who actually submitted KYC
-      .sort((a, b) => {
-        // Pending first, then by submission date descending
-        if (a.kycStatus === "pending" && b.kycStatus !== "pending") return -1;
-        if (b.kycStatus === "pending" && a.kycStatus !== "pending") return 1;
-        const aTime = new Date(a.kycDetails?.submittedAt || 0).getTime();
-        const bTime = new Date(b.kycDetails?.submittedAt || 0).getTime();
-        return bTime - aTime;
-      });
-  }, [adminUsers, filter]);
-
-  const handleApprove = (userId: string, userName: string) => {
-    approveKyc(userId);
-    pushToast({
-      title: "KYC Approved ✓",
-      description: `${userName} can now withdraw from winning wallet`,
-      variant: "success",
-    });
-  };
-
-  const handleReject = (userId: string, userName: string) => {
-    if (!rejectReason.trim()) {
-      pushToast({ title: "Reason required", description: "Please provide a rejection reason for the user", variant: "destructive" });
-      return;
-    }
-    rejectKyc(userId, rejectReason.trim());
-    pushToast({
-      title: "KYC Rejected",
-      description: `${userName} notified. Reason: ${rejectReason}`,
-      variant: "warning",
-    });
-    setRejectingId(null);
-    setRejectReason("");
-  };
-
-  return (
-    <div className="space-y-4">
+      {/* Match selector */}
       <div>
-        <h3 className="text-sm font-bold text-text-1">KYC Verification Requests</h3>
-        <p className="text-[11px] text-text-3">Review user-submitted PAN, Aadhaar, bank details — approve to unlock winning wallet withdrawals</p>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <SummaryStat icon={Hourglass} label="Pending" value={stats.pending.toString()} color="#F59E0B" />
-        <SummaryStat icon={CheckCircle2} label="Approved" value={stats.approved.toString()} color="#10B981" />
-        <SummaryStat icon={XCircle} label="Rejected" value={stats.rejected.toString()} color="#EF4444" />
-        <SummaryStat icon={Shield} label="Total Users" value={stats.total.toString()} color="#7C3AED" />
-      </div>
-
-      {/* Filter pills */}
-      <div className="flex flex-wrap gap-2">
-        {([
-          { key: "pending", label: `Pending (${stats.pending})` },
-          { key: "approved", label: `Approved (${stats.approved})` },
-          { key: "rejected", label: `Rejected (${stats.rejected})` },
-          { key: "all", label: `All (${stats.total})` },
-        ] as const).map((f) => (
-          <button
-            key={f.key}
-            onClick={() => setFilter(f.key)}
-            className={cn(
-              "rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors",
-              filter === f.key
-                ? "border-brand bg-brand/15 text-brand"
-                : "border-token bg-overlay text-text-2 hover:text-text-1",
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      {/* KYC list */}
-      {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-token bg-overlay/30 p-8 text-center">
-          <Shield className="mx-auto h-8 w-8 text-text-3" />
-          <p className="mt-2 text-sm font-semibold text-text-2">No {filter !== "all" ? filter : ""} KYC submissions</p>
-          <p className="text-[11px] text-text-3">
-            {filter === "pending"
-              ? "When users submit KYC details, they'll appear here for review"
-              : "Try a different filter"}
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {filtered.map((u) => {
-            const kyc = u.kycDetails!;
-            const isExpanded = expandedId === u.id;
-            const isRejecting = rejectingId === u.id;
-            return (
-              <div
-                key={u.id}
+        <label className="text-xs font-bold uppercase tracking-wide text-text-2">Select Match</label>
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {allMatches.length === 0 ? (
+            <div className="col-span-full rounded-lg border border-dashed border-token p-6 text-center text-xs text-text-3">
+              No matches available. Create matches in the Tournaments tab first.
+            </div>
+          ) : (
+            allMatches.map((m) => (
+              <button
+                key={m.id}
+                onClick={() => handleSelectMatch(m.id)}
                 className={cn(
-                  "rounded-xl border bg-raised overflow-hidden",
-                  u.kycStatus === "pending" ? "border-yellow-500/30" :
-                  u.kycStatus === "approved" ? "border-green-500/20" :
-                  "border-red-500/20",
+                  "rounded-lg border p-2.5 text-left transition-colors",
+                  selectedMatchId === m.id
+                    ? "border-brand bg-brand/10"
+                    : "border-token bg-overlay hover:border-brand/40",
                 )}
               >
-                {/* Top row */}
-                <div className="flex items-center gap-3 p-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand/15 text-sm font-bold text-brand">
-                    {u.name.charAt(0)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm font-bold text-text-1">{u.name}</p>
-                      <StatusBadge status={u.kycStatus as "pending" | "approved" | "rejected"} />
-                    </div>
-                    <p className="truncate text-[11px] text-text-3">
-                      {u.email} · PAN: {kyc.panNumber} · UPI: {kyc.upiId}
-                    </p>
-                    <p className="mt-0.5 text-[10px] text-text-3">
-                      Submitted {relativeTime(kyc.submittedAt || u.joinedAt)}
-                      {kyc.approvedAt && ` · Approved ${relativeTime(kyc.approvedAt)}`}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-bold text-text-1">{m.title}</p>
+                    <p className="text-[10px] text-text-3">
+                      {m.mode} · {m.map} · ₹{m.perKill}/kill
                     </p>
                   </div>
-                  <button
-                    onClick={() => setExpandedId(isExpanded ? null : u.id)}
-                    className="shrink-0 rounded-md border border-token px-2 py-1.5 text-[11px] font-semibold text-text-2 hover:text-text-1"
-                  >
-                    {isExpanded ? "Hide" : "View"}
-                  </button>
+                  <div className="shrink-0 text-right">
+                    <p className="text-[10px] font-bold text-text-2">{m.slotsFilled}/{m.slotsTotal}</p>
+                    <p className="text-[9px] uppercase text-text-3">{m.status}</p>
+                  </div>
                 </div>
+              </button>
+            ))
+          )}
+        </div>
+      </div>
 
-                {/* Action row for pending */}
-                {u.kycStatus === "pending" && (
-                  <div className="flex items-center gap-2 border-t border-token bg-overlay/30 px-3 py-2">
-                    <button
-                      onClick={() => handleApprove(u.id, u.name)}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-green-500/15 py-1.5 text-xs font-bold text-green-400 hover:bg-green-500/25"
+      {/* Selected match — joined users + kill input */}
+      {selectedMatch && (
+        <div className="rounded-xl border border-token bg-raised p-3 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <p className="text-sm font-bold text-text-1">{selectedMatch.title}</p>
+              <p className="text-[11px] text-text-3">
+                {selectedMatch.mode} · {selectedMatch.map} · Per-kill rate: ₹{selectedMatch.perKill}
+              </p>
+            </div>
+          </div>
+
+          {!selectedMatch.joinedUsers || selectedMatch.joinedUsers.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-token p-6 text-center text-xs text-text-3">
+              No users have joined this match yet.
+            </div>
+          ) : (
+            <>
+              <div className="space-y-1.5">
+                {selectedMatch.joinedUsers.map((u, idx) => {
+                  const kills = parseInt(killInputs[u.id] || "0", 10) || 0;
+                  const reward = kills * selectedMatch.perKill;
+                  return (
+                    <div
+                      key={u.id}
+                      className={cn(
+                        "flex items-center gap-3 rounded-lg border p-2",
+                        kills > 0 ? "border-green-500/30 bg-green-500/5" : "border-token bg-overlay/40",
+                      )}
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Approve KYC
-                    </button>
-                    <button
-                      onClick={() => { setRejectingId(u.id); setExpandedId(u.id); setRejectReason(""); }}
-                      className="flex items-center justify-center gap-1 rounded-lg bg-red-500/15 px-3 py-1.5 text-xs font-bold text-red-400 hover:bg-red-500/25"
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      Reject
-                    </button>
-                  </div>
-                )}
-
-                {/* Expanded details */}
-                {isExpanded && (
-                  <div className="border-t border-token p-3 space-y-2 bg-overlay/20">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-text-3">Submitted Details</p>
-                    <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-                      <DetailRow label="Full Name" value={kyc.fullName} />
-                      <DetailRow label="Date of Birth" value={kyc.dateOfBirth} />
-                      <DetailRow label="PAN Number" value={kyc.panNumber} mono />
-                      <DetailRow label="Aadhaar" value={`XXXX-XXXX-${kyc.aadhaarNumber.slice(-4)}`} mono />
-                      <DetailRow label="Bank A/C" value={`XXXX${kyc.bankAccountNumber.slice(-4)}`} mono />
-                      <DetailRow label="IFSC" value={kyc.ifscCode} mono />
-                      <DetailRow label="Bank Name" value={kyc.bankName} />
-                      <DetailRow label="UPI ID" value={kyc.upiId} mono />
-                      <DetailRow label="Phone" value={`+91 ${u.phone}`} mono />
-                      <DetailRow label="Email" value={u.email} />
-                    </div>
-
-                    {/* Verification tips */}
-                    <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-2">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-blue-400">Verification Checklist</p>
-                      <ul className="mt-1 space-y-0.5 text-[10px] text-text-2">
-                        <li>✓ PAN format valid: {/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(kyc.panNumber) ? "Yes" : "✗ Invalid"}</li>
-                        <li>✓ Aadhaar 12 digits: {kyc.aadhaarNumber.replace(/[^0-9]/g, "").length === 12 ? "Yes" : "✗ Invalid"}</li>
-                        <li>✓ IFSC format valid: {/^[A-Z]{4}0[A-Z0-9]{6}$/.test(kyc.ifscCode) ? "Yes" : "✗ Invalid"}</li>
-                        <li>✓ UPI format valid: {/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(kyc.upiId) ? "Yes" : "✗ Invalid"}</li>
-                        <li>✓ Name matches PAN holder: Manual check required</li>
-                      </ul>
-                    </div>
-
-                    {/* Rejection reason form */}
-                    {isRejecting && u.kycStatus === "pending" && (
-                      <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-2 space-y-1.5">
-                        <label className="text-[10px] uppercase tracking-wide text-red-400">Rejection reason (required — shown to user)</label>
+                      <span className="w-6 text-center font-mono text-[10px] font-bold text-text-3">#{idx + 1}</span>
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-overlay text-[10px] font-bold text-text-2">
+                        {(u.name || "?").charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-text-1">{u.name}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <label className="text-[10px] uppercase text-text-3">Kills</label>
                         <input
-                          value={rejectReason}
-                          onChange={(e) => setRejectReason(e.target.value)}
-                          placeholder="e.g. PAN name doesn't match bank account holder"
-                          className="w-full rounded-md border border-token bg-overlay px-2 py-1.5 text-[11px] text-text-1 placeholder:text-text-3 focus:border-red-500 focus:outline-none"
+                          type="text"
+                          inputMode="numeric"
+                          value={killInputs[u.id] || ""}
+                          onChange={(e) => handleKillChange(u.id, e.target.value)}
+                          placeholder="0"
+                          className="w-14 rounded-md border border-token bg-base px-2 py-1 text-center font-mono text-sm font-bold text-text-1 focus:border-brand focus:outline-none"
                         />
-                        <div className="flex gap-1.5">
-                          <button
-                            onClick={() => handleReject(u.id, u.name)}
-                            className="flex-1 rounded-md bg-red-500/80 py-1.5 text-[11px] font-bold text-white hover:bg-red-500"
-                          >
-                            Confirm Reject
-                          </button>
-                          <button
-                            onClick={() => { setRejectingId(null); setRejectReason(""); }}
-                            className="rounded-md border border-token px-3 py-1.5 text-[11px] font-semibold text-text-2 hover:text-text-1"
-                          >
-                            Cancel
-                          </button>
+                        <div className="w-20 text-right">
+                          <p className="text-[9px] uppercase text-text-3">Reward</p>
+                          <p className="font-mono text-xs font-bold text-green-400">₹{reward}</p>
                         </div>
                       </div>
-                    )}
-
-                    {/* Show rejection reason for already-rejected */}
-                    {u.kycStatus === "rejected" && kyc.rejectionReason && (
-                      <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-2">
-                        <p className="text-[9px] uppercase tracking-wide text-text-3">Rejection reason</p>
-                        <p className="text-[11px] text-red-400">{kyc.rejectionReason}</p>
-                      </div>
-                    )}
-                  </div>
-                )}
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
+
+              <div className="rounded-lg bg-overlay/60 p-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-text-3">Total kills:</span>
+                  <span className="font-mono font-bold text-blue-400">
+                    {Object.values(killInputs).reduce((s, v) => s + (parseInt(v, 10) || 0), 0)}
+                  </span>
+                </div>
+                <div className="mt-1 flex items-center justify-between text-xs">
+                  <span className="text-text-3">Total reward:</span>
+                  <span className="font-mono font-bold text-green-400">
+                    ₹{Object.values(killInputs).reduce((s, v) => s + ((parseInt(v, 10) || 0) * selectedMatch.perKill), 0)}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                onClick={handleRecordKills}
+                disabled={submitting}
+                className="flex w-full items-center justify-center gap-2 rounded-lg gradient-brand py-2.5 text-xs font-bold text-white transition-transform active:scale-95 disabled:opacity-60"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Record Kills & Distribute Rewards
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {!selectedMatch && allMatches.length > 0 && (
+        <div className="rounded-lg border border-dashed border-token p-8 text-center text-xs text-text-3">
+          ↑ Select a match above to record kills
         </div>
       )}
     </div>

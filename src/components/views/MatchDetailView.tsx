@@ -24,7 +24,7 @@ import { JoinedUsersList } from "@/components/game/JoinedUsersList";
 type DetailTab = "description" | "joined";
 
 export function MatchDetailView() {
-  const { navigate, navParams, editableMatchCards, joinMatch, pushToast, wallet, joinedMatchIds, user, killSubmissions } = useAppStore();
+  const { navigate, navParams, editableMatchCards, joinMatch, pushToast, wallet, joinedMatchIds, user } = useAppStore();
   const [tab, setTab] = useState<DetailTab>("description");
 
   const matchId = navParams?.matchId;
@@ -58,10 +58,7 @@ export function MatchDetailView() {
   const timeStr = schedule.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
   const fillPercent = (match.slotsFilled / match.slotsTotal) * 100;
 
-  // Kill submissions for results
-  const matchSubs = killSubmissions
-    .filter((s) => s.matchId === match.id && s.status === "approved")
-    .sort((a, b) => b.kills - a.kills);
+  // Kill rewards are now recorded by admin via Record Kills tab
 
   const handleJoin = () => {
     const currentWallet = useAppStore.getState().wallet;
@@ -325,54 +322,14 @@ export function MatchDetailView() {
             />
           </div>
 
-          {/* Results (if completed) */}
-          {isCompleted && matchSubs.length > 0 && (
-            <div className="rounded-2xl border border-token bg-raised p-4">
-              <h3 className="flex items-center gap-1.5 text-base font-bold text-text-1 mb-3">
-                <Trophy className="h-4 w-4 text-gold" />
-                Match Results — Kill Distribution
-              </h3>
-              {/* Table header */}
-              <div className="grid grid-cols-12 gap-2 border-b border-token pb-1.5 text-[11px] font-bold uppercase tracking-wide text-text-3">
-                <div className="col-span-1">#</div>
-                <div className="col-span-5">Player</div>
-                <div className="col-span-2 text-center">Kills</div>
-                <div className="col-span-4 text-right">Prize Won</div>
-              </div>
-              {/* Rows */}
-              <div className="mt-1 space-y-1">
-                {matchSubs.map((sub, idx) => {
-                  const isMe = sub.userId === user?.id;
-                  const isFirst = idx === 0;
-                  return (
-                    <div
-                      key={sub.id}
-                      className={cn(
-                        "grid grid-cols-12 gap-2 items-center rounded-lg px-2 py-2 text-[11px]",
-                        isMe ? "bg-brand/10 border border-brand/20" : "bg-overlay/30",
-                      )}
-                    >
-                      <div className="col-span-1">
-                        {isFirst ? <Crown className="h-3 w-3 text-gold" /> : <span className="font-mono text-text-3">#{idx + 1}</span>}
-                      </div>
-                      <div className="col-span-5 flex items-center gap-1.5 min-w-0">
-                        <div
-                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white"
-                          style={{ backgroundColor: isFirst ? "#F59E0B" : card.primaryColor }}
-                        >
-                          {sub.userAvatar || sub.userName.charAt(0)}
-                        </div>
-                        <span className="truncate font-semibold text-text-1">
-                          {sub.userName}
-                          {isMe && <span className="ml-1 text-[9px] text-brand">(You)</span>}
-                        </span>
-                      </div>
-                      <div className="col-span-2 text-center font-mono font-bold text-blue-400">{sub.kills}</div>
-                      <div className="col-span-4 text-right font-mono font-bold text-green-400">+₹{sub.rewardAmount}</div>
-                    </div>
-                  );
-                })}
-              </div>
+          {/* Results note (if completed) */}
+          {isCompleted && (
+            <div className="rounded-2xl border border-token bg-raised p-4 text-center">
+              <Trophy className="mx-auto h-8 w-8 text-gold" />
+              <p className="mt-2 text-sm font-bold text-text-1">Match Completed</p>
+              <p className="mt-1 text-[11px] text-text-3">
+                Kill rewards are credited by admin via the Record Kills tab. Check your wallet transactions for any credited rewards.
+              </p>
             </div>
           )}
         </motion.div>
